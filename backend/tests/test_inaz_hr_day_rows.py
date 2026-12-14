@@ -1,0 +1,333 @@
+import asyncio
+import json
+import runpy
+import sys
+import uuid
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base
+from app.models.application_user import ApplicationUser
+from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecord
+from app.modules.presenze.services import inaz_hr_day_compare as cmp
+from app.modules.presenze.services import inaz_hr_day_rows as rows
+from app.modules.presenze.services import inaz_hr_query_worker as worker
+
+ADA = uuid.UUID("00000000-0000-0000-0000-000000000001")
+BRUNO = uuid.UUID("00000000-0000-0000-0000-000000000002")
+
+
+def inaz_data():
+    return {
+        "rapporti": [
+            {"rapporto": "10", "matricola": "0001"},
+            {"rapporto": "11", "matricola": "0002"},
+        ],
+        "orari": [
+            {"id_orario": "1", "codice": "IMP1", "descrizione": "Impiegati"},
+            {"id_orario": "2", "codice": "RIP", "descrizione": ""},
+        ],
+        "causali": [
+            {"codice": "ORETEO", "descrizione": "Ore teoriche"},
+            {"codice": "ORD", "descrizione": "Ore Ordinarie"},
+            {"codice": "STRd", "descrizione": "Straordinario Diurno"},
+        ],
+        "giornate": [
+            {
+                "rapporto": "10",
+                "giorno": "2026-11-02",
+                "stato": "1",
+                "orario_programmato": "1",
+                "orario_effettivo": "1",
+            },
+            {
+                "rapporto": "10",
+                "giorno": "2026-11-03",
+                "stato": "1",
+                "orario_programmato": "2",
+                "orario_effettivo": "",
+            },
+            {
+                "rapporto": "11",
+                "giorno": "2026-11-02",
+                "stato": "1",
+                "orario_programmato": "1",
+                "orario_effettivo": "1",
+            },
+        ],
+        "movimenti": [
+            {"rapporto": "10", "giorno": "2026-11-02", "causale": "ORETEO", "quantita": "385"},
+            {"rapporto": "10", "giorno": "2026-11-02", "causale": "ORD", "quantita": "385"},
+            {"rapporto": "10", "giorno": "2026-11-02", "causale": "STRd", "quantita": "130"},
+            {"rapporto": "10", "giorno": "2026-11-02", "causale": "EXT", "quantita": "15"},
+            {"rapporto": "10", "giorno": "2026-11-02", "causale": "ZERO", "quantita": "0"},
+        ],
+        "timbrature": [
+            stamp("10", 480, "E", "", "TR"),
+            stamp("10", 482, "E", "", "TR"),
+            stamp("10", 840, "E", "U", "TR"),
+            stamp("10", 870, "E", "", "SW"),
+            stamp("10", 1080, "U", "", "SW"),
+            stamp("10", 1090, "U", "", "SW"),
+            stamp("10", "x", "E", "", "TR"),
+        ],
+        "anomalie": [
+            {
+                "rapporto": "10",
+                "giorno": "2026-11-02",
+                "codice": "TMBU",
+                "dalle": "600",
+                "alle": "",
+                "nascosta_self_service": "NO",
+            },
+            {
+                "rapporto": "10",
+                "giorno": "2026-11-02",
+                "codice": "OREM",
+                "dalle": "",
+                "alle": "",
+                "nascosta_self_service": "SI",
+            },
+        ],
+    }
+
+
+def stamp(rapporto, minute, verso, assigned, kind):
+    return {
+        "rapporto": rapporto,
+        "giorno": "2026-11-02",
+        "minuto": str(minute),
+        "verso": verso,
+        "verso_assegnato": assigned,
+        "tipo": kind,
+    }
+
+
+def test_clock_formats_signed_minutes():
+    assert rows.clock(385) == "06:25"
+    assert rows.clock(-30.4) == "-00:30"
+
+
+def test_build_rows_has_the_scraper_shape():
+    built = rows.build_rows(inaz_data())
+    monday = built[("10", "2026-11-02")]
+    assert monday == {
+        "source": "inaz_sql",
+        "work_date": "02/11/2026",
+        "raw_weekday": "L",
+        "schedule_code": "IMP1",
+        "detail_programmed_schedule": "IMP1 - Impiegati",
+        "detail_effective_schedule": "IMP1 - Impiegati",
+        "teo": "06:25",
+        "detail_day_summary": {
+            "EXT": "00:15",
+            "Ore Ordinarie": "06:25",
+            "Ore teoriche": "06:25",
+            "Straordinario Diurno": "02:10",
+        },
+        "detail_day_totals": {
+            "CARTELLINO Gruppo Ore Teoriche": "06:25",
+            "CARTELLINO Gruppo Ore Ordinarie": "06:25",
+            "CARTELLINO Gruppo Ore Straordinario": "02:10",
+        },
+        "punches": [
+            {"entry": "08:00", "exit": "14:00"},
+            {"entry": "14:30", "exit": "18:00"},
+            {"entry": None, "exit": "18:10"},
+        ],
+        "detail_punch_rows": [
+            {"Orario": "08:00", "Verso": "E", "TipoTimbratura": "TR"},
+            {"Orario": "14:00", "Verso": "U", "TipoTimbratura": "TR"},
+            {"Orario": "14:30", "Verso": "E", "TipoTimbratura": "SW"},
+            {"Orario": "18:00", "Verso": "U", "TipoTimbratura": "SW"},
+            {"Orario": "18:10", "Verso": "U", "TipoTimbratura": "SW"},
+        ],
+        "detail_anomalies": [
+            {"anomaliagiornata": "OREM", "dalle": "00:00", "alle": "00:00"},
+            {"anomaliagiornata": "TMBU", "dalle": "10:00", "alle": "00:00"},
+        ],
+    }
+    tuesday = built[("10", "2026-11-03")]
+    assert tuesday["schedule_code"] is None
+    assert tuesday["detail_programmed_schedule"] == "RIP"
+    assert tuesday["detail_effective_schedule"] is None
+    assert tuesday["detail_day_summary"] == {}
+    assert tuesday["punches"] == [] and tuesday["detail_anomalies"] == []
+
+
+def test_pairs_keep_lone_exits_and_open_entries():
+    kept = [(60, "U", ""), (120, "E", ""), (180, "E", ""), (240, "U", ""), (300, "U", "")]
+    assert rows.pairs(kept) == [
+        {"entry": None, "exit": "01:00"},
+        {"entry": "02:00", "exit": None},
+        {"entry": "03:00", "exit": "04:00"},
+        {"entry": None, "exit": "05:00"},
+    ]
+
+
+def session_factory():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            PresenzeCollaborator.__table__,
+            PresenzeDailyRecord.__table__,
+            ApplicationUser.__table__,
+        ],
+    )
+    return sessionmaker(bind=engine)
+
+
+def scraper_monday():
+    return {
+        "work_date": "02/11/2026",
+        "schedule_code": "IMP1",
+        "detail_day_summary": {
+            "EXT": "00:15",
+            "Ore Ordinarie": "06:25",
+            "Ore teoriche": "06:25",
+            "Straordinario Diurno": "02:10",
+        },
+        "detail_day_totals": {
+            "CARTELLINO Gruppo Ore Teoriche": "06:25",
+            "CARTELLINO Gruppo Ore Ordinarie": "06:25",
+            "CARTELLINO Gruppo Ore Maggior Presenza": "00:15",
+            "CARTELLINO Gruppo Ore Straordinario": "02:10",
+        },
+        "punches": [
+            {"entry": "08:00", "exit": "14:00"},
+            {"entry": "14:30", "exit": "18:00"},
+            {"entry": "", "exit": "18:10"},
+        ],
+        "detail_anomalies": [
+            {"anomaliagiornata": "OREM-Ore mancanti"},
+            {"anomaliagiornata": "TMBU-Manca uscita"},
+        ],
+    }
+
+
+def seed(factory):
+    with factory() as db:
+        db.add_all(
+            [
+                PresenzeCollaborator(
+                    id=ADA, kint="10", employee_code="0001", company_code="01", name="X"
+                ),
+                PresenzeCollaborator(
+                    id=BRUNO, kint=None, employee_code="9999", company_code="01", name="Y"
+                ),
+            ]
+        )
+        db.flush()
+        db.add_all(
+            [
+                PresenzeDailyRecord(
+                    collaborator_id=ADA,
+                    work_date=date(2026, 11, 2),
+                    raw_payload_json=scraper_monday(),
+                ),
+                PresenzeDailyRecord(
+                    collaborator_id=ADA,
+                    work_date=date(2026, 11, 3),
+                    raw_payload_json={
+                        "schedule_code": "SAB",
+                        "punches": [{"entry": "", "exit": None}],
+                    },
+                ),
+                PresenzeDailyRecord(
+                    collaborator_id=ADA, work_date=date(2026, 11, 4), raw_payload_json=None
+                ),
+                PresenzeDailyRecord(
+                    collaborator_id=BRUNO, work_date=date(2026, 11, 2), raw_payload_json={}
+                ),
+                PresenzeDailyRecord(
+                    collaborator_id=ADA, work_date=date(2026, 12, 1), raw_payload_json={}
+                ),
+            ]
+        )
+        db.commit()
+
+
+def test_report_compares_fields_and_fits_card_groups(monkeypatch):
+    factory = session_factory()
+    seed(factory)
+    with factory() as db:
+        people, scraper = cmp.load_scraper(db, "2026-11")
+    assert len(scraper) == 4
+    monkeypatch.setattr(cmp, "SAMPLE", 1)
+    sql_rows, report = cmp.report_month("2026-11", inaz_data(), people, scraper)
+    assert len(sql_rows) == 3
+    assert report["giorni"] == {
+        "sql": 3,
+        "scraper": 3,
+        "entrambi": 2,
+        "solo_sql": 1,
+        "solo_scraper": 1,
+    }
+    fields = report["campi"]
+    assert fields["teo"] == {"uguali": 2, "diversi": 0, "campione": []}
+    assert fields["straordinario"]["uguali"] == 2
+    assert fields["totale_straordinario"]["uguali"] == 2
+    assert fields["riepilogo"]["uguali"] == 2
+    assert fields["timbrature"]["uguali"] == 2
+    assert fields["anomalie"]["uguali"] == 2
+    assert fields["orario"] == {
+        "uguali": 1,
+        "diversi": 1,
+        "campione": [{"rapporto": "10", "giorno": "2026-11-03", "sql": "RIP", "scraper": "SAB"}],
+    }
+    groups = report["gruppi"]
+    assert set(groups) == set(cmp.GROUPS)
+    assert cmp.formula(groups["Maggior Presenza"]) == "EXT 1.0"
+    assert cmp.formula(groups["Straordinario"]) == "STRd 1.0"
+    assert groups["Assenza"]["giorni_con_valore"] == 0
+    lines = "\n".join(cmp.summary_lines(report))
+    assert "giorni SQL 3 scraper 3 entrambi 2 solo SQL 1 solo scraper 1" in lines
+    assert "orario uguali 1 diversi 1" in lines
+    assert "gruppo Assenza giorni 0 = nessuna causale" in lines
+
+
+def test_collect_saves_private_files(tmp_path, monkeypatch, capsys):
+    data = inaz_data()
+    calls = []
+
+    async def read(service, name, bounds):
+        calls.append(name)
+        return data[name]
+
+    monkeypatch.setattr(cmp, "read_dataset", read)
+    factory = session_factory()
+    seed(factory)
+    asyncio.run(cmp.comparer("2026-11", factory)(SimpleNamespace(private=tmp_path)))
+    assert calls == list(cmp.DATASETS)
+    built = tmp_path / "hr-giornaliere-sql-2026-11.json"
+    report = tmp_path / "hr-giornaliere-confronto-2026-11.json"
+    assert built.stat().st_mode & 0o777 == 0o600
+    assert report.stat().st_mode & 0o777 == 0o600
+    assert json.loads(built.read_text())["10|2026-11-02"]["teo"] == "06:25"
+    assert json.loads(report.read_text())["month"] == "2026-11"
+    out = capsys.readouterr().out
+    assert "teo uguali 2 diversi 0" in out
+    assert "0001" not in out
+
+
+def test_cli(monkeypatch, capsys):
+    run = []
+    monkeypatch.setattr(worker, "run_monthly", lambda collect: run.append(collect))
+    assert cmp.cli(["--month", "2026-11"]) == 0
+    assert cmp.cli(["--month", "2026-13"]) == 2
+    assert "Mese INAZ non valido" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "argv", ["x", "--month", "2026-11"])
+    with pytest.raises(SystemExit) as done:
+        runpy.run_module(cmp.__name__, run_name="__main__")
+    assert done.value.code == 0
+    assert len(run) == 2

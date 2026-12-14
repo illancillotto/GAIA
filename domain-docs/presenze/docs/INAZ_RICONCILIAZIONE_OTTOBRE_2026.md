@@ -627,7 +627,7 @@ mensile (vedi sopra). Restano:
 1. Fissare la tabella causale → campo GAIA con la verifica sul cartellino.
 2. Sostituire la costante di azzeramento dei permessi con
    `ev_spettanzeist_rip`, se entra nella policy.
-3. Costruire il payload dello scraper (`ParsedCollaboratorPayload`) dalle query
+3. Costruire il payload dello scraper (`ParsedCollaboratorPayload`) dalle query (avviato: `inaz_hr_day_compare`, vedi INAZ_HR_QUERY_WORKER.md)
    in modalità ombra, con un report giornaliero delle differenze.
 4. Passare a query un gruppo di campi alla volta; ridurre lo scraper a un
    controllo giornaliero e poi spegnerlo.

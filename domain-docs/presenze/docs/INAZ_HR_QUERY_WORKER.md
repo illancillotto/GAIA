@@ -111,3 +111,38 @@ nominativi di prova di INAZ (9999 e 101010) sono esclusi. Ogni persona con un
 rapporto precedente collegato riporta `precedente` (azienda e matricola): GATE
 deve essere aggiornato prima, perche il suo schema rifiuta i campi sconosciuti.
 Vedi `INAZ_GAIA_IDENTITY_MAPPING_RUNBOOK.md`, "Rapporti cessati e ripresi".
+
+## Giornaliere da query in modalità ombra
+
+`python -m app.modules.presenze.services.inaz_hr_day_compare --month YYYY-MM`
+costruisce dalle query una giornata per ogni rapporto e giorno del mese, nel
+formato dello scraper (`DailyRow`): orario programmato ed effettivo, riepilogo
+del giorno con le causali di `pr_rapp_riepgio` per descrizione, totali del
+cartellino, timbrature e anomalie. Le timbrature seguono il cartellino: vale il
+verso assegnato e, di due letture con lo stesso verso a meno di 5 minuti, resta
+la prima. Dei totali «CARTELLINO Gruppo Ore» sono compilati solo quelli con
+causali confermate: Teoriche (`ORETEO`), Ordinarie (`ORD`) e Straordinario
+(`STRd + STRn + STRs`, uguale al cartellino in 532 giorni su 533 a novembre).
+
+Per i dipendenti letti anche dallo scraper il comando confronta le due
+giornate passandole nello stesso parser GAIA: minuti (teorico, ordinarie,
+assenza, giustificate, maggiorazione, maggior presenza, straordinario,
+trasferta), totali compilati, orario, riepilogo, timbrature e codici anomalia.
+Per ciascuno dei sette totali del cartellino cerca inoltre la somma di causali
+che lo riproduce. Nella directory privata salva
+`hr-giornaliere-sql-YYYY-MM.json` (tutte le giornate costruite, anche dei
+rapporti che lo scraper non vede) e `hr-giornaliere-confronto-YYYY-MM.json`
+(conteggi e campioni delle differenze), entrambi 0600. A terminale stampa solo
+conteggi e codici causale. Non scrive nel database.
+
+La policy ComSql è quella della riconciliazione: `rapp_lavoro_ris`,
+`ris_umane`, `rapp_qualifica`, `qual`, `pr_rapp_giornortp`, `pr_rapp_riepgio`,
+`pr_causali`, `pr_orari`, `pr_rapp_timbrature`, `pr_rapp_giornortp_stato` e
+`pr_anomaliegiornata`. Collaudo:
+
+```bash
+cd backend
+python -m pytest -q tests/test_inaz_hr_day_rows.py \
+  --cov=app.modules.presenze.services.inaz_hr_day_rows \
+  --cov=app.modules.presenze.services.inaz_hr_day_compare --cov-branch
+```
