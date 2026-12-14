@@ -15,6 +15,7 @@ from app.modules.ruolo.scarichi import (
     attachments,
     delivery,
     downloads,
+    extra_pecs,
     pec_message,
     pec_test,
     recipients,
@@ -104,6 +105,22 @@ def recipient_pec(
     return _command(
         db, lambda: recipients.decide_pec(db, year, tax_code, body.use, body.reason, user.id)
     )
+
+
+# Additional PECs belong to the taxpayer, for every year: no year in the path.
+@router.get("/recipients/{tax_code}/extra-pecs")
+def recipient_extra_pecs(tax_code: str, db: Database):
+    return extra_pecs.listing(db, tax_code)
+
+
+@router.post("/recipients/{tax_code}/extra-pecs", status_code=201)
+def add_extra_pec(tax_code: str, body: schemas.ExtraPecInput, db: Database, user: Approver):
+    return _command(db, lambda: extra_pecs.add(db, tax_code, body, user.id))
+
+
+@router.delete("/extra-pecs/{extra_id}")
+def revoke_extra_pec(extra_id: UUID, body: schemas.ReasonInput, db: Database, user: Approver):
+    return _command(db, lambda: extra_pecs.revoke(db, extra_id, body.reason, user.id))
 
 
 def _delivery(db, action):

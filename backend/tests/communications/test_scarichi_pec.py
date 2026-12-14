@@ -720,6 +720,7 @@ def test_courtesy_email_has_no_common_message(api):
 def test_overview_tells_where_every_final_notice_stands(api):
     path = "/ruolo/scarichi/dispatch"
     empty = {"notice_id": str(api.notice_id), "message": None, "poste": None, "blocker": None}
+    empty["extras"] = []
     assert api.call("GET", path, user=2) == {"message_saved": False, "items": [empty]}
     value = draft(api)
     [row] = api.call("GET", path)["items"]

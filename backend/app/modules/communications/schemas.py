@@ -116,7 +116,8 @@ class MessageCreate(Command):
     subject: Short | None = None
     body: Body | None = None
     template_id: UUID | None = None
-    purpose: Literal["courtesy", "pec_notice"] = "courtesy"
+    # "pec_additional": the notice PEC to an additional address of a scarichi taxpayer.
+    purpose: Literal["courtesy", "pec_notice", "pec_additional"] = "courtesy"
 
     _recipient = field_validator("recipient")(address)
 

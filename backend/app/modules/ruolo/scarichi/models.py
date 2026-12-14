@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Numeric,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -291,6 +293,41 @@ class ScarichiPecTest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ScarichiExtraPec(Base):
+    """An additional PEC of a taxpayer, e.g. a liquidator: valid for every year, never in Utenze.
+
+    The notice is notified by delivery to the main PEC; these receive the same message
+    as additional evidence. A revoked row keeps the history of what was sent to it.
+    """
+
+    __tablename__ = "ruolo_scarichi_extra_pecs"
+    __table_args__ = (
+        CheckConstraint("state IN ('active', 'revoked')", name="ck_scarichi_extra_pec_state"),
+        Index(
+            "uq_scarichi_extra_pec_active",
+            "tax_code",
+            "address",
+            unique=True,
+            postgresql_where=text("state = 'active'"),
+            sqlite_where=text("state = 'active'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tax_code: Mapped[str] = mapped_column(String(16), index=True)
+    # Lower case, validated as the recipients of the communications module.
+    address: Mapped[str] = mapped_column(String(254))
+    label: Mapped[str] = mapped_column(String(120))
+    reference: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
+    reason: Mapped[str] = mapped_column(Text)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("application_users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoke_reason: Mapped[str | None] = mapped_column(Text)
+
+
 TABLES = [
     model.__table__
     for model in (
@@ -307,5 +344,6 @@ TABLES = [
         ScarichiNoticeAttachment,
         ScarichiAudit,
         ScarichiPecTest,
+        ScarichiExtraPec,
     )
 ]

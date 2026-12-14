@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.catasto_phase1 import CatComune
+from app.modules.ruolo.scarichi import extra_pecs
 from app.modules.ruolo.scarichi.attachments import active_for
 from app.modules.ruolo.scarichi.common import Conflict, audit, change, lock_year, require
 from app.modules.ruolo.scarichi.models import ScarichiPayer
@@ -74,7 +75,6 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
     contacts = (
         contact_values(db, payer.subject_id) if payer.subject_id else {"pec": None, "email": None}
     )
-    files = active_for(db, payer.tax_code)
     postal = all((payer.address, payer.city, payer.cap, payer.province))
     return {
         "tax_code": payer.tax_code,
@@ -89,11 +89,15 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
         "cap": payer.cap,
         "province": payer.province,
         "postal_ready": postal,
-        "attachments": {
-            kind: sum(1 for row in files if row.kind == kind) for kind in ("detail", "map", "other")
-        },
+        "attachments": _attachments(db, payer.tax_code),
         "hold_reason": payer.hold_reason,
+        "extra_pecs": extra_pecs.described(db, payer.tax_code),
     }
+
+
+def _attachments(db: Session, tax_code: str) -> dict:
+    files = active_for(db, tax_code)
+    return {kind: sum(1 for row in files if row.kind == kind) for kind in ("detail", "map", "other")}
 
 
 def _suggest(db: Session, row: dict) -> dict:

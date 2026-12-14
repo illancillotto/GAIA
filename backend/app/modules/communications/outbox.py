@@ -47,9 +47,16 @@ def _template(db, payload, source):
     return template, origin.variables(db, source)
 
 
-def create(db, payload, actor_id):
+def _check_purpose(payload):
+    """Email only as courtesy; additional PECs only for the scarichi notices."""
     if payload.channel == "email" and payload.purpose != "courtesy":
         raise Conflict("Email ordinaria abilitata esclusivamente per cortesia")
+    if payload.purpose == "pec_additional" and payload.source_module != "scarichi":
+        raise Conflict("PEC aggiuntive previste soltanto per gli avvisi scarichi")
+
+
+def create(db, payload, actor_id):
+    _check_purpose(payload)
     (source, document, content, fingerprint), override = sources.draft(db, payload, actor_id)
     pages = verify_preview(content, payload.expected_source_sha256)
     account = registry.message_route(db, payload, actor_id, payload.account_id)

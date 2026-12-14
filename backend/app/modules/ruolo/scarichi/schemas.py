@@ -229,6 +229,17 @@ class PecInput(Body):
     recipient: Annotated[str, AfterValidator(address)] | None = None
     subject: MessageSubject | None = None
     body: MessageBody | None = None
+    # A PEC to one of the taxpayer's additional addresses, named in `recipient`.
+    additional: bool = False
+
+
+class ExtraPecInput(Body):
+    """An additional PEC of a taxpayer: who it is, on which document, and why."""
+
+    address: Annotated[str, AfterValidator(address)]
+    label: Short
+    reference: Text
+    reason: Text
 
 
 class PecTestInput(Body):

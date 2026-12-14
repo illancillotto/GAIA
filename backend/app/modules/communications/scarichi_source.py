@@ -3,6 +3,8 @@
 The notice PDF and its frozen maps and area details are read from the database
 exactly as approved. The PEC address is the taxpayer's address of the latest
 annuality; a different active PEC in Utenze must be decided before sending.
+Additional PECs of the taxpayer (purpose "pec_additional") receive the same
+message, each as its own message, and may leave even when the main PEC cannot.
 """
 
 import re
@@ -10,6 +12,7 @@ import re
 from sqlalchemy import select
 
 from app.modules.ruolo.notice_register_models import NoticeDocument
+from app.modules.ruolo.scarichi import extra_pecs
 from app.modules.ruolo.scarichi.attachments import frozen
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -23,6 +26,7 @@ from .notice_attachment_name import component
 from .policy import Conflict, Missing, digest, pdf_page_count, sha256
 
 MODULE = "scarichi"
+ADDITIONAL = "pec_additional"
 # Maps up to A2 can weigh about 45 MB: one file may use the whole message budget.
 FILE_MAX_BYTES = 100 * 1024 * 1024
 
@@ -140,11 +144,42 @@ def inspect(db, identity, channel):
     return value, document, content, fingerprint
 
 
+def inspect_message(db, message):
+    """The main PEC must be decided, except for a PEC to an additional address."""
+    channel = None if message.purpose == ADDITIONAL else message.channel
+    return inspect(db, message.source_entity_id, channel)
+
+
+def check_additional(db, value, recipient):
+    """Still active, and not the main PEC: a revoked address stops a message not yet sent."""
+    address = recipient.strip().lower()
+    if address not in extra_pecs.addresses(db, value.tax_code):
+        raise Conflict("PEC aggiuntiva ritirata o non registrata per il contribuente")
+    found = contacts(db, value)
+    if address in {found["pec"], (found["utenze_pec"] or "").strip().lower()}:
+        raise Conflict("L'indirizzo è ora la PEC principale: usare la PEC dell'avviso")
+
+
 def check_recipient(db, value, message):
     if message.channel == "pec" and not _same(
         message.recipient, recipient_pec(contacts(db, value))
     ):
         raise Conflict("Usa la PEC del contribuente decisa per l'avviso scarichi")
+
+
+def check_delivery(db, value, message):
+    """A revoked additional PEC, or a changed main PEC, stops a message not yet sent."""
+    if message.purpose == ADDITIONAL:
+        return check_additional(db, value, message.recipient)
+    return check_recipient(db, value, message)
+
+
+def delivery_key(message):
+    """The notice number for the main PEC; one key per address for the additional ones."""
+    if message.purpose != ADDITIONAL:
+        return message.notice_number
+    address = message.recipient.strip().lower().encode()
+    return f"{message.notice_number} P{sha256(address)[:12]}"
 
 
 def check_parts(db, value, parts):

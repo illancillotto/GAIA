@@ -92,12 +92,12 @@ class ScarichiSource:
     def verify(db, value, actor_id):
         # Shares the notice row with the outbox: a concurrent cancellation waits.
         scarichi_source.lock(db, value.source_entity_id)
-        return scarichi_source.inspect(db, value.source_entity_id, value.channel)
+        return scarichi_source.inspect_message(db, value)
 
     @classmethod
     def verify_delivery(cls, db, value, actor_id):
         result = cls.verify(db, value, actor_id)
-        scarichi_source.check_recipient(db, result[0], value)
+        scarichi_source.check_delivery(db, result[0], value)
         scarichi_source.check_parts(db, result[0], store.attachments(db, value.id))
         return result
 
@@ -115,7 +115,7 @@ class ScarichiSource:
 
     @staticmethod
     def delivery_key(db, value):
-        return value.notice_number
+        return scarichi_source.delivery_key(value)
 
 
 SOURCES = {source.module: source for source in (RuoloSource, ScarichiSource)}
