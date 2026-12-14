@@ -58,15 +58,19 @@ test("layout includes app shell, sidebar and topbar", () => {
   const platformSidebar = read("src/components/layout/platform-sidebar.tsx");
   const moduleSidebar = read("src/components/layout/module-sidebar.tsx");
   const topbar = read("src/components/layout/topbar.tsx");
-  const statusPill = read("src/components/ui/status-pill.tsx");
+  const gaiaTopBar = read("src/components/layout/gaia-top-bar.tsx");
+  const moduleGroups = read("src/components/layout/platform-module-groups.ts");
 
   assert.match(shell, /MobileSidebarDrawer/);
   assert.match(shell, /<Sidebar/);
   assert.match(sidebar, /PlatformSidebar/);
   assert.match(sidebar, /ModuleSidebar/);
   assert.match(sidebar, /Logout/);
-  assert.match(desktopTopNavigation, /getVisiblePlatformModules/);
-  assert.match(desktopTopNavigation, /platformModules\.map/);
+  assert.match(desktopTopNavigation, /ShellTopBar/);
+  assert.match(desktopTopNavigation, /GaiaTopBar/);
+  assert.match(gaiaTopBar, /getVisiblePlatformModuleGroups/);
+  assert.match(gaiaTopBar, /La mia attività/);
+  assert.match(moduleGroups, /getVisiblePlatformModules/);
   assert.match(platformSidebar, /Consorzio di Bonifica/);
   assert.match(platformSidebar, /dell&apos;Oristanese/);
   assert.match(platformSidebar, /Home GAIA/);
@@ -80,9 +84,8 @@ test("layout includes app shell, sidebar and topbar", () => {
   assert.match(elaborazioniNavigation, /SISTER \/ Visure/);
   assert.match(elaborazioniNavigation, /STEP riscossione/);
   assert.match(navigation, /Elaborazione massiva/);
-  assert.match(topbar, /StatusPill/);
-  assert.match(topbar, /DesktopTopNavigation/);
-  assert.match(statusPill, /Backend connesso/);
+  assert.match(topbar, /ShellTopBar/);
+  assert.doesNotMatch(topbar, /StatusPill/);
 });
 
 test("catasto stays minimal while elaborazioni wires api client and realtime workflow", () => {

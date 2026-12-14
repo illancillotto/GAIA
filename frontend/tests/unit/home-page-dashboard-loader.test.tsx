@@ -130,7 +130,8 @@ describe("HomePage dashboard loader", () => {
     const view = render(<HomePage />);
     await waitFor(() => expect(nasStat(3, 2, 1)).toHaveTextContent("6"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Menu utente / }));
+    fireEvent.click(screen.getByRole("button", { name: "Esci" }));
     expect(mocks.clearStoredAccessToken).toHaveBeenCalledTimes(1);
     expect(mocks.router.replace).toHaveBeenCalledWith("/login");
     expect(await screen.findByText("Accesso richiesto")).toBeInTheDocument();

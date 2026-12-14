@@ -626,7 +626,8 @@ describe("HomePage presence widget", () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Menu utente / }));
+    fireEvent.click(screen.getByRole("button", { name: "Esci" }));
 
     expect(mocks.clearStoredAccessToken).toHaveBeenCalled();
     expect(mocks.replace).toHaveBeenCalledWith("/login");
@@ -1190,8 +1191,10 @@ describe("HomePage presence widget", () => {
 
     await screen.findByText("Seleziona il dominio operativo");
     const menu = screen.getByRole("navigation", { name: "Moduli GAIA" });
-    expect(within(menu).getByRole("link", { name: "Inventario" })).toHaveAttribute("href", "/inventory");
-    expect(menu.querySelector("[aria-current]")).toBeNull();
+    expect(within(menu).getByRole("button", { name: "Informatica" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(within(menu).getByRole("button", { name: "Informatica" }));
+    expect(screen.getByRole("link", { name: /^Inventario/ })).toHaveAttribute("href", "/inventory");
+    expect(menu.querySelector('[data-active="true"]')).toBeNull();
     const moduleCards = screen.getAllByTestId("home-module-card-shell");
     expect(moduleCards).toHaveLength(14);
     expect(moduleCards[6]).toHaveClass("hidden");

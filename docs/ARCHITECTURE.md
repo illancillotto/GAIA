@@ -26,6 +26,24 @@ come riduzione. 44 test/full-file100%, 10080 rendering DOM e 2048 click
 differenziali identici; ratchet, ESLint e typecheck PASS. Campagna repository
 non-MCP ancora aperta, baseline/config/scope invariati.
 
+### Barra unica in alto — 2026-12-14
+
+Tutte le pagine `AppShell` (tramite `Topbar` e `ShellTopBar`) e la home usano
+`frontend/src/components/layout/gaia-top-bar.tsx`: logo GAIA, moduli raggruppati,
+ricerca compatta `Ctrl/Cmd+K` e menu utente. I gruppi sono definiti in
+`platform-module-groups.ts` sopra `getVisiblePlatformModules`, quindi i permessi dei
+moduli restano quelli di `navigation.ts`: Territorio (GIS, Catasto, Riordino),
+Contribuenza (Utenze, Ruolo), Persone e mezzi (Presenze, Operazioni, Dotazioni),
+Informatica (NAS, Rete, Inventario, Elaborazioni) e Wiki. Un gruppo con un solo
+modulo visibile diventa un link; un gruppo senza moduli visibili non compare. Il
+gruppo attivo mostra il modulo corrente; le tendine si chiudono con Esc, con un clic
+esterno e al cambio pagina. Il menu utente contiene La mia attività, Utenti GAIA
+(solo per chi può gestirli) ed Esci. Breadcrumb e azioni di pagina stanno sotto la
+barra e non sono più fissi. La pillola statica "Backend connesso" è stata rimossa.
+Sotto `md` la barra va a capo e i gruppi scorrono in orizzontale; l'hamburger apre
+il drawer, che conserva intestazione, "Home GAIA", selettore modulo, link personale e
+Logout. Su desktop la sidebar mostra solo le sezioni del modulo e l'amministrazione.
+
 ### Click e reset hash navigazione — 2026-10-05
 
 NavItem separa il filtro click ordinario dal reset hash per stessa URL path/search.

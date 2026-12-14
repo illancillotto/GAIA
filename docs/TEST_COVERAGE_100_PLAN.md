@@ -704,6 +704,14 @@ Fino alla chiusura completa del piano:
   `cd frontend && VITEST_COVERAGE_INCLUDE='src/app/page.tsx' npm run test:coverage -- tests/unit/home-page-presence-widget.test.tsx`.
   Esito: `100%` statements/branches/functions/lines su `frontend/src/app/page.tsx`.
 
+- `2026-12-14` - Barra unica in alto con moduli raggruppati
+  Copertura `100%` su `gaia-top-bar.tsx`, `platform-module-groups.ts`,
+  `desktop-top-navigation.tsx`, `topbar.tsx`, `sidebar.tsx`, `platform-sidebar.tsx`,
+  `navigation.ts`, `ui/icons.tsx` e `app/page.tsx` con `tests/unit/gaia-top-bar.test.tsx`,
+  `tests/unit/desktop-top-navigation.test.tsx`, `tests/unit/ui-icons.test.tsx` e i test
+  home/AppShell/sidebar esistenti. Lo spec e2e `tests/e2e/platform-module-navigation.spec.ts`
+  copre 320, 390, 768 e 1280 px: nessuno scorrimento orizzontale della pagina, tendina
+  visibile per intero, gruppo attivo, menu utente e drawer mobile.
 - `2026-07-29` - Ricerca operativa riusabile in home e topbar globale
   (`frontend/src/app/page.tsx`, `frontend/src/components/search/operational-search-box.tsx`,
   `frontend/src/components/layout/topbar.tsx`, `frontend/src/components/layout/app-shell.tsx`,
