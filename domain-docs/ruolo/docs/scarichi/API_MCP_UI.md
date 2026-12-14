@@ -35,7 +35,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
 | `GET /notices/{id}/documents.zip`, `POST /notices/documents.zip` | ZIP dell'avviso con i suoi allegati, o di più avvisi con una cartella ciascuno: vedi [INVII.md](INVII.md#api) |
-| Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
+| Allegati, destinatari, PEC, PEC aggiuntive, Poste | Vedi [INVII.md](INVII.md#api) e [PEC aggiuntive](INVII.md#pec-aggiuntive) |
 
 ## Annualità a soli privati
 
@@ -72,7 +72,8 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 - **Gestione dati** (solo con `ruolo.scarichi.approve`; filtro di interfaccia, i permessi
   delle API non cambiano):
   - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
-    superfici, contribuenti, indici, riparti, storico e **Invii** (allegati e destinatari);
+    superfici, contribuenti, indici, riparti, storico e **Invii** (allegati e destinatari,
+    con le PEC aggiuntive: aggiunta e ritiro con motivo, solo con `ruolo.scarichi.approve`);
   - **Posizioni pluriennali**: contribuenti per anni in consultazione e caricamento degli
     importi già richiesti.
 - **Avvisi**: PDF, *Scarica pratica* (avviso e allegati) per riga, *Scarica ZIP solo PDF*, definitivo, protocollo, annullamento, stato di consegna,

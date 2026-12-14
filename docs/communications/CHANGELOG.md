@@ -1,4 +1,9 @@
 # Changelog
+## 14 dicembre 2026 · PEC aggiuntive degli avvisi scarichi
+
+- Nuovo `purpose = "pec_additional"`, ammesso solo per `source_module = "scarichi"`: un messaggio PEC per ogni PEC aggiuntiva del contribuente, con `active_key` `<numero avviso> P<sha256(indirizzo)[:12]>`, indipendente dalla PEC principale. Prima dell'invio il worker verifica che l'indirizzo sia ancora attivo in `ruolo_scarichi_extra_pecs` (nuovo `SELECT` in `worker-grants.sql`). Le evidenze riportano `recipient` e `purpose`. [Regole](../../domain-docs/ruolo/docs/scarichi/INVII.md#pec-aggiuntive).
+- Il trigger `gaia_comm_cross_channel` non fa più bloccare a vicenda PEC e raccomandata dello stesso avviso scarichi (migrazione `20261214_1100`); i ruoli non cambiano.
+
 ## 14 dicembre 2026 · Permessi del worker per le PEC scarichi
 
 - `worker-grants.sql` concede al ruolo `communications_worker` la lettura di avvisi, posizioni, paganti, allegati e allegati congelati degli scarichi, oltre alle PEC di prova, e `UPDATE (id)` su `ruolo_scarichi_notices`: PostgreSQL lo richiede per il `FOR SHARE` con cui il worker blocca l'avviso prima dell'invio; `id` è referenziato da quattro chiavi esterne e non può cambiare.
