@@ -10,7 +10,7 @@ vi.mock("@/components/ruolo/solleciti/notice-recipient-picker", () => ({ NoticeR
 </> }));
 
 const api = "/ruolo/tributi/solleciti/cumulativi";
-const mario = { id: "m", number: "M21", name: "Mario", subject_id: "mario", tax_code: "CF-M", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "U1", saldo_amount: "10.00" }] };
+const mario = { id: "m", number: "M21", name: "Mario", subject_id: "mario", tax_code: "CF-M", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "U1", saldo_amount: "10.00", importo_totale_0648: "6.00", importo_totale_0668: "0.00", importo_totale_0985: "3.00", surcharge_amount: "1.50", interest_amount: null, paid_amount: "0.50" }] };
 const paolo = { id: "p", number: "P22", name: "Paolo", subject_id: "paolo", tax_code: "CF-P", years: [2022], positions: [{ anno_tributario: 2022, codice_utenza: null, saldo_amount: "22.00" }] };
 const draft = { id: "draft", number: "12345", total: "43.55", status: "draft", recipients: [{ item_id: "p1", name: "Anna", qualification: "in qualità di erede" }, { item_id: "p2", name: "Luca", qualification: "in qualità di coobbligato" }] };
 
@@ -176,4 +176,7 @@ it("links a notice without holder to the chosen anagrafica and reloads it", asyn
   fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Anna" }));
   expect(await screen.findByRole("textbox", { name: /Cerca altri avvisi/ })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Collega a un'anagrafica" })).toBeNull();
+  const detail = screen.getByLabelText("Dettaglio 2021");
+  expect(detail).toHaveTextContent(/0648 manutenzione\s*6,00\s*€.*0985 istituzionale\s*3,00\s*€.*Maggiorazione\s*1,50\s*€.*Pagato\s*-0,50\s*€/);
+  expect(detail).not.toHaveTextContent(/0668|Interessi/);
 });

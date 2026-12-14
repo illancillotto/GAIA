@@ -63,6 +63,13 @@ Le qualifiche devono entrare per intero nel riquadro di entrambi i tagliandi
 TD 896. Se il PDF segnala che il testo non entra, ridurre il numero di
 intestatari inclusi nel cumulativo.
 
+## Dettaglio degli avvisi inclusi
+
+Sotto il residuo di ogni posizione l'elenco «Avvisi inclusi» mostra le voci
+diverse da zero: tributi 0648 manutenzione, 0668 irrigazione, 0985 istituzionale,
+maggiorazione, interessi e, in negativo, il pagato. Sono i valori della
+fotografia salvata dall'avviso (`importo_totale_*`) e del conto attuale.
+
 ## Avvisi senza intestatario collegato
 
 Il Ruolo collega gli avvisi a Utenze per codice fiscale. Con un codice non valido
