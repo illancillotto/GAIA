@@ -264,7 +264,7 @@ def test_downgrade_is_refused_once_a_notice_has_a_holder(office, engine):
     draft(office)
     assign(office, subject(office))
     folder = str(Path(__file__).parents[3] / "alembic" / "versions")
-    migration = load_python_file(folder, "20261214_1200_scarichi_holders.py")
+    migration = load_python_file(folder, "20261214_1600_scarichi_holders.py")
     with engine.begin() as connection:
         with Operations.context(MigrationContext.configure(connection)):
             with pytest.raises(RuntimeError, match="downgrade rifiutato"):

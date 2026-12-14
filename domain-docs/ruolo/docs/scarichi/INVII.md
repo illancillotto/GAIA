@@ -56,7 +56,7 @@ assegna al definitivo e non cambia più.
 | `ruolo_scarichi_notice_attachments` | Allegati congelati con l'avviso definitivo |
 | `ruolo_poste_dispatch_items` | `batch_item_id` facoltativo, `scarichi_notice_id`: una sola sorgente |
 | `ruolo_scarichi_holders` | Destinatario intestatario per codice fiscale (erede, coobbligato, nuovo intestatario): vedi [Intestazione della bozza](#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario) |
-| `ruolo_scarichi_notices` (20261214_1200) | `recipient_subject_id`, `recipient_role`, `recipient_name`, `recipient_tax_code`, `qualification`, `recipient`: snapshot del destinatario intestatario |
+| `ruolo_scarichi_notices` (20261214_1600) | `recipient_subject_id`, `recipient_role`, `recipient_name`, `recipient_tax_code`, `qualification`, `recipient`: snapshot del destinatario intestatario |
 | `ruolo_scarichi_extra_pecs` | PEC aggiuntive per codice fiscale: indirizzo, ruolo, riferimento, motivo, stato `active`/`revoked` con autore, data e motivo del ritiro; una sola riga attiva per codice fiscale e indirizzo (indice unico parziale) |
 
 ## API
@@ -265,7 +265,7 @@ Decisioni dell'ufficio del 14 dicembre 2026: è l'equivalente scarichi del
 | Audit | `holder_assign` e `holder_revoke` in `ruolo_scarichi_audit` sull'entità `payer:<CF>` |
 | Ritiro | Con motivo; le bozze tornano al contribuente. Se il destinatario non è più attivo in Utenze, la ridisegnatura risponde 409 «Destinatario non più presente in Utenze: ritirare l'intestazione» |
 | Controlli | «Deceduto» e «Liquidazione o cessazione» suggeriscono l'intestazione; con intestazione: nota «Intestato a destinatario», «Destinatario senza recapiti» (rosso: né PEC né indirizzo completo, provincia inclusa), «Senza PEC» e «Indirizzo incompleto» riferiti al destinatario |
-| Ritorno indietro | Il downgrade della migrazione `20261214_1200` è rifiutato se un avviso è intestato a un destinatario |
+| Ritorno indietro | Il downgrade della migrazione `20261214_1600` è rifiutato se un avviso è intestato a un destinatario |
 
 ## Raccomandate
 

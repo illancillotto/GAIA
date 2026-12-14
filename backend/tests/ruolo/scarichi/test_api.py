@@ -415,7 +415,7 @@ def test_migration_matches_the_models(engine):
     second = load_python_file(folder, "20261210_1600_scarichi_secondo_indirizzo.py")
     tests = load_python_file(folder, "20261213_2300_scarichi_pec_test.py")
     extra = load_python_file(folder, "20261214_1000_scarichi_extra_pecs.py")
-    holders = load_python_file(folder, "20261214_1200_scarichi_holders.py")
+    holders = load_python_file(folder, "20261214_1600_scarichi_holders.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):

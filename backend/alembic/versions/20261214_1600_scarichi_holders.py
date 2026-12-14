@@ -9,8 +9,8 @@
   copiano dal destinatario attivo quando sono disegnate; l'avviso definitivo lo conserva.
   Il debito resta del contribuente: numero, posizioni, importi e allegati non cambiano.
 
-Revision ID: 20261214_1200
-Revises: 20261214_1100
+Revision ID: 20261214_1600
+Revises: 20261214_1500
 Create Date: 2026-12-14
 """
 
@@ -18,8 +18,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "20261214_1200"
-down_revision = "20261214_1100"
+revision = "20261214_1600"
+down_revision = "20261214_1500"
 branch_labels = None
 depends_on = None
 
