@@ -183,8 +183,10 @@ nell'anteprima, non ripetute su ogni riga.
 | Indirizzo incompleto | Manca via, CAP, città o provincia. Rosso se non c'è nemmeno la PEC |
 | Indirizzo cambiato | La scheda è stata corretta dopo il riparto: l'avviso riporta ancora il vecchio indirizzo |
 | Secondo indirizzo | La scheda ha un secondo indirizzo per la raccomandata |
-| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso |
-| Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare |
+| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso (Invii → Destinatari → Intestazione) |
+| Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare (Intestazione) |
+| Intestato a destinatario | Nota: l'avviso va all'erede, al coobbligato o al nuovo intestatario |
+| Destinatario senza recapiti | Il destinatario non ha PEC in Utenze né un indirizzo completo (provincia compresa) |
 | Allegati mancanti | Planimetria o dettaglio delle aree non caricati |
 | Sospeso, Già richiesto, Riparto superato, Da classificare | Solo sulle bozze: da risolvere prima di renderle definitive |
 | Testo mancante, Testo da completare | Solo sulle bozze: nel testo manca una parte o resta un segnaposto fra parentesi quadre. Mai ripetuto sulle righe |
@@ -207,7 +209,9 @@ ridisegna tutte le bozze con grafica e testi attuali. Gli avvisi definitivi non
 cambiano.
 
 Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
-`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario.
+`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni contribuente.
+`{destinatario}` e `{qualifica}` nominano l'erede, il coobbligato o il nuovo
+intestatario a cui l'avviso è intestato (senza intestazione: il contribuente e niente).
 Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
@@ -265,6 +269,24 @@ Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
 PEC e raccomandata possono partire per lo stesso avviso. Ricevute PEC e
 raccomandate spedite tornano nel Registro avvisi. Un avviso in invio o
 inviato non si può più annullare.
+
+### Intestare gli avvisi a un erede, un coobbligato o un nuovo intestatario
+
+In **Invii → Destinatari**, colonna **Intestazione**, **Intesta a un destinatario**
+(serve il permesso di approvazione e l'accesso a Utenze):
+
+1. Cerca il destinatario in Utenze per nome, CF o P.IVA; se manca, **Crea destinatario
+   in Utenze**.
+2. Scegli la qualifica (Erede, Coobbligato, Nuovo intestatario) e scrivi il motivo. Per
+   Comuni e altri enti va spuntata la conferma.
+3. **Salva l'intestazione**: GAIA ridisegna subito le bozze del contribuente. Il PDF è
+   intestato al destinatario con la qualifica, il suo indirizzo, CF e PEC, e riporta
+   «Intestatario: nome – CF»; numero, importi e allegati restano quelli del contribuente.
+
+La PEC parte alla PEC del destinatario in Utenze, la raccomandata al suo indirizzo (mai
+al secondo indirizzo del contribuente); le PEC aggiuntive del contribuente partono come
+sempre. Un contribuente ha un solo destinatario: per cambiarlo **Ritira intestazione**
+(con motivo) e intesta di nuovo. Gli avvisi già definitivi non cambiano.
 
 ## Problemi frequenti
 

@@ -1,7 +1,8 @@
 """What an operator should look at before confirming or sending a notice.
 
 Read only. The rules follow those of the sending channels: the PEC is the one of the
-latest annuality, the postal address is the one printed on the notice.
+latest annuality, the postal address is the one printed on the notice. A notice
+addressed to a holder is sent to the holder: Utenze PEC and printed address.
 """
 
 import re
@@ -104,11 +105,30 @@ def _postal(payer: ScarichiPayer, printed: dict) -> Iterator[Check]:
 def _subject(db: Session, notice: ScarichiNotice, payer: ScarichiPayer) -> Iterator[Check]:
     person = db.get(AnagraficaPerson, payer.subject_id) if payer.subject_id else None
     if person and (person.data_decesso or person.capacitas_deceduto):
-        message = "In Utenze risulta deceduto: verificare a chi intestare l'avviso"
+        message = "In Utenze risulta deceduto: intestare l'avviso all'erede (Intestazione)"
         yield _check("deceased", HIGH, "Deceduto", message)
     if INSOLVENCY.search(notice.name):
-        message = "Lo indica la denominazione: verificare a chi va notificato l'avviso"
+        message = (
+            "Lo indica la denominazione: verificare a chi va notificato l'avviso "
+            "ed eventualmente intestarlo al nuovo intestatario (Intestazione)"
+        )
         yield _check("insolvency", MEDIUM, "Liquidazione o cessazione", message)
+
+
+def _holder(notice: ScarichiNotice, pec: str | None) -> Iterator[Check]:
+    """The channels go to the holder: its Utenze PEC, or the printed address with province."""
+    name = notice.recipient_name
+    yield _check("holder", INFO, "Intestato a destinatario", f"{name}, {notice.qualification}")
+    missing = [label for field, label in POSTAL.items() if not notice.recipient[field]]
+    if not pec and missing:
+        message = f"{name}: nessuna PEC in Utenze e nell'indirizzo manca {', '.join(missing)}"
+        yield _check("holder_unreachable", HIGH, "Destinatario senza recapiti", message)
+    elif not pec:
+        message = f"{name} non ha una PEC in Utenze: l'avviso va spedito con raccomandata"
+        yield _check("pec_missing", MEDIUM, "Senza PEC", message)
+    elif missing:
+        message = f"Nell'indirizzo di {name} manca: {', '.join(missing)}. Serve per la raccomandata"
+        yield _check("address", MEDIUM, "Indirizzo incompleto", message)
 
 
 def _enclosed(files) -> Iterator[Check]:
@@ -116,6 +136,12 @@ def _enclosed(files) -> Iterator[Check]:
     if missing := [label for kind, label in ENCLOSED.items() if kind not in kinds]:
         message = f"Non caricati: {', '.join(missing)}"
         yield _check("attachments", MEDIUM, "Allegati mancanti", message)
+
+
+def _contacts(db: Session, notice, payer, printed, pec) -> list[Check]:
+    if notice.recipient:
+        return list(_holder(notice, pec))
+    return [*_subject(db, notice, payer), *_pec(db, payer, pec), *_postal(payer, printed)]
 
 
 def review(db: Session, notice: ScarichiNotice) -> dict:
@@ -127,6 +153,8 @@ def review(db: Session, notice: ScarichiNotice) -> dict:
     payer = payers[-1]
     utenze = contact_values(db, payer.subject_id) if payer.subject_id else {}
     printed = poste_dispatch_scarichi.recipient(db, notice)
+    holder = contact_values(db, notice.recipient_subject_id) if notice.recipient else {}
+    holder_pec = holder.get("pec")
     draft = notice.status == "draft"
     category = payer.category if len({item.category for item in payers}) == 1 else None
     found: list[Check] = []
@@ -135,9 +163,8 @@ def review(db: Session, notice: ScarichiNotice) -> dict:
             found += _year(db, row, item)
         found += _text(db.get(ScarichiYear, years[-1]), category)
     if notice.status != "cancelled":
-        found += _subject(db, notice, payer)
-        found += _pec(db, payer, utenze.get("pec"))
-        found += _postal(payer, printed)
+        pec = holder_pec if notice.recipient else utenze.get("pec")
+        found += _contacts(db, notice, payer, printed, pec)
         files = attachments.active_for(db, notice.tax_code) if draft else None
         found += _enclosed(attachments.frozen(db, notice.id) if files is None else files)
     return {
@@ -147,5 +174,6 @@ def review(db: Session, notice: ScarichiNotice) -> dict:
         "utenze_pec": utenze.get("pec"),
         "utenze_email": utenze.get("email"),
         "address": _line(printed),
+        "recipient_pec": holder_pec,
         "checks": sorted(found, key=lambda row: (HIGH, MEDIUM, INFO).index(row["level"])),
     }

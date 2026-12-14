@@ -6,7 +6,7 @@ import { readScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { PecMessage } from "@/types/ruolo-scarichi";
 import { ErrorNote, message, useCommand, type Access } from "./shared";
 
-const HOLDERS = ["{nome}", "{codice_fiscale}", "{numero_avviso}", "{protocollo}", "{anni}", "{totale}"];
+const HOLDERS = ["{nome}", "{codice_fiscale}", "{numero_avviso}", "{protocollo}", "{anni}", "{totale}", "{destinatario}", "{qualifica}"];
 
 /** The PEC text written once for every notice; saving it is the office's approval. */
 export function PecMessageEditor({ access, onDirty }: { access: Access; onDirty: (dirty: boolean) => void }) {

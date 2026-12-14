@@ -62,10 +62,8 @@ def assign_number(db: Session, notice: ScarichiNotice, years: list[int]) -> None
     raise Conflict("Impossibile assegnare un numero avviso univoco: riprovare")
 
 
-def register(db: Session, notice: ScarichiNotice, positions, actor_id: int) -> NoticeDocument:
-    """One Register document per notice, with one position per annuality."""
-    if notice.register_document_id is not None:
-        return db.get(NoticeDocument, notice.register_document_id)
+def _original(notice: ScarichiNotice, positions) -> dict:
+    """The notice as registered; a notice addressed to a holder names the holder too."""
     original = {
         "notice_id": str(notice.id),
         "notice_number": notice.notice_number,
@@ -74,6 +72,22 @@ def register(db: Session, notice: ScarichiNotice, positions, actor_id: int) -> N
         "years": [row.year for row in positions],
         "amounts": {str(row.year): str(row.amount) for row in positions},
     }
+    if notice.recipient_subject_id:
+        original["recipient"] = {
+            "subject_id": str(notice.recipient_subject_id),
+            "role": notice.recipient_role,
+            "name": notice.recipient_name,
+            "tax_code": notice.recipient_tax_code,
+            "qualification": notice.qualification,
+        }
+    return original
+
+
+def register(db: Session, notice: ScarichiNotice, positions, actor_id: int) -> NoticeDocument:
+    """One Register document per notice, with one position per annuality."""
+    if notice.register_document_id is not None:
+        return db.get(NoticeDocument, notice.register_document_id)
+    original = _original(notice, positions)
     document = NoticeDocument(
         id=uuid4(),
         source_system=SOURCE_SYSTEM,

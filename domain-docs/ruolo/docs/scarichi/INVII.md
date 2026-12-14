@@ -55,6 +55,8 @@ assegna al definitivo e non cambia più.
 | `ruolo_scarichi_attachments` | Mappe e dettagli: contenuto, hash, pagine, abbinamento, sostituzione |
 | `ruolo_scarichi_notice_attachments` | Allegati congelati con l'avviso definitivo |
 | `ruolo_poste_dispatch_items` | `batch_item_id` facoltativo, `scarichi_notice_id`: una sola sorgente |
+| `ruolo_scarichi_holders` | Destinatario intestatario per codice fiscale (erede, coobbligato, nuovo intestatario): vedi [Intestazione della bozza](#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario) |
+| `ruolo_scarichi_notices` (20261214_1600) | `recipient_subject_id`, `recipient_role`, `recipient_name`, `recipient_tax_code`, `qualification`, `recipient`: snapshot del destinatario intestatario |
 | `ruolo_scarichi_extra_pecs` | PEC aggiuntive per codice fiscale: indirizzo, ruolo, riferimento, motivo, stato `active`/`revoked` con autore, data e motivo del ritiro; una sola riga attiva per codice fiscale e indirizzo (indice unico parziale) |
 
 ## API
@@ -76,6 +78,9 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `GET /recipients/{tax_code}/extra-pecs` | view | PEC aggiuntive del contribuente, attive e ritirate (`items`, `max_active` = 3) |
 | `POST /recipients/{tax_code}/extra-pecs` | approve | Registra una PEC aggiuntiva: `{address, label, reference, reason}`, tutti obbligatori; 201 |
 | `DELETE /extra-pecs/{id}` | approve | Ritira una PEC aggiuntiva: `{reason}` obbligatorio; lo storico resta |
+| `GET /recipients/{tax_code}/holder` | view | Intestazione attiva (`active`, con nome, CF, PEC, indirizzo, `postal_problems`, `reachable`) e storico (`items`) |
+| `POST /recipients/{tax_code}/holder` | approve + Utenze | Intesta le bozze: `{subject_id, role, reason, confirm_category}`; 201 con l'intestazione e `redrawn` (bozze ridisegnate); 409 se esiste già un'intestazione attiva |
+| `DELETE /holders/{id}` | approve | Ritira l'intestazione: `{reason}` obbligatorio; le bozze tornano al contribuente |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications`; con `additional: true` e `recipient` la bozza per una PEC aggiuntiva |
 | `GET /pec/message` | view | Messaggio PEC comune (`subject`, `body`, `saved`); `saved: false` è il testo solo proposto |
@@ -114,7 +119,12 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
     da Contribuenti → Modifica (campo Provincia). *Crea/collega anagrafiche* (`manage`) mostra
     prima l'anteprima delle azioni e crea solo dopo *Conferma*, per i soli codici
     in anteprima e non manuali. Per `pec_status = different`, con `approve`:
-    *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria.
+    *Usa PEC Excel* / *Usa PEC Utenze* con motivazione obbligatoria. Colonna
+    *Intestazione* (`holder.tsx`): destinatario attivo con qualifica, PEC, indirizzo e
+    motivo; con `approve` e accesso a Utenze *Intesta a un destinatario* (ricerca in
+    Utenze o «Crea destinatario in Utenze», qualifica, motivo, conferma per Comuni ed
+    enti), con `approve` *Ritira intestazione*. In Avvisi e nell'anteprima l'avviso
+    intestato mostra «Intestato a …» e la PEC del destinatario in Utenze.
 - **Prepara gli avvisi → Invio** (`wizard-send.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
   finestra «Scrivi PEC» sui comandi esistenti di `/communications` (stessa attestazione di
   lettura dei PDF, stessa approvazione). La bozza nasce da un clic, mai dall'apertura di una
@@ -231,6 +241,31 @@ esclude dal controllo PEC/Poste solo le righe scarichi (`source_module =
 'scarichi'` per i messaggi, `scarichi_notice_id` valorizzato per le voci Poste);
 i ruoli restano come prima. Il downgrade ripristina la funzione della
 20261201_1215.
+
+## Intestazione della bozza (eredi, coobbligati, nuovo intestatario)
+
+Decisioni dell'ufficio del 14 dicembre 2026: è l'equivalente scarichi del
+«pagatore diverso» dei ruoli unito alla qualifica di «Modifica avviso»
+([EREDI_AVVISI_2021_2026-11-06.md](../EREDI_AVVISI_2021_2026-11-06.md)).
+
+| Tema | Regola |
+| --- | --- |
+| Cosa | Le bozze di un codice fiscale si intestano a un destinatario scelto in Utenze (ricerca o «Crea destinatario in Utenze») con qualifica `heir` (Erede), `coobligor` (Coobbligato) o `new_holder` (Nuovo intestatario) e un motivo |
+| Tabella | `ruolo_scarichi_holders`: codice fiscale, `subject_id` (Utenze, `RESTRICT`), `role`, `reason`, stato `active`/`revoked` con autore, data e motivo del ritiro; una sola riga attiva per codice fiscale (indice unico parziale `uq_scarichi_holder_active`) |
+| Avviso | Lo snapshot è sull'avviso: `recipient_subject_id`, `recipient_role` (CHECK), `recipient_name`, `recipient_tax_code`, `qualification` e `recipient` (JSON con nome, qualifica, indirizzo postale del destinatario, provincia, PEC). Il debito (numero, posizioni, importi, allegati) resta del contribuente |
+| Quando | All'intestazione e al ritiro GAIA ridisegna subito le bozze del codice fiscale; la creazione e «Aggiorna le bozze» usano l'intestazione attiva; il definitivo la ricalcola e la congela. I definitivi già emessi non cambiano |
+| PDF | Riquadro «Destinatario avviso»: nome del destinatario, riga della qualifica («in qualità di erede di …»), indirizzo postale da Utenze, CF e PEC del destinatario, poi «Intestatario: {nome} – CF {cf}». Versione del modello `scarichi-5` |
+| Segnaposto | `{nome}` e `{codice_fiscale}` restano del contribuente; `{destinatario}` e `{qualifica}` nominano il destinatario (senza intestazione: il contribuente e vuoto). Valgono nei testi dell'avviso e nel messaggio PEC; il messaggio proposto inizia con «Spett.le {destinatario},» |
+| PEC | Principale = PEC del destinatario in Utenze (prima PEC attiva); l'Excel e la scelta Excel/Utenze del contribuente non contano più |
+| PEC aggiuntive | Restano legate al codice fiscale del contribuente e partono anche con l'intestazione, come evidenze in più; una PEC aggiuntiva uguale alla PEC del destinatario è rifiutata come principale |
+| Raccomandata | All'indirizzo del destinatario stampato sull'avviso; niente secondo indirizzo («B»): un lotto che lo chiede risponde 409 |
+| Registro | `original_json.recipient` riporta destinatario, ruolo, CF e qualifica |
+| Categorie | Pensata per i privati ma disponibile per tutte le classi: per Comuni e altri enti serve `confirm_category: true` |
+| Permessi | Lettura con `ruolo.scarichi.view`; intestare con `ruolo.scarichi.approve` **e** accesso al modulo Utenze; ritirare con `approve` |
+| Audit | `holder_assign` e `holder_revoke` in `ruolo_scarichi_audit` sull'entità `payer:<CF>` |
+| Ritiro | Con motivo; le bozze tornano al contribuente. Se il destinatario non è più attivo in Utenze, la ridisegnatura risponde 409 «Destinatario non più presente in Utenze: ritirare l'intestazione» |
+| Controlli | «Deceduto» e «Liquidazione o cessazione» suggeriscono l'intestazione; con intestazione: nota «Intestato a destinatario», «Destinatario senza recapiti» (rosso: né PEC né indirizzo completo, provincia inclusa), «Senza PEC» e «Indirizzo incompleto» riferiti al destinatario |
+| Ritorno indietro | Il downgrade della migrazione `20261214_1600` è rifiutato se un avviso è intestato a un destinatario |
 
 ## Raccomandate
 

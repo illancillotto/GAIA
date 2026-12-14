@@ -126,3 +126,19 @@ describe("notice preview", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("notices addressed to a holder", () => {
+  it("names the holder in the list and in the preview with its Utenze PEC", async () => {
+    const holder = { recipient_name: "Verdi Luigi", recipient_tax_code: "VRDLGU70A01G113X", qualification: "in qualità di erede di Rossi Mario" };
+    items = [
+      { ...NOTICE, ...holder, review: { ...REVIEW, recipient_pec: "erede@example.test" } },
+      { ...NOTICE, ...holder, id: "n2", name: "Senza revisione", review: undefined },
+    ];
+    render(panel());
+    expect(await screen.findAllByText("Intestato a Verdi Luigi, in qualità di erede di Rossi Mario")).toHaveLength(2);
+    const dialog = await open();
+    expect(within(dialog).getByText("CF VRDLGU70A01G113X · PEC in Utenze: erede@example.test")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Successivo" }));
+    expect(within(screen.getByRole("dialog")).getByText("CF VRDLGU70A01G113X · PEC in Utenze: nessuna")).toBeInTheDocument();
+  });
+});
