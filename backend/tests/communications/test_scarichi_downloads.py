@@ -68,7 +68,7 @@ def test_one_notice_zip_has_the_files_of_its_pec(api):
     assert response.headers["content-type"] == "application/zip"
     assert response.headers["cache-control"] == "private, no-store"
     disposition = response.headers["content-disposition"]
-    assert disposition == f'attachment; filename="avviso_{number}_{TAX_CODE}.zip"'
+    assert disposition == f'attachment; filename="avviso_{number}_{TAX_CODE}_Ente_Finto.zip"'
     entries = _entries(response.content)
     assert list(entries) == [
         f"avviso_scarichi_{number}.pdf",
@@ -92,7 +92,7 @@ def test_a_draft_zip_uses_its_active_files_and_ignores_the_pec_budget(api, monke
     path = f"/ruolo/scarichi/notices/{notice_id}"
     assert "oltre 70 MB" in api.call("GET", f"{path}/pec/preview", 409)["detail"]
     response = api.call("GET", f"{path}/documents.zip")
-    assert f'filename="avviso_BOZZA_{TAX_CODE}.zip"' in response.headers["content-disposition"]
+    assert f'filename="avviso_BOZZA_{TAX_CODE}_Ente_Finto.zip"' in response.headers["content-disposition"]
     assert _names(response.content) == [
         f"avviso_scarichi_BOZZA_{TAX_CODE}.pdf",
         "01_Ente_Finto.pdf",
@@ -173,6 +173,26 @@ def test_folder_names_are_safe_and_short():
     name = downloads.folder(notice)
     assert name.startswith("BOZZA_Societa_Lunga_Societa") and len(name) <= downloads.FOLDER_MAX
     assert re.fullmatch(r"[A-Za-z0-9_]+", name) and not name.endswith("_")
+
+
+# The page names the files with the same rule: frontend/tests/unit/ruolo-scarichi-filenames.test.ts.
+HOLDERS = {
+    "THARROS AGRICOLA S.R.L.": "THARROS_AGRICOLA_S_R_L",
+    "So.ge.a.or. srl": "So_ge_a_or_srl",
+    "Società Àgricola": "Societa_Agricola",
+    "Consorzio «Lungo» di bonifica dell'Oristanese e dintorni": "Consorzio_Lungo_di_bonifica_dell_Oristan",
+    "": "",
+}
+
+
+def test_holder_names_are_safe_ascii_cut_to_forty_characters():
+    assert {name: downloads.holder(name) for name in HOLDERS} == HOLDERS
+    assert downloads.holder(None) == ""
+    assert downloads.holder("A" * 39 + " B") == "A" * 39
+    drafted = SimpleNamespace(notice_number=None, name="Società Àgricola", tax_code="X/1")
+    assert downloads.archive_name(drafted) == "avviso_BOZZA_X_1_Societa_Agricola.zip"
+    unnamed = SimpleNamespace(notice_number="12/2026", name="«»", tax_code="80000000011")
+    assert downloads.archive_name(unnamed) == "avviso_12_2026_80000000011.zip"
 
 
 def test_chunks_close_the_file_also_when_the_client_leaves():

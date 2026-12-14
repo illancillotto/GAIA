@@ -224,7 +224,7 @@ describe("ZIP degli avvisi", () => {
     await screen.findByText("Avvisi inviati: 0 di 2");
     const first = within(screen.getAllByRole("row")[1]);
     fireEvent.click(first.getByRole("button", { name: "Scarica ZIP" }));
-    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/a/documents.zip", "avviso_2024-a_CF-a.zip", undefined);
+    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/a/documents.zip", "avviso_2024_a_CF_a_Abate.zip", undefined);
     expect(first.getByRole("button", { name: "Preparazione dello ZIP..." })).toBeDisabled();
     await act(async () => finish());
     expect(first.getByRole("button", { name: "Scarica ZIP" })).toBeEnabled();
@@ -254,7 +254,7 @@ describe("ZIP degli avvisi", () => {
     api.downloadScarichi.mockResolvedValue(undefined);
     render(<NoticeZip token="t" notice={notice("d", "Bozza", { status: "draft", notice_number: null })} />);
     click("Scarica ZIP");
-    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/d/documents.zip", "avviso_BOZZA_CF-d.zip", undefined);
+    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/d/documents.zip", "avviso_BOZZA_CF_d_Bozza.zip", undefined);
     await waitFor(() => expect(screen.getByRole("button", { name: "Scarica ZIP" })).toBeEnabled());
   });
 });

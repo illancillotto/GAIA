@@ -27,7 +27,7 @@ export function NoticesPanel({ access, revision, onChange }: { access: Access; r
 function NoticeTools({ access, command, active }: { access: Access; command: Command; active: string[] }) {
   const archived = active.slice(0, ARCHIVE_LIMIT);
   return <>
-    <button type="button" className="btn-secondary" disabled={command.busy || archived.length === 0} onClick={() => void command.run(() => downloadScarichi(access.token, "/notices/archive", "avvisi_scarichi.zip", archived))}>Scarica ZIP ({archived.length})</button>
+    <button type="button" className="btn-secondary" disabled={command.busy || archived.length === 0} title="Solo i PDF degli avvisi, senza allegati: per la pratica completa usa «Scarica pratica» sulla riga" onClick={() => void command.run(() => downloadScarichi(access.token, "/notices/archive", "avvisi_scarichi.zip", archived))}>Scarica ZIP solo PDF ({archived.length})</button>
     {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} title="Ridisegna le bozze con la grafica e i testi attuali; gli avvisi definitivi non cambiano" onClick={() => void command.run(() => sendScarichi(access.token, "POST", "/notices/refresh-drafts", {}))}>Aggiorna le bozze</button>}
   </>;
 }

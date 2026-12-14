@@ -134,7 +134,7 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
      conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
    - **Avviso successivo** passa al prossimo avviso da inviare.
    - **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
-     che partirebbero con la PEC. **Scarica tutti gli avvisi**, in fondo, scarica un solo
+     che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
      ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
 
    Si invia un avviso alla volta: non esiste un invio di massa. Quando ci sono avvisi
@@ -147,6 +147,18 @@ Le raccomandate si preparano dalla scheda **Avvisi**.
 Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
 PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
 **Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
+
+Per scaricare:
+
+- **PDF**, su ogni riga, scarica il solo avviso (`scarichi_<CF>_<nome>.pdf`).
+- **Scarica pratica**, su ogni riga di bozze e definitivi, scarica uno ZIP con l'avviso e
+  i suoi allegati, gli stessi file che partirebbero con la PEC
+  (`avviso_<numero o BOZZA>_<CF>_<nome>.zip`). Sugli avvisi annullati non compare.
+- **Scarica ZIP solo PDF (N)**, sopra l'elenco, scarica in un solo ZIP i PDF degli avvisi
+  non annullati, senza allegati.
+
+Nei nomi dei file il nome del contribuente è senza accenti né simboli e al massimo di 40
+caratteri: «THARROS AGRICOLA S.R.L.» diventa `THARROS_AGRICOLA_S_R_L`.
 
 La colonna **Da controllare** segnala cosa guardare prima di confermare o inviare. Le stesse
 voci, sopra l'elenco, dicono quanti avvisi riguardano: premendole restano solo quelli. Rosso:
