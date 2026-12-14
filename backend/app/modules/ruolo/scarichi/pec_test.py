@@ -13,6 +13,7 @@ import re
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
@@ -165,14 +166,13 @@ def _rendered(db: Session, notice: ScarichiNotice) -> tuple:
     return template, subject, body
 
 
-def _blocks(template, sizes: dict, recipient_issue: str | None) -> list[str]:
+def _blocks(template, sizes: dict) -> list[str]:
+    """What stops a test. The official recipient is only shown: the test goes to the allowlist."""
     found = []
     if template is None:
         found.append("Messaggio PEC non salvato: la prova non parte con il testo proposto")
     if sizes["mime"] is None:
         found.append("Messaggio oltre il limite dell'account: la prova non parte")
-    if recipient_issue:
-        found.append(f"PEC ufficiale: {recipient_issue}")
     return found
 
 
@@ -180,7 +180,10 @@ def _compose(db: Session, notice: ScarichiNotice, account, recipient: str) -> di
     files = package.parts(db, notice)
     text = _rendered(db, notice)
     message = _message(notice, account, recipient, text, files)
-    parts = _attachments(message.id, files)
+    # The worker reads the parts primary first and then by name: the ZIP hashed here is the sent one.
+    parts = sorted(
+        _attachments(message.id, files), key=lambda p: (not p.primary_document, p.filename)
+    )
     return {"files": files, "text": text, "message": message, "parts": parts}
 
 
@@ -261,7 +264,7 @@ def preview(db: Session, notice_id: UUID, account_id: UUID | None, actor_id: int
         "files": [_file(part) for part in files[1:]],
         "package": _package(composed),
         "sizes": sizes,
-        "blocks": _blocks(template, sizes, recipient_issue),
+        "blocks": _blocks(template, sizes),
         "preview_fingerprint": _fingerprint(notice, account, composed),
     }
 
@@ -365,9 +368,9 @@ def send(db: Session, notice_id: UUID, body, actor_id: int) -> dict:
     """A real test PEC of the notice as previewed; the same key returns the same test."""
     recipient = _recipient(body.recipient)
     request = digest([notice_id, body.account_id, recipient, body.expected_preview_fingerprint])
+    scarichi_source.lock(db, notice_id)
     if found := _existing(db, body, request):
         return describe(db, found)
-    scarichi_source.lock(db, notice_id)
     notice = _notice(db, notice_id)
     account = _account(db, body.account_id, actor_id)
     composed = _compose(db, notice, account, recipient)
@@ -397,17 +400,27 @@ def send(db: Session, notice_id: UUID, body, actor_id: int) -> dict:
     test.snapshot_fingerprint = digest(
         [test.preview_fingerprint, recipient, test.id, test.package_sha256, size]
     )
-    _queue(db, message, parts, test, actor_id)
+    after = {"test": str(test.id), "recipient": recipient, "account": str(account.id)}
+    return describe(db, _saved(db, body, request, lambda: _store(db, message, parts, test, after)))
+
+
+def _store(db: Session, message: CommunicationMessage, parts, test: ScarichiPecTest, after: dict):
+    _queue(db, message, parts, test, test.actor_id)
     db.add(test)
-    audit(
-        db,
-        actor_id,
-        "pec_test",
-        f"notice:{notice.id}",
-        after={"test": str(test.id), "recipient": recipient, "account": str(account.id)},
-    )
+    audit(db, test.actor_id, "pec_test", f"notice:{test.notice_id}", after=after)
     db.flush()
-    return describe(db, test)
+    return test
+
+
+def _saved(db: Session, body, request: str, store_test) -> ScarichiPecTest:
+    """The notice lock is shared: a twin with the same key committed meanwhile wins."""
+    try:
+        with db.begin_nested():
+            return store_test()
+    except IntegrityError:
+        if found := _existing(db, body, request):
+            return found
+        raise
 
 
 def describe(db: Session, test: ScarichiPecTest, *, receipts: bool = False) -> dict:

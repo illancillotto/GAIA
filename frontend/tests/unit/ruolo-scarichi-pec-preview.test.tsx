@@ -100,7 +100,7 @@ describe("Anteprima PEC", () => {
   it("explains what blocks a test and lets the approver choose the account", async () => {
     preview = {
       ...PREVIEW, notice: { ...PREVIEW.notice, frozen: true }, template: null, official_recipient: null, official_recipient_issue: "Contribuente senza PEC: usare la raccomandata",
-      package: null, files: [], sizes: { ...PREVIEW.sizes, mime: null }, blocks: ["Messaggio PEC non salvato", "PEC ufficiale: Contribuente senza PEC"],
+      package: null, files: [], sizes: { ...PREVIEW.sizes, mime: null }, blocks: ["Messaggio PEC non salvato"],
       body: `GAIA-BLOCKS/1\n${JSON.stringify([{ kind: "logo" }, { kind: "paragraph", text: "Primo" }, { kind: "paragraph", text: "Secondo" }])}`,
     };
     options = { ...OPTIONS, accounts: [ACCOUNT, { ...ACCOUNT, id: "a2", name: "Altra PEC", sender: "altra@pec.example.org" }] };
@@ -110,7 +110,7 @@ describe("Anteprima PEC", () => {
     }
     expect(region).not.toHaveTextContent("non sono ancora congelati");
     expect(within(region).queryByRole("button", { name: "Scarica lo ZIP" })).toBeNull();
-    expect(within(screen.getByRole("list", { name: "Cosa blocca la prova" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(screen.getByRole("list", { name: "Cosa blocca la prova" })).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Invia una PEC di prova" })).toBeDisabled();
     expect(screen.getByText(/Risolvi prima i punti indicati sopra/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Account PEC"), { target: { value: "a2" } });

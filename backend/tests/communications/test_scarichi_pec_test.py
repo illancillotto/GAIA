@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.modules.communications import models, modes, receipts, rich_template, sources
@@ -177,8 +178,8 @@ def test_preview_reports_blocks_and_refuses_unusable_sources(api, monkeypatch):
         db.get(ScarichiPayer, (2024, TAX_CODE)).pec = None
         db.commit()
     value = _preview(api)
-    assert value["official_recipient"] is None
-    assert "PEC ufficiale: Contribuente senza PEC" in value["blocks"][-1]
+    assert value["official_recipient"] is None and "senza PEC" in value["official_recipient_issue"]
+    assert not any(text.startswith("PEC ufficiale") for text in value["blocks"])
     missing = f"/ruolo/scarichi/notices/{uuid4()}"
     api.call("GET", f"{missing}/pec/preview", 404)
     api.call("GET", f"{missing}/pec/tests", 404)
@@ -281,6 +282,42 @@ def test_test_pec_goes_through_the_worker_and_changes_nothing(api, monkeypatch, 
     api.call("GET", f"/ruolo/scarichi/notices/{uuid4()}/pec/tests/{created['id']}", 404)
     official = api.call("GET", f"{api.notice_path}/delivery")
     assert official["channels"]["pec"] == [] and official["pec"]["blocker"] is None
+
+
+def _twin_body(api, preview):
+    return SimpleNamespace(
+        account_id=api.account_ids[0],
+        recipient=TESTER,
+        expected_preview_fingerprint=preview["preview_fingerprint"],
+        idempotency_key=f"prova-{uuid4()}",
+    )
+
+
+@pytest.mark.parametrize("found_after", [True, False])
+def test_concurrent_twins_with_the_same_key_return_the_same_test(
+    api, monkeypatch, enabled, found_after
+):
+    """Both twins pass the key check under the shared lock; the unique key settles it."""
+    _save_message(api)
+    body = _twin_body(api, _preview(api))
+    existing, twin = pec_test._existing, []
+
+    def missed_twin(db, request_body, request):
+        if not twin:  # The twin is stored while this request is past its own check.
+            twin.append(None)
+            twin[0] = pec_test.send(db, api.notice_id, request_body, SCARICHI_ONLY)
+            return None
+        return existing(db, request_body, request) if found_after else None
+
+    monkeypatch.setattr(pec_test, "_existing", missed_twin)
+    with api.session() as db:
+        if not found_after:
+            with pytest.raises(IntegrityError):
+                pec_test.send(db, api.notice_id, body, SCARICHI_ONLY)
+            return
+        assert pec_test.send(db, api.notice_id, body, SCARICHI_ONLY)["id"] == twin[0]["id"]
+        count = select(func.count()).select_from(ScarichiPecTest)
+        assert db.scalar(count.where(ScarichiPecTest.idempotency_key == body.idempotency_key)) == 1
 
 
 def test_test_pec_is_refused_unless_enabled_allowlisted_current_and_approved(api, monkeypatch):

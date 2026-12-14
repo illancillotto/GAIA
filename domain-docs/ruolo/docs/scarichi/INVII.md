@@ -259,7 +259,9 @@ test automatici (SMTP finto).
    allegati, registro avvisi e stato di consegna dell'avviso non siano cambiati.
 8. **Disattivazione.** Rimettere `SCARICHI_PEC_TEST_ENABLED=false` e svuotare
    `SCARICHI_PEC_TEST_RECIPIENTS`, riavviare backend e worker e verificare che la
-   scheda mostri «Prova non disponibile».
+   scheda mostri «Prova non disponibile». Il worker legge le due variabili solo
+   all'avvio: finché non viene riavviato, le prove già in coda partono ancora
+   (sempre e solo verso indirizzi dell'elenco). Spegnere sempre entrambi i lati.
 
 ## Sicurezza operativa
 
