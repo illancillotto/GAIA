@@ -24,7 +24,7 @@ from app.modules.ruolo.services.registered_mail_association import (
     get_registered_mail,
     manual_association,
 )
-from app.modules.ruolo.services.registered_mail_category import is_riordino
+from app.modules.ruolo.services.registered_mail_category import association_block
 
 
 def _scope(db: Session, document) -> list[RuoloAvviso]:
@@ -90,8 +90,8 @@ def _registered_mail(db: Session, mail_id: UUID) -> RuoloTributiRegisteredMail:
     mail = get_registered_mail(db, mail_id)
     if mail is None:
         raise RegisterNotFound("Raccomandata non trovata")
-    if is_riordino(mail):
-        raise RegisterConflict("Raccomandata classificata come Riordino fondiario")
+    if blocked := association_block(mail):
+        raise RegisterConflict(blocked)
     return mail
 
 

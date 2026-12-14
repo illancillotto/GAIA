@@ -2484,16 +2484,7 @@ def list_registered_mails(
     if recovery_status:
         query = query.where(RuoloTributiRegisteredMail.recovery_status == recovery_status)
     if q:
-        term = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                func.coalesce(RuoloTributiRegisteredMail.source_shipment_id, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.tracking_number, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.recipient_name, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.recipient_address, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.shipment_name, "").ilike(term),
-            )
-        )
+        query = query.where(registered_mail_category.search_filter(q))
     query = query.order_by(
         RuoloTributiRegisteredMail.sent_at.desc().nullslast(),
         RuoloTributiRegisteredMail.created_at.desc(),

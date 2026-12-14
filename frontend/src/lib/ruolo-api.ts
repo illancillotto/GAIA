@@ -289,7 +289,7 @@ export type ListTributiRegisteredMailsParams = {
   recovery_status?: string;
   q?: string;
   anomalies_only?: boolean;
-  category?: "tributi" | "riordino_fondiario";
+  category?: "tributi" | "riordino_fondiario" | "atti_2023" | "archivio_cartoline";
   page?: number;
   page_size?: number;
 };

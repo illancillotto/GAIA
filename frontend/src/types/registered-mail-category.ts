@@ -2,15 +2,22 @@ import type { RuoloTributiRegisteredMailResponse, RuoloTributiRegisteredMailSumm
 
 export type RegisteredMailCategory = "riordino_fondiario";
 
-export type RegisteredMailCategoryFilter = "" | "tributi" | RegisteredMailCategory;
+/** Assigned by the archive import; operators cannot set or remove them. */
+export type RegisteredMailArchiveCategory = "atti_2023" | "archivio_cartoline";
+
+export type RegisteredMailCategoryFilter = "" | "tributi" | RegisteredMailCategory | RegisteredMailArchiveCategory;
 
 export type CategorizedRegisteredMail = RuoloTributiRegisteredMailResponse & {
-  category?: RegisteredMailCategory | null;
+  category?: RegisteredMailCategory | RegisteredMailArchiveCategory | null;
   category_reason?: string | null;
   category_updated_at?: string | null;
 };
 
-export type RegisteredMailSummary = RuoloTributiRegisteredMailSummaryResponse & { riordino: number };
+export type RegisteredMailSummary = RuoloTributiRegisteredMailSummaryResponse & {
+  riordino: number;
+  atti_2023: number;
+  archivio_cartoline: number;
+};
 
 export type RegisteredMailCategoryRequest = {
   mail_ids?: string[];

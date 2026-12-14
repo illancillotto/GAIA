@@ -200,16 +200,16 @@ describe("RegisteredMailsConsole", () => {
       expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith("token", expect.objectContaining({ page: 1 })),
     );
 
-    fireEvent.change(screen.getByPlaceholderText("Destinatario, tracking, indirizzo, shipment id..."), {
+    fireEvent.change(screen.getByPlaceholderText("Destinatario, tracking, indirizzo, atto, codice fiscale..."), {
       target: { value: "Ro" },
     });
     await flushDebounce();
     expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
       "token",
-      expect.objectContaining({ anomalies_only: true, page: 1, page_size: 25, q: undefined }),
+      expect.objectContaining({ anomalies_only: false, page: 1, page_size: 25, q: undefined }),
     );
 
-    fireEvent.change(screen.getByPlaceholderText("Destinatario, tracking, indirizzo, shipment id..."), {
+    fireEvent.change(screen.getByPlaceholderText("Destinatario, tracking, indirizzo, atto, codice fiscale..."), {
       target: { value: "Rossi" },
     });
     fireEvent.change(screen.getByDisplayValue("Tutti i match"), { target: { value: "ambiguous" } });
@@ -219,7 +219,7 @@ describe("RegisteredMailsConsole", () => {
     expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
       "token",
       expect.objectContaining({
-        anomalies_only: false,
+        anomalies_only: true,
         match_status: "ambiguous",
         q: "Rossi",
         recovery_status: "not_applicable",
@@ -527,6 +527,96 @@ describe("RegisteredMailsConsole", () => {
       expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
         "token",
         expect.objectContaining({ category: "riordino_fondiario" }),
+      ),
+    );
+  });
+  test("shows archive rows with origin, procedure and act, read-only and outside the anomalies", async () => {
+    mocks.getTributiRegisteredMailSummary.mockResolvedValue({
+      total: 20, associated: 4, anomalies: 0, riordino: 5, atti_2023: 7, archivio_cartoline: 4,
+    });
+    const archived = { avviso_id: null, subject_id: null, match_status: "unmatched", recovery_status: "not_recoverable" } as const;
+    mocks.listTributiRegisteredMails.mockResolvedValue({
+      items: [
+        registeredMail({
+          ...archived,
+          id: "mail-atto",
+          category: "atti_2023",
+          source_system: "registro_atti_2023",
+          raw_payload_json: {
+            archive: {
+              origin: "registro_atti_2023",
+              procedure: "Atti 2023 · solleciti ruoli 2018-2019-2020 (ottobre 2023)",
+              act_number: "2023_0001",
+              tax_code: "RSSMRA80A01H501U",
+              notification_state: "perfezionata",
+              notified_on: "2023-11-20",
+              cards: ["201774450773 ROSSI.pdf"],
+            },
+          },
+        }),
+        registeredMail({
+          ...archived,
+          id: "mail-cartolina",
+          category: "archivio_cartoline",
+          sent_at: null,
+          source_system: "nas_cartoline",
+          raw_payload_json: {
+            archive: {
+              origin: "nas_cartoline",
+              procedure: "Solleciti ruoli 2022-2023 · Posta Online (nov 2024 - apr 2025)",
+              card_file: "61959521623-8_BUSIA.pdf",
+              scan_date: "2025-07-21",
+            },
+          },
+        }),
+        registeredMail({
+          ...archived,
+          id: "mail-altro",
+          category: null,
+          source_system: "fonte_nuova",
+          raw_payload_json: {
+            archive: { origin: "fonte_nuova", procedure: "Procedura nuova", receipt_file: "ricevuta.pdf", notification_state: "inviata" },
+          },
+        }),
+        registeredMail({ id: "mail-poste", raw_payload_json: { archive: "non è un archivio" } }),
+      ],
+      total: 4,
+      page: 1,
+      page_size: 25,
+    });
+
+    render(<RegisteredMailsConsole canEdit token="token" />);
+    await flushDebounce();
+
+    expect(await screen.findByText("Atto 2023_0001")).toBeInTheDocument();
+    expect(screen.getByText("Atti 2023", { selector: "p" }).nextElementSibling).toHaveTextContent("7");
+    expect(screen.getByText("Solo cartolina", { selector: "p" }).nextElementSibling).toHaveTextContent("4");
+    expect(screen.getByText("Atti 2023", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Solo cartolina", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("CF RSSMRA80A01H501U")).toBeInTheDocument();
+    expect(screen.getByText(/^Notifica perfezionata il 20\/11\/23$/)).toBeInTheDocument();
+    expect(screen.getByText("File: 201774450773 ROSSI.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Origine: Registro Atti 2023")).toBeInTheDocument();
+    expect(screen.getByText("Origine: Cartolina scansionata (NAS)")).toBeInTheDocument();
+    expect(screen.getByText(/^Cartolina scansionata il 21\/07\/25$/)).toBeInTheDocument();
+    expect(screen.getByText("Data invio non nota")).toBeInTheDocument();
+    expect(screen.getByText("File: 61959521623-8_BUSIA.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Origine: fonte_nuova")).toBeInTheDocument();
+    expect(screen.getByText("inviata")).toBeInTheDocument();
+    expect(screen.getByText("File: ricevuta.pdf")).toBeInTheDocument();
+    expect(screen.getAllByText("Non recuperabile")).toHaveLength(3);
+    expect(screen.getByText("Invio SHP-001")).toBeInTheDocument();
+    // Archive rows are read-only: only the Posta Online row can be associated.
+    expect(screen.getAllByRole("button", { name: "Cambia associazione" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Togli categoria Riordino" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Apri avviso")).toHaveLength(1);
+
+    fireEvent.change(screen.getByLabelText("Categoria"), { target: { value: "atti_2023" } });
+    await flushDebounce();
+    await waitFor(() =>
+      expect(mocks.listTributiRegisteredMails).toHaveBeenLastCalledWith(
+        "token",
+        expect.objectContaining({ anomalies_only: false, category: "atti_2023" }),
       ),
     );
   });

@@ -17,8 +17,16 @@ export const INITIAL_REGISTERED_MAIL_FILTERS: RegisteredMailFilterState = {
   matchStatus: "",
   recoveryStatus: "",
   category: "",
-  anomaliesOnly: true,
+  anomaliesOnly: false,
 };
+
+const CATEGORY_OPTIONS = [
+  ["", "Tutte le categorie"],
+  ["tributi", "Tributi"],
+  ["riordino_fondiario", "Riordino fondiario"],
+  ["atti_2023", "Atti 2023"],
+  ["archivio_cartoline", "Solo cartolina (archivio)"],
+] as const;
 
 const SELECT_CLASS = "rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none";
 
@@ -53,7 +61,7 @@ export function RegisteredMailFilters({ filters, onChange }: Props) {
         <input
           className="w-full border-0 bg-transparent text-sm outline-none"
           onChange={(event) => onChange({ query: event.target.value })}
-          placeholder="Destinatario, tracking, indirizzo, shipment id..."
+          placeholder="Destinatario, tracking, indirizzo, atto, codice fiscale..."
           type="search"
           value={filters.query}
         />
@@ -76,9 +84,7 @@ export function RegisteredMailFilters({ filters, onChange }: Props) {
         onChange={(event) => onChange({ category: event.target.value as RegisteredMailCategoryFilter })}
         value={filters.category}
       >
-        <option value="">Tutte le categorie</option>
-        <option value="tributi">Tributi</option>
-        <option value="riordino_fondiario">Riordino fondiario</option>
+        {CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <label className="flex items-center gap-2 rounded-xl border border-[#e3e9e0] bg-[#fbfcfb] px-4 py-3 text-sm text-gray-700">
         <input checked={filters.anomaliesOnly} onChange={(event) => onChange({ anomaliesOnly: event.target.checked })} type="checkbox" />
