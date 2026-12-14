@@ -19,6 +19,7 @@ from app.modules.ruolo.services import notice_cumulative as cumulative
 from app.modules.ruolo.services import notice_cumulative_payment as payments
 from app.modules.ruolo.services import notice_cumulative_sources as sources
 from app.modules.ruolo.services import notice_duplicate_cancellation as duplicates
+from app.modules.ruolo.services import notice_holder_link as holders
 
 router = APIRouter(
     prefix="/tributi/solleciti/cumulativi",
@@ -49,6 +50,16 @@ def list_sources(
 @router.get("/avvisi/{identity}")
 def source_details(identity: UUID, db: Database, user: Editor):
     return _command(db, lambda: sources.load(db, [identity])[0])
+
+
+class HolderInput(BaseModel):
+    subject_id: UUID
+
+
+@router.post("/avvisi/{identity}/intestatario")
+def link_holder(identity: UUID, body: HolderInput, db: Database, user: Editor):
+    """Link a notice with an invalid tax code to the anagrafica chosen by the operator."""
+    return _command(db, lambda: holders.link(db, identity, body.subject_id, actor_id=user.id))
 
 
 class CancellationInput(BaseModel):

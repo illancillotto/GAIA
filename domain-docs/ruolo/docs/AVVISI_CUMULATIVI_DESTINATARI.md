@@ -63,6 +63,18 @@ Le qualifiche devono entrare per intero nel riquadro di entrambi i tagliandi
 TD 896. Se il PDF segnala che il testo non entra, ridurre il numero di
 intestatari inclusi nel cumulativo.
 
+## Avvisi senza intestatario collegato
+
+Il Ruolo collega gli avvisi a Utenze per codice fiscale. Con un codice non valido
+(«M», «C», ...) l'avviso resta senza intestatario e il cumulativo lo rifiuta
+(«L'avviso deve avere un intestatario ... collegato a Utenze»). Sotto l'errore il
+pannello **Collega a un'anagrafica** cerca il soggetto in Utenze, anche con CF
+fittizio `CODFISCASS` (vedi `CREA_AVVISO.md`), e lo assegna alle posizioni senza
+intestatario (`POST /ruolo/tributi/solleciti/cumulativi/avvisi/{id}/intestatario`).
+Vale per gli avvisi GAIA e per le posizioni importate. Non collega posizioni con
+codice fiscale valido né sostituisce un intestatario già presente. Audit
+`ruolo_avviso_collegato` sull'anagrafica scelta.
+
 ## Relazioni e pagamento
 
 Il cumulativo conserva numero e codice cliente TD 896, importo e spesa di

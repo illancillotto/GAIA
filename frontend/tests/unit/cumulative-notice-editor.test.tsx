@@ -154,3 +154,26 @@ it("ignores a failed response for the previous original after navigating away", 
   rejectOld(new Error("Risposta precedente"));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
+
+it("links a notice without holder to the chosen anagrafica and reloads it", async () => {
+  let linked = false;
+  let refusals = 0;
+  mocks.request.mockImplementation((path: string, init?: { body?: string }) => {
+    if (path === `${api}/avvisi/m`) return linked ? Promise.resolve(mario) : Promise.reject(new Error("L'avviso deve avere un intestatario univoco collegato a Utenze"));
+    if (path === `${api}/avvisi/m/intestatario`) {
+      if (JSON.parse(init?.body ?? "{}").subject_id === "luca") return Promise.reject(refusals++ ? "rete" : new Error("Le posizioni sono già collegate a un'altra anagrafica"));
+      linked = true;
+      return Promise.resolve({ subject_id: "anna", linked: ["a1"] });
+    }
+    throw new Error(path);
+  });
+  render(<CumulativeNoticeEditor token="test" itemId="m" />);
+  const panel = await screen.findByRole("region", { name: "Collega a un'anagrafica" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Luca" }));
+  expect(await within(panel).findByText("Le posizioni sono già collegate a un'altra anagrafica")).toBeVisible();
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Luca" }));
+  expect(await within(panel).findByText("Collegamento non riuscito.")).toBeVisible();
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Anna" }));
+  expect(await screen.findByRole("textbox", { name: /Cerca altri avvisi/ })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Collega a un'anagrafica" })).toBeNull();
+});

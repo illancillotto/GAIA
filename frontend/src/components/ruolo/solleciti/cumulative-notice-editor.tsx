@@ -4,6 +4,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { request } from "@/lib/api";
 import { DraftApproval, type Draft } from "./cumulative-notice-approval";
 import { ACTIVE_OVERLAP, DuplicateNotices } from "./duplicate-notices";
+import { HolderLink, needsHolder } from "./holder-link";
 import { NOTICE_FIELD, NOTICE_PANEL, NoticeError, NoticePanel, noticeMoney } from "./notice-edit-ui";
 import { NoticeRoleOptions, type NoticeRole } from "./notice-role-options";
 import { NoticeRecipientPicker, type NoticeRecipient } from "./notice-recipient-picker";
@@ -27,6 +28,7 @@ export function CumulativeNoticeEditor({ token, itemId }: { token: string; itemI
   if (error) return <>
     <NoticeError>{error}</NoticeError>
     {error.includes(ACTIVE_OVERLAP) && <DuplicateNotices token={token} itemId={itemId} onCancelled={() => setAttempt(value => value + 1)} />}
+    {needsHolder(error) && <HolderLink token={token} itemId={itemId} onLinked={() => setAttempt(value => value + 1)} />}
   </>;
   if (!selected.length) return <p role="status" className={NOTICE_PANEL}>Caricamento delle posizioni…</p>;
   return <>
