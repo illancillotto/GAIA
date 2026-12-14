@@ -77,6 +77,8 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `PUT /pec/message` | approve | Salva il messaggio: nuova versione approvata del modello `scarichi_avviso_pec`, la precedente è ritirata; le bozze già scritte non cambiano |
 | `GET /notices/{id}/pec/preview?account_id=` | approve | Anteprima della PEC: account, PEC ufficiale prevista (solo informativa), oggetto e testo con «BOZZA / NON PROTOCOLLATO» al posto di numero o protocollo mancanti, versione del modello, PDF dell'avviso, manifest dello ZIP, pesi (sorgenti, MIME misurato, limite dell'account), blocchi, `preview_fingerprint` |
 | `GET /notices/{id}/pec/preview/zip?account_id=` | approve | Lo ZIP che la PEC porterebbe, `Cache-Control: private, no-store`; 409 se l'avviso non ha altri allegati |
+| `GET /notices/{id}/documents.zip` | view | PDF dell'avviso e i file che la sua PEC porterebbe (bozza: allegati attivi del codice fiscale; definitivo: allegati congelati), con i nomi della PEC (`avviso_scarichi_….pdf`, `01_….pdf`…), senza il limite di 70 MB della PEC. Archivio `avviso_<numero o BOZZA>_<CF>.zip`, deterministico, `Cache-Control: private, no-store`; 404 avviso inesistente, 409 annullato o file alterato. Nessuna scrittura, nessun registro (come `…/pdf`) |
+| `POST /notices/documents.zip` | view | `{ids}` (1-300): un solo ZIP `avvisi_scarichi_<AAAAMMGG>.zip` con una cartella per avviso `<numero o BOZZA>_<nome>_<CF>` (ASCII, omonimi con `_2`); gli annullati sono saltati, 409 se restano solo annullati o se un file è alterato (il messaggio nomina la cartella), 404 per un id inesistente. Scritto un avviso alla volta su file temporaneo e inviato a blocchi di 1 MB con `Content-Length` |
 | `GET /notices/{id}/pec/test-options` | approve | `enabled`, `reason` (interruttore spento o elenco vuoto), destinatari di prova del server e account PEC scarichi dell'utente |
 | `POST /notices/{id}/pec/test` | approve | PEC di prova reale: `{account_id, recipient, expected_preview_fingerprint, idempotency_key}`; 201 con la prova accodata, la stessa chiave con la stessa richiesta restituisce la stessa prova, con richiesta diversa 409 |
 | `GET /notices/{id}/pec/tests` | approve | Prove dell'avviso, dalla più recente: data, autore, account, destinatario, stato e codice d'errore |
@@ -113,6 +115,11 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
   lettura dei PDF, stessa approvazione). La bozza nasce da un clic, mai dall'apertura di una
   pagina, e un messaggio si mostra solo sotto il proprio avviso. Senza testo nella richiesta
   `POST /notices/{id}/pec` usa il messaggio comune; per l'email di cortesia non ne esiste uno.
+  Su ogni riga *Scarica ZIP* (`notice-zip.tsx`) scarica l'avviso con i suoi allegati; in fondo
+  *Scarica tutti gli avvisi* scarica in un solo ZIP tutti gli avvisi definitivi dell'elenco,
+  anche quelli nascosti dal filtro. Il download passa il token nella richiesta, mai
+  nell'indirizzo; il pulsante resta disattivato con «Preparazione dello ZIP...» e mostra
+  l'errore sotto di sé. Basta il permesso di lettura.
 - **Avvisi** (`notices-panel.tsx`, `notice-dispatch.tsx`): numero avviso, allegati
   congelati con anteprima e stato di consegna su richiesta (*Consegna*). Con
   `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC

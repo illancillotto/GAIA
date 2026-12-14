@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { DispatchOverview, DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
 import { CheckBadges } from "./notice-checks";
 import { messagePath } from "./notice-dispatch";
+import { AllNoticesZip, NoticeZip } from "./notice-zip";
 import { PecDialog } from "./pec-dialog";
 import { pecStatus } from "./pec-status";
 import { ReviewedList } from "./reviewed-list";
@@ -35,17 +36,18 @@ export function SendStep({ access, notices, revision, onChange, back }: Props) {
     {data && <>
       <p className="text-sm font-medium">Avvisi inviati: {finals.filter((notice) => statusOf(notice).sent).length} di {finals.length}</p>
       <ReviewedList token={access.token} canApprove={access.canApprove} items={finals} head={["Contribuente", "Avviso", "Da controllare", "Totale", "Invio", ""]} row={(notice, shared, onPreview) =>
-        <SendRow key={notice.id} notice={notice} shared={shared} row={rows.get(notice.id)} onPreview={onPreview} onWrite={access.canApprove && data.message_saved ? () => write(notice) : null} />} />
+        <SendRow key={notice.id} token={access.token} notice={notice} shared={shared} row={rows.get(notice.id)} onPreview={onPreview} onWrite={access.canApprove && data.message_saved ? () => write(notice) : null} />} />
     </>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="btn-secondary" onClick={back}>Indietro</button>
       <button type="button" className="btn-secondary" onClick={onChange}>Aggiorna lo stato</button>
+      {finals.length > 0 && <AllNoticesZip token={access.token} notices={finals} />}
     </div>
     {at >= 0 && <PecDialog key={finals[at].id} token={access.token} notice={finals[at]} draft={draft} onNext={next ? () => write(next) : null} onClose={() => setOpened(null)} onSent={onChange} />}
   </div>;
 }
 
-function SendRow({ notice, shared, row, onPreview, onWrite }: { notice: ScarichiNotice; shared: Set<string>; row?: DispatchRow; onPreview: () => void; onWrite: (() => void) | null }) {
+function SendRow({ token, notice, shared, row, onPreview, onWrite }: { token: string; notice: ScarichiNotice; shared: Set<string>; row?: DispatchRow; onPreview: () => void; onWrite: (() => void) | null }) {
   const status = pecStatus(notice, row);
   return <tr>
     <td>{notice.name}<small className="block">{notice.tax_code}</small></td>
@@ -55,6 +57,7 @@ function SendRow({ notice, shared, row, onPreview, onWrite }: { notice: Scarichi
     <td><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>{status.detail && <small className="block">{status.detail}</small>}</td>
     <td className="space-x-2 whitespace-nowrap">
       <button type="button" className="btn-secondary" onClick={onPreview}>Anteprima</button>
+      <NoticeZip token={token} notice={notice} />
       {status.writable && onWrite && <button type="button" className="btn-primary" onClick={onWrite}>Scrivi PEC</button>}
       {row?.message && !status.writable && <Link className="underline" href={messagePath(row.message.id)}>Ricevute</Link>}
     </td>

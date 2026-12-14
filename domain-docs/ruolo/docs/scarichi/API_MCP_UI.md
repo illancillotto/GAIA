@@ -34,6 +34,7 @@ Errori: 404 non trovato, 409 stato non compatibile, 403 permesso mancante.
 | `POST /wizard/preview` | PDF di un contribuente reale della classe `category` con il testo non ancora salvato (`notice_text`, `payment_text`); non salva nulla |
 | `POST /notices/plan` | Anteprima delle bozze per gli anni scelti (`years`, `layout`): per contribuente i soli anni dovuti, stato `new`/`existing`/`conflict` e anni esclusi; non crea nulla |
 | `POST /notices/{id}/finalize`, `/cancel`; `PUT …/protocol` | Ciclo dell'avviso |
+| `GET /notices/{id}/documents.zip`, `POST /notices/documents.zip` | ZIP dell'avviso con i suoi allegati, o di più avvisi con una cartella ciascuno: vedi [INVII.md](INVII.md#api) |
 | Allegati, destinatari, PEC, Poste | Vedi [INVII.md](INVII.md#api) |
 
 ## Annualità a soli privati

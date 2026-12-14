@@ -1,9 +1,11 @@
 """Contributi di scarico: allegati, destinatari e preparazione degli invii."""
 
+import os
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import require_module, require_section
 from app.modules.communications.policy import Missing
@@ -12,6 +14,7 @@ from app.modules.ruolo.routes.scarichi_routes import PRIVATE, Approver, Database
 from app.modules.ruolo.scarichi import (
     attachments,
     delivery,
+    downloads,
     pec_message,
     pec_test,
     recipients,
@@ -156,6 +159,27 @@ def notice_pec_tests(notice_id: UUID, db: Database, user: Approver):
 @router.get("/notices/{notice_id}/pec/tests/{test_id}")
 def notice_pec_test_detail(notice_id: UUID, test_id: UUID, db: Database, user: Approver):
     return _delivery(db, lambda: pec_test.detail(db, notice_id, test_id))
+
+
+# Reading the documents of a notice: the same permission that opens its PDF.
+@router.post("/notices/documents.zip")
+def all_notice_documents(body: schemas.ArchiveInput, db: Database):
+    name, output = _command(db, lambda: downloads.all_zip(db, body.ids))
+    headers = {
+        **PRIVATE,
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "Content-Length": str(os.fstat(output.fileno()).st_size),
+    }
+    return StreamingResponse(
+        downloads.chunks(output), media_type="application/zip", headers=headers
+    )
+
+
+@router.get("/notices/{notice_id}/documents.zip")
+def notice_documents(notice_id: UUID, db: Database):
+    name, content = _command(db, lambda: downloads.notice_zip(db, notice_id))
+    headers = {**PRIVATE, "Content-Disposition": f'attachment; filename="{name}"'}
+    return Response(content, media_type="application/zip", headers=headers)
 
 
 @router.get("/dispatch")

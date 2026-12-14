@@ -1,9 +1,10 @@
-"""The files a Scarichi PEC carries, for the preview and the test PEC of a notice.
+"""The files a Scarichi PEC carries, for the preview, the test PEC and the download.
 
 A draft uses its stored PDF (with the BOZZA watermark) and the active files of its
 exact tax code, not yet frozen; a final notice uses only its frozen files. Nothing is
 reduced or replaced here: over the PEC budget the test is refused, the records stay
-as they are. The official PEC keeps reading its frozen files through the outbox.
+as they are. The download takes the same files without the PEC budget. The official
+PEC keeps reading its frozen files through the outbox.
 """
 
 from dataclasses import dataclass
@@ -42,14 +43,20 @@ class Part:
         return len(self.content)
 
 
-def source_files(db: Session, notice: ScarichiNotice) -> list[ScarichiAttachment]:
-    if notice.status == "cancelled":
-        raise Conflict("Avviso annullato: nessuna PEC, nemmeno di prova")
+def checked_files(db: Session, notice: ScarichiNotice) -> list[ScarichiAttachment]:
+    """The files of the notice, verified one by one, with no limit of size."""
     rows = attachments.frozen(db, notice.id) if notice.status == "final" else None
     rows = attachments.active_for(db, notice.tax_code) if rows is None else rows
     for row in rows:
         if sha256(row.content) != row.sha256 or len(row.content) != row.size:
             raise Conflict(f"Allegato {row.filename} alterato")
+    return rows
+
+
+def source_files(db: Session, notice: ScarichiNotice) -> list[ScarichiAttachment]:
+    if notice.status == "cancelled":
+        raise Conflict("Avviso annullato: nessuna PEC, nemmeno di prova")
+    rows = checked_files(db, notice)
     if sum(row.size for row in rows) > PEC_BUDGET_BYTES:
         raise Conflict("Allegati oltre 70 MB: la prova non riduce i PDF")
     return rows
@@ -78,9 +85,18 @@ def package_filename(notice: ScarichiNotice) -> str:
 
 def parts(db: Session, notice: ScarichiNotice) -> list[Part]:
     """The notice PDF, then its files in the order of the letter (``01_…``, ``02_…``)."""
+    return _parts(notice, lambda: source_files(db, notice))
+
+
+def download_parts(db: Session, notice: ScarichiNotice) -> list[Part]:
+    """The same files as the PEC without its 70 MB budget: the caller excludes cancellations."""
+    return _parts(notice, lambda: checked_files(db, notice))
+
+
+def _parts(notice: ScarichiNotice, files) -> list[Part]:
     content = notice_pdf(notice)
     result = [Part(None, primary_filename(notice), content, _pages(content), True)]
-    for position, row in enumerate(source_files(db, notice), start=1):
+    for position, row in enumerate(files(), start=1):
         name = numbered_filename(position, row.filename)
         result.append(Part(str(row.id), name, row.content, _pages(row.content), False))
     return result
