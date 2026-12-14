@@ -65,12 +65,17 @@ def snapshot(db: Session, holder: ScarichiHolder | None, owner: str) -> dict:
     """What a notice prints for this holder; all empty without one."""
     if holder is None:
         return dict.fromkeys(SNAPSHOT)
-    payer = _payer(db, holder.subject_id)
-    qualification = recipient_qualification(holder.role, owner)
-    pec = (contact_values(db, holder.subject_id)["pec"] or "").strip().lower()
+    return addressed(db, holder.subject_id, holder.role, owner)
+
+
+def addressed(db: Session, subject_id, role: str, owner: str) -> dict:
+    """The recipient columns of a notice addressed to this Utenze subject, as ``role``."""
+    payer = _payer(db, subject_id)
+    qualification = recipient_qualification(role, owner)
+    pec = (contact_values(db, subject_id)["pec"] or "").strip().lower()
     return {
-        "recipient_subject_id": holder.subject_id,
-        "recipient_role": holder.role,
+        "recipient_subject_id": subject_id,
+        "recipient_role": role,
         "recipient_name": payer.name,
         "recipient_tax_code": payer.tax_code,
         "qualification": qualification,

@@ -256,6 +256,21 @@ class HolderInput(Body):
     confirm_category: bool = False
 
 
+class RecipientCopyInput(Body):
+    """«Modifica destinatario» of a final notice: the Utenze subject and its qualification."""
+
+    subject_id: UUID
+    role: Literal["heir", "coobligor", "new_holder"]
+    # A Comune or another public body: the approver confirms it on purpose.
+    confirm_category: bool = False
+
+
+class RecipientCopyApproval(RecipientCopyInput):
+    """The fingerprint of the previewed PDF: a changed copy is never saved unseen."""
+
+    sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
 class PecTestInput(Body):
     """A real test PEC of the previewed message, to one allowlisted address."""
 

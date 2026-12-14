@@ -167,6 +167,18 @@ export type ScarichiNotice = {
   review?: NoticeReview;
   /** The holder printed on the notice instead of the taxpayer, if any. */
   recipient_name?: string | null; recipient_tax_code?: string | null; recipient_role?: HolderRole | null; qualification?: string | null;
+  /** A recipient copy of a final original («Modifica destinatario»): same number, own recipient. */
+  copy_of_id?: string | null;
+  /** The original replaced by its copies: it no longer leaves on any channel. */
+  replaced_at?: string | null;
+  copies?: ScarichiNoticeCopy[];
+};
+
+export type ScarichiNoticeCopy = { id: string; recipient_name: string; recipient_tax_code: string; recipient_role: HolderRole; status: string };
+/** The final original as «Modifica destinatario» shows it. */
+export type ScarichiCopySource = {
+  notice_id: string; number: string; name: string; tax_code: string; category: string | null; replaced_at: string | null;
+  copies: ScarichiNoticeCopy[];
 };
 
 export type AuditRow = { id: number; action: string; entity: string; before: unknown; after: unknown; reason: string | null; actor_id: number; created_at: string };

@@ -1,7 +1,8 @@
 """Delivery of a scarichi notice: PEC and email through communications, Poste bookings.
 
 GAIA prepares drafts only. Verification, PDF reading attestation, approval and
-queueing stay with the existing /communications commands.
+queueing stay with the existing /communications commands. The recipient copies of a
+final notice are sent instead of their original, without additional PECs.
 """
 
 from uuid import UUID
@@ -74,16 +75,28 @@ def _poste(db: Session, notice_id: UUID) -> list[dict]:
     ]
 
 
+def _pec_recipient(notice, found: dict) -> str:
+    """The main PEC of a notice in force: an original replaced by its copies has none."""
+    if notice.replaced_at is not None:
+        raise MessageConflict("Sostituito dalle copie per destinatario")
+    return scarichi_source.recipient_pec(found)
+
+
 def _pec_state(db: Session, notice) -> dict:
     found = scarichi_source.contacts(db, notice)
     try:
-        return {**found, "recipient": scarichi_source.recipient_pec(found), "blocker": None}
+        return {**found, "recipient": _pec_recipient(notice, found), "blocker": None}
     except MessageConflict as exc:
         return {**found, "recipient": None, "blocker": str(exc)}
 
 
 def _extras(db: Session, notice, messages) -> list[dict]:
-    """Each active additional PEC with its latest message: evidence beside the notice PEC."""
+    """Each active additional PEC with its latest message: evidence beside the notice PEC.
+
+    The additional PECs stay with the original: a recipient copy shows none.
+    """
+    if notice.copy_of_id is not None:
+        return []
     sent = [row for row in messages if row.purpose == ADDITIONAL and row.state != "cancelled"]
     items = []
     for extra in extra_pecs.active(db, notice.tax_code):
@@ -154,8 +167,13 @@ def _outcome(db: Session, notice: ScarichiNotice) -> dict:
 
 
 def overview(db: Session) -> dict:
-    """Where the sending of every final notice stands, for the last step of the procedure."""
-    query = select(ScarichiNotice).where(ScarichiNotice.status == "final")
+    """Where the sending of every final notice stands, for the last step of the procedure.
+
+    An original replaced by its recipient copies is left out: its copies are listed.
+    """
+    query = select(ScarichiNotice).where(
+        ScarichiNotice.status == "final", ScarichiNotice.replaced_at.is_(None)
+    )
     return {
         "message_saved": pec_message.describe(db)["saved"],
         "items": [_outcome(db, notice) for notice in db.scalars(query.order_by(ScarichiNotice.id))],

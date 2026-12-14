@@ -6,7 +6,7 @@ import type { ScarichiHolder, ScarichiRecipient } from "@/types/ruolo-scarichi";
 
 const api = vi.hoisted(() => ({ sendScarichi: vi.fn(async () => ({})), readScarichi: vi.fn() }));
 vi.mock("@/lib/ruolo-scarichi-api", () => api);
-vi.mock("@/components/ruolo/solleciti/notice-recipient-picker", () => ({
+vi.mock("@/components/ruolo/notice-recipient/notice-recipient-picker", () => ({
   NoticeRecipientPicker: ({ onSelect }: { onSelect: (value: unknown) => void }) => <div>
     <button type="button" onClick={() => onSelect({ id: "s1", display_name: "Verdi Luigi", codice_fiscale: "VRDLGU70A01G113X", partita_iva: null })}>Scegli Verdi</button>
     <button type="button" onClick={() => onSelect({ id: "s2", display_name: "Ditta Erede", codice_fiscale: null, partita_iva: "01234567890" })}>Scegli Ditta</button>

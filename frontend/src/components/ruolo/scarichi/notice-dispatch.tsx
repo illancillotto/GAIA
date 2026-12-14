@@ -24,9 +24,14 @@ async function available<T>(promise: Promise<T>): Promise<T> {
   }
 }
 
-/** Only final notices with a protocol can be sent. */
+/** A final notice in force: an original replaced by its recipient copies no longer leaves. */
+function inForce(notice: ScarichiNotice): boolean {
+  return notice.status === "final" && !notice.replaced_at;
+}
+
+/** Only final notices in force with a protocol can be sent. */
 export function sendable(notice: ScarichiNotice): boolean {
-  return notice.status === "final" && Boolean(notice.protocol_reference);
+  return inForce(notice) && Boolean(notice.protocol_reference);
 }
 
 type Channel = "pec" | "email";
