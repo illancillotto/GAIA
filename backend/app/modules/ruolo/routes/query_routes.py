@@ -14,12 +14,14 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.models.catasto import CatastoParcel
 from app.modules.ruolo import repositories as repo
+from app.modules.ruolo.avviso_list_schemas import (
+    RuoloAvvisoListItemResponse,
+    RuoloAvvisoListResponse,
+)
 from app.modules.ruolo.models import RuoloAvviso, RuoloParticella, RuoloPartita
 from app.modules.ruolo.schemas import (
     CatastoParcelResponse,
     RuoloAvvisoDetailResponse,
-    RuoloAvvisoListItemResponse,
-    RuoloAvvisoListResponse,
     RuoloCapacitasCalculationComuneSummaryResponse,
     RuoloCapacitasCalculationDetailResponse,
     RuoloCapacitasCalculationRowResponse,
@@ -44,6 +46,7 @@ from app.modules.ruolo.schemas import (
     RuoloStatsResponse,
     RuoloSubjectLandCropsResponse,
 )
+from app.modules.ruolo.services.avviso_list_payments import attach_payment_overview
 from app.modules.ruolo.services.subject_land_crops import build_subject_land_crops_response
 
 router = APIRouter(tags=["ruolo-query"])
@@ -53,8 +56,7 @@ def _avviso_to_list_item(
     avviso: RuoloAvviso,
     display_name: str | None,
     is_linked: bool,
-    digital_delivery: dict | None = None,
-    registered_mail: dict | None = None,
+    **enrichments: dict | None,
 ) -> RuoloAvvisoListItemResponse:
     return RuoloAvvisoListItemResponse(
         id=str(avviso.id),
@@ -70,8 +72,7 @@ def _avviso_to_list_item(
         importo_totale_euro=avviso.importo_totale_euro,
         display_name=display_name,
         is_linked=is_linked,
-        digital_delivery=digital_delivery,
-        registered_mail=registered_mail,
+        **enrichments,
         created_at=avviso.created_at,
         updated_at=avviso.updated_at,
     )
@@ -158,16 +159,7 @@ def list_avvisi(
         page=page,
         page_size=page_size,
     )
-    items = [
-        _avviso_to_list_item(
-            r["avviso"],
-            r["display_name"],
-            r["is_linked"],
-            digital_delivery=r.get("digital_delivery"),
-            registered_mail=r.get("registered_mail"),
-        )
-        for r in results
-    ]
+    items = [_avviso_to_list_item(**row) for row in attach_payment_overview(db, results)]
     return RuoloAvvisoListResponse(items=items, total=total, page=page, page_size=page_size)
 
 

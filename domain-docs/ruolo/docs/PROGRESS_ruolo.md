@@ -1,5 +1,19 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Avvisi: stato di pagamento, PEC e raccomandata — 14 dicembre 2026
+
+- In `/ruolo/avvisi` ogni avviso mostra, sotto il totale, se è pagato, pagato in parte,
+  non pagato o da verificare, con il residuo quando resta da pagare. Lo stato è calcolato
+  come nel registro Tributi (pagamenti validi rispetto al totale dell'avviso): la lista
+  `GET /ruolo/avvisi` espone il blocco `payment`.
+- Il dettaglio dell'avviso (anche nella modal) ha la sezione **Notifica e pagamento**: PEC
+  del destinatario, stato, ricevute di accettazione e consegna, ricevute archiviate, e per
+  ogni raccomandata servizio, stato, data di invio, codice di tracciatura, destinatario,
+  indirizzo e costo. I dati vengono da `GET /ruolo/tributi/avvisi/{id}` e richiedono la
+  sezione `ruolo.tributi.view`; senza permesso la sezione lo dice.
+- Finché la sync Capacitas è ferma, i pagamenti successivi all'ultima sincronizzazione
+  non compaiono. Nessuna migrazione, nessuna tabella nuova.
+
 ## Annullo spedizioni errate nel Registro avvisi — 14 dicembre 2026
 
 - Un tentativo di spedizione registrato per errore si annulla senza cancellarlo:
