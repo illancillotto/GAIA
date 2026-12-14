@@ -289,7 +289,11 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     assert "BOZZA" not in final_text and "Testo &lt;finto&gt;" in final_text
     assert call("PUT", f"/notices/{first}/protocol", json={"reference": "1/2026"})
     archive = call("POST", "/notices/archive", json={"ids": [first, first, drafts[1]["id"]]})
-    assert len(ZipFile(BytesIO(archive.content)).namelist()) == 2
+    names = sorted(ZipFile(BytesIO(archive.content)).namelist())
+    assert names[0].startswith(f"scarichi_{TOWN}_Comune_Finto_2023_final_")
+    assert names[1].startswith(f"scarichi_{TOWN}_Comune_Finto_2024_draft_")
+    shown = call("GET", f"/notices/{first}/pdf").headers["content-disposition"]
+    assert f"scarichi_{TOWN}_Comune_Finto_2023" in shown
     assert len(call("GET", "/notices")["items"]) == 2
     assert len(call("GET", "/notices", params={"year": 2023})["items"]) == 1
     matrix = call("GET", "/matrix")

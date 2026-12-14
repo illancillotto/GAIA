@@ -4,8 +4,10 @@ import { useState } from "react";
 
 import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
+import { noticePdfName } from "./filenames";
 import { CheckBadges } from "./notice-checks";
 import { DeliveryDetails, FrozenAttachments, sendable, type Dispatch } from "./notice-dispatch";
+import { NoticeZip } from "./notice-zip";
 import { ReviewedList } from "./reviewed-list";
 import { euro, ReasonButton, statusLabel, type Access, type Command } from "./shared";
 
@@ -37,7 +39,8 @@ function NoticeActions({ notice, access, command, dispatch, onPreview, delivery,
   const send = (method: "POST" | "PUT", verb: string, body: unknown) => void command.run(() => sendScarichi(access.token, method, `/notices/${notice.id}/${verb}`, body));
   return <div className="flex flex-wrap gap-2">
     <button type="button" className="btn-primary" onClick={onPreview}>Anteprima</button>
-    <button type="button" className="btn-secondary" disabled={command.busy} onClick={() => void command.run(() => downloadScarichi(access.token, `/notices/${notice.id}/pdf`, `scarichi_${notice.tax_code}.pdf`))}>PDF</button>
+    <button type="button" className="btn-secondary" disabled={command.busy} onClick={() => void command.run(() => downloadScarichi(access.token, `/notices/${notice.id}/pdf`, noticePdfName(notice)))}>PDF</button>
+    {notice.status !== "cancelled" && <NoticeZip token={access.token} notice={notice} label="Scarica pratica" />}
     {access.canApprove && notice.status === "draft" && <ReasonButton label="Rendi definitivo" busy={command.busy} onConfirm={(reason) => send("POST", "finalize", { reason })} />}
     {access.canApprove && notice.status === "final" && <ReasonButton label="Registra protocollo" prompt="Numero e data" busy={command.busy} onConfirm={(reference) => send("PUT", "protocol", { reference })} />}
     {dispatch && sendable(notice) && <button type="button" className="btn-secondary" disabled={command.busy} onClick={() => dispatch.preparePec(notice)}>Prepara PEC</button>}

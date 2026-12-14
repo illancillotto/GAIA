@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.communications import modes
 from app.modules.communications.models import CommunicationMessage
-from app.modules.ruolo.scarichi import attachments, checks, document, register, schemas
+from app.modules.ruolo.scarichi import attachments, checks, document, downloads, register, schemas
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -318,8 +318,7 @@ def pdf(db: Session, notice_id: UUID) -> ScarichiNotice:
 
 def filename(db: Session, notice: ScarichiNotice) -> str:
     years = "-".join(str(row.year) for row in _positions(db, notice.id))
-    identity = notice.notice_number or str(notice.id)[:8]
-    return f"scarichi_{notice.tax_code}_{years}_{notice.status}_{identity}.pdf"
+    return downloads.pdf_name(notice, years)
 
 
 def archive(db: Session, ids: list[UUID]) -> bytes:

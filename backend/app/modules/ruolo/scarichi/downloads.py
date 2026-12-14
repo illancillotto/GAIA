@@ -26,11 +26,26 @@ from app.modules.ruolo.scarichi.models import ScarichiNotice
 
 CHUNK_BYTES = 1024 * 1024
 FOLDER_MAX = 120
+NAME_MAX = 40
 _ROME = ZoneInfo("Europe/Rome")
 
 
+def holder(name: str | None) -> str:
+    """The payer's name as safe ASCII, cut to ``NAME_MAX`` characters, for file names."""
+    return component(name)[:NAME_MAX].rstrip("_")
+
+
 def archive_name(notice: ScarichiNotice) -> str:
-    return f"avviso_{component(package.number(notice))}_{component(notice.tax_code)}.zip"
+    """avviso_<number or BOZZA>_<tax code>_<name>.zip, as the page names it too."""
+    values = (component(package.number(notice)), component(notice.tax_code), holder(notice.name))
+    return f"avviso_{'_'.join(filter(None, values))}.zip"
+
+
+def pdf_name(notice: ScarichiNotice, years: str) -> str:
+    """scarichi_<tax code>_<name>_<years>_<status>_<number or id>.pdf: the PDF alone."""
+    identity = notice.notice_number or str(notice.id)[:8]
+    values = (notice.tax_code, holder(notice.name), years, notice.status, identity)
+    return f"scarichi_{'_'.join(filter(None, values))}.pdf"
 
 
 def folder(notice: ScarichiNotice) -> str:
