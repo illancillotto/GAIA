@@ -29,7 +29,7 @@ export function PlatformSidebar({ currentModuleLabel, currentUser }: PlatformSid
 
   return (
     <>
-      <div className="border-b border-gray-100 px-4 py-5">
+      <div className="border-b border-gray-100 px-4 py-5 md:hidden">
         <div className="mb-3 flex w-fit items-center gap-2 rounded-lg bg-[#1D4E35] px-3 py-2 text-white">
           <ServerIcon className="h-4 w-4" />
           <span className="text-xs font-medium tracking-wide">GAIA</span>
@@ -38,8 +38,8 @@ export function PlatformSidebar({ currentModuleLabel, currentUser }: PlatformSid
         <p className="text-xs text-gray-600">dell&apos;Oristanese</p>
       </div>
 
-      <nav className="px-2 py-3">
-        <div className="mx-2 mb-3 border-b border-gray-100 pb-3">
+      <nav className="px-2 py-3 md:py-0">
+        <div className="mx-2 mb-3 border-b border-gray-100 pb-3 md:hidden">
           <Link
             href="/"
             className="inline-flex rounded-lg px-2.5 py-2 text-xs font-medium tracking-wide text-gray-500 transition hover:bg-gray-50 hover:text-gray-800"
@@ -48,10 +48,10 @@ export function PlatformSidebar({ currentModuleLabel, currentUser }: PlatformSid
           </Link>
         </div>
 
-        <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-widest text-gray-600">
+        <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-widest text-gray-600 md:hidden">
           Modulo attivo
         </p>
-        <div className="px-2">
+        <div className="px-2 md:hidden">
           <button
             type="button"
             onClick={() => setIsModuleSwitcherOpen((currentValue) => !currentValue)}

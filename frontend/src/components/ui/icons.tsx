@@ -223,3 +223,111 @@ export function BookOpenIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function PackageIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m21 8-9-5-9 5 9 5 9-5z" />
+      <path d="M3 8v8l9 5 9-5V8M12 13v8" />
+    </BaseIcon>
+  );
+}
+
+export function HardDriveIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M5.5 13 8 5h8l2.5 8M7 16.5h.01M11 16.5h.01" />
+    </BaseIcon>
+  );
+}
+
+export function NetworkIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="9" y="2" width="6" height="5" rx="1" />
+      <rect x="2" y="17" width="6" height="5" rx="1" />
+      <rect x="16" y="17" width="6" height="5" rx="1" />
+      <path d="M12 7v5M5 17v-5h14v5" />
+    </BaseIcon>
+  );
+}
+
+export function ClipboardIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1M9 11h6M9 15h6" />
+    </BaseIcon>
+  );
+}
+
+export function LayersIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m12 3 9 5-9 5-9-5 9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </BaseIcon>
+  );
+}
+
+export function MapIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14" />
+    </BaseIcon>
+  );
+}
+
+export function CpuIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+    </BaseIcon>
+  );
+}
+
+export function ShuffleIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M3 17h4l10-10h4M3 7h4l3 3M14 14l3 3h4" />
+      <path d="m18 4 3 3-3 3M18 14l3 3-3 3" />
+    </BaseIcon>
+  );
+}
+
+export function ReceiptIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z" />
+      <path d="M9 8h6M9 12h6" />
+    </BaseIcon>
+  );
+}
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </BaseIcon>
+  );
+}
+
+export function LogOutIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5M21 12H9" />
+    </BaseIcon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </BaseIcon>
+  );
+}

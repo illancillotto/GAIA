@@ -129,7 +129,7 @@ function UserWorkspaceLink({ currentUser, pathname }: { currentUser: CurrentUser
     <Link
       href="/me"
       className={cn(
-        "group flex items-center gap-2 rounded-xl p-2 transition-colors",
+        "group flex items-center gap-2 rounded-xl p-2 transition-colors md:hidden",
         isActive ? "bg-[#EAF3E8] text-[#1D4E35]" : "hover:bg-gray-50",
       )}
     >
@@ -139,7 +139,6 @@ function UserWorkspaceLink({ currentUser, pathname }: { currentUser: CurrentUser
         <p className="text-xs text-gray-600">{currentUser.role}</p>
         <p className="mt-0.5 text-[11px] font-medium text-[#1D4E35]">Apri La mia attività</p>
       </div>
-      <div className="h-2 w-2 rounded-full bg-[#1D9E75]" title="Backend connesso" />
       <ChevronRightIcon className="h-4 w-4 text-gray-300 transition group-hover:text-[#1D4E35]" />
     </Link>
   );
@@ -170,9 +169,9 @@ function SidebarContent({
         />
       </div>
 
-      <div className="border-t border-gray-100 px-4 py-3">
+      <div className="border-t border-gray-100 px-4 py-3 md:border-t-0 md:py-0">
         {canManageGaiaUsers && currentModuleKey !== "gaia" ? (
-          <div className="mb-3 border-b border-gray-100 pb-3">
+          <div className="mb-3 border-b border-gray-100 pb-3 md:mb-0 md:border-b-0 md:border-t md:py-3">
             <p className="pb-1 text-[10px] font-medium uppercase tracking-widest text-gray-600">
               Amministrazione
             </p>
@@ -194,7 +193,7 @@ function SidebarContent({
         ) : null}
 
         <UserWorkspaceLink currentUser={currentUser} pathname={pathname} />
-        <button className="mt-2 text-xs font-medium text-gray-500 transition hover:text-[#1D4E35]" onClick={onLogout} type="button">
+        <button className="mt-2 text-xs font-medium text-gray-500 transition hover:text-[#1D4E35] md:hidden" onClick={onLogout} type="button">
           Logout
         </button>
       </div>

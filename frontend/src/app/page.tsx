@@ -16,7 +16,7 @@ import { hasUserModuleAccess } from "@/lib/module-access";
 import { usePresenceHeartbeat } from "@/lib/use-presence-heartbeat";
 import { hasSectionAccess } from "@/lib/section-access";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
-import { PlatformModuleNavigation } from "@/components/layout/desktop-top-navigation";
+import { GaiaTopBar } from "@/components/layout/gaia-top-bar";
 import { OperationalSearchBox } from "@/components/search/operational-search-box";
 import type {
   AnagraficaStats,
@@ -594,22 +594,8 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface font-body">
-      <header className="fixed top-0 z-50 flex min-h-[52px] w-full flex-wrap items-center border-b border-gray-100 bg-white md:flex-nowrap md:px-7 [&>nav]:order-last [&>nav]:basis-full md:[&>nav]:order-none md:[&>nav]:basis-auto">
-        <Link href="/" aria-label="Home GAIA" className="ml-4 inline-flex min-h-11 shrink-0 items-center font-headline text-xl font-bold italic text-primary md:ml-0">GAIA</Link>
-        <PlatformModuleNavigation currentUser={user} pathname="/" />
-        <div className="ml-auto flex shrink-0 items-center gap-4 px-4 md:pr-0">
-          <span className="text-sm font-medium text-on-surface-variant hidden lg:block">
-            {currentUser.username}
-          </span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex h-11 w-11 items-center justify-center text-on-surface-variant transition-colors hover:text-primary"
-            aria-label="Logout"
-          >
-            <span className="material-symbols-outlined">logout</span>
-          </button>
-        </div>
+      <header className="fixed top-0 z-50 w-full border-b border-gray-100 bg-white">
+        <GaiaTopBar currentUser={user} pathname="/" onLogout={handleLogout} />
       </header>
 
       {/* Main content */}

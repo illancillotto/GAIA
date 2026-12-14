@@ -14,31 +14,38 @@ async function mockOperator(page: Page) {
   });
 }
 
-for (const width of [320, 390, 768]) {
-  test.describe(`Navigazione touch a ${width} px`, () => {
-    test.use({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+for (const width of [320, 390, 768, 1280]) {
+  test.describe(`Barra unica a ${width} px`, () => {
+    const touch = width < 1024;
+    test.use({ viewport: { width, height: 844 }, isMobile: touch, hasTouch: touch });
 
-    test("apre i moduli dalla home senza allargare la pagina", async ({ page }) => {
+    test("apre i moduli dai gruppi senza allargare la pagina", async ({ page }) => {
       await mockOperator(page);
       await page.goto("/");
       const menu = page.getByRole("navigation", { name: "Moduli GAIA" });
-      const inventory = menu.getByRole("link", { name: "Inventario" });
-      await expect(menu.getByRole("link", { name: "Dotazioni" })).toBeVisible();
-      await expect(inventory).toHaveAttribute("href", "/inventory");
-      await expect(menu.getByRole("link", { name: "Catasto" })).toHaveCount(0);
-      const links = await menu.getByRole("link").allTextContents();
+      const persone = menu.getByRole("button", { name: /Persone e mezzi/ });
+      await expect(menu.getByRole("link", { name: "GIS Platform" })).toHaveAttribute("href", "/gis/catalogo");
+      await expect(menu.getByRole("button", { name: /Informatica/ })).toBeVisible();
+      await expect(menu.getByRole("button", { name: /Territorio/ })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /Catasto/ })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      if (width < 768) {
-        expect(await menu.evaluate((el) => el.scrollWidth)).toBeGreaterThan(width);
-        expect((await inventory.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      }
+      if (width < 768) expect((await persone.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-      await menu.getByRole("link", { name: "Operazioni" }).tap();
-      await expect(page).toHaveURL(/\/operazioni$/);
-      await expect(menu.locator('[aria-current="location"]')).toHaveText("Operazioni");
-      await expect(menu.locator('[aria-current="location"]')).toBeInViewport({ ratio: 0.99 });
-      await expect(menu.getByRole("link")).toHaveText(links);
+      await persone.click();
+      const operazioni = page.getByRole("link", { name: /^Operazioni/ });
+      await expect(operazioni).toBeInViewport({ ratio: 0.99 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await operazioni.click();
+      await expect(page).toHaveURL(/\/operazioni$/);
+      await expect(persone).toContainText("· Operazioni");
+      await expect(persone).toHaveAttribute("data-active", "true");
+      await expect(persone).toBeInViewport({ ratio: 0.99 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+      await page.getByRole("button", { name: "Menu utente operatore-test" }).click();
+      await expect(page.getByRole("link", { name: "La mia attività" })).toHaveAttribute("href", "/me");
+      await expect(page.getByRole("link", { name: "Utenti GAIA" })).toHaveCount(0);
+      await page.keyboard.press("Escape");
 
       if (width < 768) {
         await page.getByRole("button", { name: "Apri navigazione" }).tap();
@@ -49,6 +56,8 @@ for (const width of [320, 390, 768]) {
         await page.getByRole("button", { name: "Apri navigazione" }).tap();
         await drawer.getByRole("link", { name: "Home GAIA" }).tap();
         await expect(page.getByRole("heading", { name: "Seleziona il dominio operativo" })).toBeVisible();
+      } else {
+        await expect(page.getByRole("button", { name: "Apri navigazione" })).toBeHidden();
       }
     });
   });

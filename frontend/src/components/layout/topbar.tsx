@@ -2,10 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { useAppShellContext } from "@/components/layout/app-shell-context";
-import { DesktopTopNavigation } from "@/components/layout/desktop-top-navigation";
+import { ShellTopBar } from "@/components/layout/desktop-top-navigation";
 import { OperationalSearchBox } from "@/components/search/operational-search-box";
-import { StatusPill } from "@/components/ui/status-pill";
-import { MenuIcon } from "@/components/ui/icons";
 
 type TopbarProps = {
   pageTitle: string;
@@ -28,37 +26,26 @@ function TopbarPagePath({ pageTitle, breadcrumb, items = [] }: {
 }
 
 export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions }: TopbarProps) {
-  const { currentUser, grantedSectionKeys, openMobileSidebar } = useAppShellContext();
+  const { currentUser, grantedSectionKeys } = useAppShellContext();
+  const search = currentUser ? (
+    <OperationalSearchBox
+      currentUser={currentUser}
+      grantedSectionKeys={grantedSectionKeys}
+      variant="compact"
+      enableHotkey
+      className="hidden w-full max-w-md min-[1100px]:block"
+    />
+  ) : null;
 
   return (
-    <header className="sticky top-0 z-20 border-b border-gray-100 bg-white">
-      <DesktopTopNavigation />
-      <div className="flex h-[52px] items-center gap-3 px-4 md:px-7">
-        {currentUser ? (
-          <button
-            type="button"
-            aria-label="Apri navigazione"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-100 text-gray-600 transition hover:bg-gray-50 hover:text-gray-900 md:hidden"
-            onClick={openMobileSidebar}
-          >
-            <MenuIcon className="h-4 w-4" />
-          </button>
-        ) : null}
+    <>
+      <header className="sticky top-0 z-20 border-b border-gray-100 bg-white">
+        <ShellTopBar search={search} />
+      </header>
+      <div className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 pt-3 md:px-7">
         <TopbarPagePath breadcrumb={breadcrumb} items={breadcrumbItems} pageTitle={pageTitle} />
-        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3">
-          {currentUser ? (
-            <OperationalSearchBox
-              currentUser={currentUser}
-              grantedSectionKeys={grantedSectionKeys}
-              variant="compact"
-              enableHotkey
-              className="hidden w-full max-w-xl min-[1100px]:block"
-            />
-          ) : null}
-          <StatusPill />
-          {actions}
-        </div>
+        {actions ? <div className="ml-auto flex min-w-0 items-center justify-end gap-3">{actions}</div> : null}
       </div>
-    </header>
+    </>
   );
 }

@@ -9,19 +9,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingRow } from "@/components/ui/loading-row";
 import { MetricCard } from "@/components/ui/metric-card";
 import { PermissionBadge } from "@/components/ui/permission-badge";
-import { StatusPill } from "@/components/ui/status-pill";
 import { SyncButton } from "@/components/ui/sync-button";
 
 function StubIcon(props: SVGProps<SVGSVGElement>) {
   return <svg data-testid="stub-icon" {...props} />;
 }
-
-describe("StatusPill", () => {
-  test("renders backend connected label", () => {
-    render(<StatusPill />);
-    expect(screen.getByText("Backend connesso")).toBeInTheDocument();
-  });
-});
 
 describe("LoadingRow", () => {
   test("renders default column count", () => {
