@@ -533,7 +533,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
     with api.session() as db:
         for notice in db.scalars(select(ScarichiNotice)):
-            notice.template_version = notice.template_version.replace("-3-", "-2-")
+            notice.template_version = notice.template_version.replace("-4-", "-3-")
             notice.pdf = b"vecchio"
         db.commit()
     api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
@@ -541,6 +541,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     assert api.call("GET", f"/notices/{final['id']}/pdf").content == b"vecchio"
     redrawn = api.call("GET", f"/notices/{drafts[1]['id']}/pdf").text
     assert "Testo nuovo" in redrawn and "Dettaglio delle superfici, anno 2024" in redrawn
+    assert "tel. 0783 3150214." in redrawn and "3150212" not in redrawn
     again = api.call("POST", "/notices", json=_notice(2023, 2024))["items"]
     assert again[1] == {**again[1], "id": drafts[1]["id"], "existing": True}
     with api.session() as db:
@@ -548,7 +549,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
             db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
         )
         actions = db.scalars(select(ScarichiAudit.action)).all()
-    assert sorted(versions.values()) == ["scarichi-2-separate", "scarichi-3-separate"]
+    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-4-separate"]
     assert "refresh_drafts" in actions
 
 

@@ -18,7 +18,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-3"
+TEMPLATE_VERSION = "scarichi-4"
 SIGNATURE = "{firma}"
 # Institutional data of the creditor card, as in the ruolo notices; not legal wording.
 CREDITOR = (
@@ -31,7 +31,7 @@ CREDITOR = (
 # Front page notes of the ruolo notices, given by the office for the scarichi notices too.
 CONTACT_NOTE = (
     "Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: "
-    "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212. È possibile consultare il sito "
+    "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150214. È possibile consultare il sito "
     "internet www.bonificaoristanese.it per una migliore individuazione delle proprietà "
     "assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente "
     "l\u2019attività istituzionale dell\u2019Ente."

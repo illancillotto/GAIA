@@ -11,6 +11,11 @@ Dal 10/12/2026 l'avviso segue l'impostazione degli avvisi del ruolo (versione
 Contribuente» con la firma, poi le pagine di dettaglio. Non c'è bollettino: il
 pagamento è quello indicato nel testo dell'ufficio. I testi restano dell'ufficio.
 
+Dal 14/12/2026 (versione `scarichi-4`) il telefono della nota per chiarimenti è
+0783 3150214, indicato dall'ufficio al posto di 0783 3150212. Vale per gli avvisi
+disegnati da quel momento (nuovi avvisi e bozze ridisegnate); gli avvisi
+definitivi già emessi conservano il PDF congelato.
+
 | Pagina | Parte | Origine |
 | --- | --- | --- |
 | 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
