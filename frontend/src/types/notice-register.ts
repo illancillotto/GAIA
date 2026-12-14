@@ -30,10 +30,13 @@ export type CandidateResult = RegisterCandidate & { already_linked: boolean };
 export type RegisterEvidence = {
   id: string; source_system: string; source_key: string; attempt_id: string | null;
   kind: string; occurred_on: string | null; reference: string; original_json: Record<string, unknown>;
+  attempt_cancelled?: boolean;
 };
 export type RegisterAttempt = {
   id: string; source_system: string; source_key: string; channel: string;
   tracking_code: string | null; sent_at: string | null; registered_mail_id: string | null;
+  cancelled_at?: string | null; cancelled_by?: number | null; cancelled_by_name?: string | null;
+  cancellation_reason?: string | null;
 };
 export type RegisterAudit = {
   id: string; version: number; actor_id: number; action: string; reason: string;

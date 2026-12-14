@@ -54,6 +54,12 @@ class ReconciliationInput(RegisterCommand):
     confirmed: Literal[True]
 
 
+class AttemptCancellation(RegisterCommand):
+    """The reason of the enclosing mutation is the mandatory cancellation reason."""
+
+    confirmed: Literal[True]
+
+
 class ManualEvidence(RegisterCommand):
     kind: Annotated[NonBlank, Field(max_length=60)]
     reference: NonBlank
@@ -152,6 +158,10 @@ class AttemptView(OrmView):
     tracking_code: str | None
     sent_at: datetime | None
     registered_mail_id: UUID | None
+    cancelled_at: datetime | None = None
+    cancelled_by: int | None = None
+    cancelled_by_name: str | None = None
+    cancellation_reason: str | None = None
 
 
 class EvidenceView(OrmView):
@@ -163,6 +173,7 @@ class EvidenceView(OrmView):
     occurred_on: date | None
     reference: str
     original_json: dict
+    attempt_cancelled: bool = False
 
 
 class AuditView(OrmView):

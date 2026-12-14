@@ -23,6 +23,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
     NoticeRecovery,
+    active_attempts,
 )
 from app.modules.ruolo.notice_register_schemas import (
     DocumentDetails,
@@ -296,9 +297,9 @@ def record_evidence(
 ) -> NoticeEvidence:
     document = _document(db, document_id, change)
     if payload.attempt_id is not None:
-        attempt = db.get(NoticeAttempt, payload.attempt_id)
+        attempt = db.scalar(active_attempts(NoticeAttempt.id == payload.attempt_id))
         if attempt is None or attempt.document_id != document_id:
-            raise ValueError("Tentativo non appartenente al documento")
+            raise ValueError("Tentativo non appartenente al documento o spedizione annullata")
     evidence = NoticeEvidence(id=uuid.uuid4(), document_id=document_id, **payload.model_dump())
     db.add(evidence)
     _audit(

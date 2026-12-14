@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import and_, exists, func, or_, select
 
 from app.modules.ruolo.models import RuoloAvviso
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, mailed_attempt
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.incass_notice_numbering import incass_year_checker
 from app.modules.utenze.models import AnagraficaPaymentNotice
@@ -65,7 +65,7 @@ def exclude_mailed_pdf_revision(db, item):
     """Only a raccomandata of this same document freezes its PDF; other notices keep their proof."""
     linked = exists().where(
         NoticeAttempt.document_id.in_(_same_document(item)),
-        NoticeAttempt.registered_mail_id.is_not(None),
+        mailed_attempt(),
     )
     dispatched = exists().where(
         or_(

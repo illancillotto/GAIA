@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeAudit
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeAudit, active_attempts
 from app.modules.ruolo.registered_mail_schemas import (
     RegisteredMailReviewEvidence,
     RuoloTributiRegisteredMailAssociationRequest,
@@ -71,7 +71,7 @@ def record_review_evidence(
     association["history"] = history
     payload["manual_association"] = association
     mail.raw_payload_json = payload
-    attempt = db.scalar(select(NoticeAttempt).where(NoticeAttempt.registered_mail_id == mail.id))
+    attempt = db.scalar(active_attempts(NoticeAttempt.registered_mail_id == mail.id))
     if attempt is None:
         return
     audit = db.scalar(

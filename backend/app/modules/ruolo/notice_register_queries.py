@@ -19,6 +19,7 @@ from app.modules.ruolo.notice_register_api_schemas import (
     RecoveryView,
     RegisterFilters,
 )
+from app.modules.ruolo.notice_register_event_views import attempt_views, audit_views, evidence_views
 from app.modules.ruolo.notice_register_models import (
     NoticeAttempt,
     NoticeAudit,
@@ -306,16 +307,16 @@ def search_candidates(db: Session, position: NoticePosition, filters: CandidateF
 
 
 def document_events(db: Session, document_id, kind: str, pagination: Pagination) -> dict:
-    model, order = {
-        "evidenze": (NoticeEvidence, NoticeEvidence.id),
-        "invii": (NoticeAttempt, NoticeAttempt.id),
-        "storico": (NoticeAudit, NoticeAudit.version.desc()),
+    model, order, views = {
+        "evidenze": (NoticeEvidence, NoticeEvidence.id, evidence_views),
+        "invii": (NoticeAttempt, NoticeAttempt.id, attempt_views),
+        "storico": (NoticeAudit, NoticeAudit.version.desc(), audit_views),
     }[kind]
     rows, total = _page(
         db, select(model).where(model.document_id == document_id).order_by(order), pagination
     )
     return {
-        "items": [row[0] for row in rows],
+        "items": views(db, [row[0] for row in rows]),
         "total": total,
         "page": pagination.page,
         "page_size": pagination.page_size,

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.modules.riordino.models.registered_mail_link import RiordinoRegisteredMailLink
 from app.modules.ruolo.enums import RuoloTributiRegisteredMailMatchStatus
 from app.modules.ruolo.models import RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt
+from app.modules.ruolo.notice_register_models import NoticeAttempt, active_attempt
 from app.modules.ruolo.services.registered_mail_association import associated_avviso_ids
 
 RIORDINO_CATEGORY = "riordino_fondiario"
@@ -126,7 +126,7 @@ def _conflicts(db: Session, mails: list[RuoloTributiRegisteredMail], category: s
     attempts = set(
         db.scalars(
             select(NoticeAttempt.registered_mail_id).where(
-                NoticeAttempt.registered_mail_id.in_(ids)
+                NoticeAttempt.registered_mail_id.in_(ids), active_attempt()
             )
         )
     )

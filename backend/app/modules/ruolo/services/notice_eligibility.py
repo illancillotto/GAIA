@@ -16,6 +16,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
     NoticeRecovery,
+    active_attempt_ids,
 )
 from app.modules.ruolo.services.notice_import_atti import ATTI_SOURCE
 from app.modules.ruolo.services.payer_assignments import payer_tax_code
@@ -49,19 +50,7 @@ class NoticeEligibility:
     def evaluate(self, item: dict) -> dict:
         avviso = item["avviso"]
         reasons = _accounting_reasons(item)
-        unregistered = self.db.scalar(
-            select(RuoloTributiRegisteredMail.id)
-            .where(
-                RuoloTributiRegisteredMail.avviso_id == avviso.id,
-                ~select(NoticeAttempt.id)
-                .where(
-                    NoticeAttempt.registered_mail_id == RuoloTributiRegisteredMail.id,
-                )
-                .exists(),
-            )
-            .limit(1)
-        )
-        if unregistered is not None:
+        if _unregistered_mail(self.db, avviso.id) is not None:
             reasons.append("poste_da_importare")
         reasons.extend(self._history_reasons(avviso))
         if _ambiguous_history(self.db, avviso):
@@ -119,9 +108,7 @@ class NoticeEligibility:
 
     def _notification_reasons(self, document, notification):
         attempts = set(
-            self.db.scalars(
-                select(NoticeAttempt.id).where(NoticeAttempt.document_id == document.id)
-            )
+            self.db.scalars(active_attempt_ids(NoticeAttempt.document_id == document.id))
         )
         state = notification.state if notification else "da_verificare"
         if self._documented_delivery(attempts, notification):
@@ -142,6 +129,16 @@ class NoticeEligibility:
             return True
         evidence = self.db.get(NoticeEvidence, notification.evidence_id)
         return evidence.attempt_id in self.allowed_attempts
+
+
+def _unregistered_mail(db, avviso_id):
+    """A registered mail of the avviso without an active attempt: Poste still to import."""
+    recorded = active_attempt_ids(NoticeAttempt.registered_mail_id == RuoloTributiRegisteredMail.id)
+    return db.scalar(
+        select(RuoloTributiRegisteredMail.id)
+        .where(RuoloTributiRegisteredMail.avviso_id == avviso_id, ~recorded.exists())
+        .limit(1)
+    )
 
 
 def _unlinked_position(tax_year: int):
