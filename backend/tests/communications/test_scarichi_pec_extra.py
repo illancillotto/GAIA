@@ -202,7 +202,9 @@ def test_additional_purpose_is_scarichi_only_and_keys_follow_the_purpose(api):
     assert "soltanto per gli avvisi scarichi" in created["detail"]
     with api.session() as db:
         notice = db.get(ScarichiNotice, api.notice_id)
-        main = models.CommunicationMessage(notice_number="2X", purpose="pec_notice", recipient=PEC)
-        assert scarichi_source.delivery_key(main) == "2X"
+        main = models.CommunicationMessage(
+            notice_number="2X", purpose="pec_notice", recipient=PEC, source_entity_id=notice.id
+        )
+        assert scarichi_source.delivery_key(db, main) == "2X"
         email = models.CommunicationMessage(channel="email", recipient="x@example.org")
         assert scarichi_source.check_recipient(db, notice, email) is None

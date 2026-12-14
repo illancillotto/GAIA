@@ -57,7 +57,7 @@ def _check_subject(db: Session, payers: list[ScarichiPayer], subject_id: UUID) -
         raise Conflict("Seleziona un destinatario diverso dal contribuente")
 
 
-def _check_category(payers: list[ScarichiPayer], confirmed: bool) -> None:
+def check_category(payers: list[ScarichiPayer], confirmed: bool) -> None:
     """Meant for private payers: a Comune or another body needs an explicit confirmation."""
     public = sorted({PUBLIC[row.category] for row in payers if row.category in PUBLIC})
     if public and not confirmed:
@@ -73,7 +73,7 @@ def assign(db: Session, tax_code: str, body, actor_id: int) -> dict:
     if holders.active(db, code) is not None:
         raise Conflict("Il contribuente ha già un destinatario intestatario: ritirarlo prima")
     _check_subject(db, payers, body.subject_id)
-    _check_category(payers, body.confirm_category)
+    check_category(payers, body.confirm_category)
     row = ScarichiHolder(
         tax_code=code, subject_id=body.subject_id, role=body.role, reason=body.reason,
         actor_id=actor_id,

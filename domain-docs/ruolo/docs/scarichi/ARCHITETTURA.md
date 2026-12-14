@@ -71,5 +71,18 @@ destinatario e la sua lettera sulle colonne `recipient_*` dell'avviso, che PEC,
 Poste, Registro e controlli leggono senza tornare alla tabella. Le stesse colonne
 serviranno alle copie dei definitivi. La lettera riusa `qualified_recipient` dei ruoli.
 
+**ADR-7, copia per destinatario come nuova riga dell'avviso.** «Modifica destinatario»
+su un definitivo crea una riga `ruolo_scarichi_notices` con `copy_of_id` verso
+l'originale (`recipient_copies.py`, route `scarichi_copy_routes.py`): stesso numero
+(unicità parziale sui soli originali), posizioni e allegati copiati, colonne
+`recipient_*` del destinatario. Il resto del modulo vede una copia come un avviso
+definitivo: PEC (`scarichi_source.delivery_key` distingue la chiave), Poste
+(`poste_dispatch_scarichi` usa il nome di spedizione dell'erede), Registro (documento
+proprio), ZIP e PDF (nome con il CF del destinatario). L'originale viene ritirato
+con gli helper condivisi `cancel_postal`/`cancel_digital` di
+`notice_recipient_retirement.py` e marcato `replaced_at`. Il trigger
+`gaia_comm_cross_channel` non cambia: la chiave della copia è diversa da quella
+dell'originale.
+
 **ADR-5, una richiesta per contribuente.** La generazione massiva è guidata dalla
 pagina: un errore resta isolato e ripetere l'operazione riprende da dove era arrivata.

@@ -175,14 +175,35 @@ class ScarichiRunPayer(Base):
 
 
 _ROLE_CHECK = "recipient_role IS NULL OR recipient_role IN ('heir', 'coobligor', 'new_holder')"
+_ORIGINAL = text("copy_of_id IS NULL")
+_COPY = text("copy_of_id IS NOT NULL")
+_COPY_CHECK = (
+    "copy_of_id IS NULL OR (recipient_role IS NOT NULL AND recipient_subject_id IS NOT NULL)"
+)
 
 
 class ScarichiNotice(Base):
     __tablename__ = "ruolo_scarichi_notices"
     __table_args__ = (
         UniqueConstraint("emission_year", "progressive", name="uq_scarichi_notice_progressive"),
-        UniqueConstraint("notice_number", name="uq_scarichi_notice_number"),
         CheckConstraint(_ROLE_CHECK, name="ck_scarichi_notice_recipient_role"),
+        CheckConstraint(_COPY_CHECK, name="ck_scarichi_notice_copy_recipient"),
+        # A recipient copy repeats the number of its original: unique among originals.
+        Index(
+            "uq_scarichi_notice_number",
+            "notice_number",
+            unique=True,
+            postgresql_where=_ORIGINAL,
+            sqlite_where=_ORIGINAL,
+        ),
+        Index(
+            "uq_scarichi_notice_copy_recipient",
+            "copy_of_id",
+            "recipient_subject_id",
+            unique=True,
+            postgresql_where=_COPY,
+            sqlite_where=_COPY,
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -219,6 +240,16 @@ class ScarichiNotice(Base):
     # Postal fields of the Poste letter (name, name_extra, address, cap, city, province)
     # and the PEC printed on the notice.
     recipient: Mapped[dict | None] = mapped_column(JSON)
+    # A copy of a final notice for another recipient (heir, coobligor, new holder): same
+    # number, positions and frozen attachments, its own recipient, protocol and Register entry.
+    copy_of_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ruolo_scarichi_notices.id", name="fk_scarichi_notice_copy_of"), index=True
+    )
+    # The original replaced by its copies: it no longer leaves on any channel.
+    replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replaced_by: Mapped[int | None] = mapped_column(
+        ForeignKey("application_users.id", name="fk_scarichi_notice_replaced_by")
+    )
 
 
 class ScarichiNoticePosition(Base):

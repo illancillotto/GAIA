@@ -115,7 +115,7 @@ class ScarichiSource:
 
     @staticmethod
     def delivery_key(db, value):
-        return scarichi_source.delivery_key(value)
+        return scarichi_source.delivery_key(db, value)
 
 
 SOURCES = {source.module: source for source in (RuoloSource, ScarichiSource)}

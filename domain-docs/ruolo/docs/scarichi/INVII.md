@@ -267,6 +267,33 @@ Decisioni dell'ufficio del 14 dicembre 2026: è l'equivalente scarichi del
 | Controlli | «Deceduto» e «Liquidazione o cessazione» suggeriscono l'intestazione; con intestazione: nota «Intestato a destinatario», «Destinatario senza recapiti» (rosso: né PEC né indirizzo completo, provincia inclusa), «Senza PEC» e «Indirizzo incompleto» riferiti al destinatario |
 | Ritorno indietro | Il downgrade della migrazione `20261214_1600` è rifiutato se un avviso è intestato a un destinatario |
 
+## Copie per destinatario degli avvisi definitivi
+
+Decisioni dell'ufficio del 14 dicembre 2026 (opzione B′): l'equivalente scarichi
+di «Modifica avviso» dei ruoli, per gli avvisi già **definitivi**. Per le bozze si
+usa l'[intestazione](#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario).
+
+| Tema | Regola |
+| --- | --- |
+| Cosa | Una copia è una **nuova riga** di `ruolo_scarichi_notices` con `copy_of_id` = avviso originale definitivo: stesso numero, stesse posizioni e importi, stessi allegati congelati (stesso ordine), destinatario e qualifica propri. Niente cumulativo per gli eredi |
+| Migrazione | `20261214_1700` (down `20261214_1600`): `copy_of_id` (FK su sé stessa, indicizzata), `replaced_at`/`replaced_by` sull'originale; `uq_scarichi_notice_number` diventa indice unico parziale `WHERE copy_of_id IS NULL`; unico `(copy_of_id, recipient_subject_id)` sulle copie; CHECK `ck_scarichi_notice_copy_recipient` (una copia ha sempre ruolo e soggetto). Downgrade rifiutato se esistono copie |
+| Id | Deterministico: `uuid5("gaia:scarichi-recipient-copy:{numero}:{subject_id}")`. Una copia annullata non si ricrea per lo stesso destinatario |
+| Destinatario | Soggetto attivo in Utenze, diverso dal contribuente (stesso soggetto o stesso CF rifiutati) e dalle altre copie; serve la PEC o un indirizzo completo con provincia. Qualifiche `heir`, `coobligor`, `new_holder`; tutte le categorie, ma Comuni ed enti chiedono `confirm_category` |
+| PDF | Ridisegnato con la grafica attuale e il layout dell'originale: destinatario, qualifica, «Intestatario: nome – CF». L'anteprima restituisce `X-Notice-SHA256`, il salvataggio richiede la stessa impronta (altrimenti 409 «genera una nuova anteprima») |
+| Salvataggio | Idempotente con la stessa impronta; un'altra impronta per lo stesso destinatario risponde 409. Ritira l'originale: annulla le voci Poste non spedite (con richiesta di eliminazione su Posta Online se la bozza esiste), annulla i messaggi PEC/email non partiti e i loro job; un invio in corso o dall'esito incerto blocca con 409. Imposta `replaced_at/by` alla prima copia. Audit `recipient_copy` sull'entità `notice:<id copia>` |
+| Originale | Resta nello storico con PDF, ricevute e invii già fatti; etichetta «Sostituito dalle copie»; non parte più su nessun canale (PEC, email, Poste: 409) e non compare tra gli avvisi da inviare. Le PEC aggiuntive restano sull'originale |
+| Protocollo e Registro | Ogni copia ha il proprio protocollo e il proprio documento nel Registro avvisi (`document_number` = numero dell'avviso, `original_json.copy_of_id`) |
+| PEC | Alla PEC del destinatario in Utenze. Chiave attiva del messaggio `"{numero} E{sha256(subject_id)[:12]}"`; niente PEC aggiuntive sulle copie |
+| Raccomandata | Lettera al nome del destinatario: `shipment_name` = `heir_shipment_name(numero, destinatario)` («GAIA {numero} E…»), niente secondo indirizzo. Finché l'originale ha una voce Poste non spedita (anche in eliminazione), PEC e lotto della copia rispondono 409 «Attendi la rimozione…»; il salvataggio restituisce `original_poste_pending` |
+| Annullo | Una copia si annulla da sola se non è partita. L'originale con copie si annulla solo se nessuna copia è partita: annulla anche le copie vive. Se tutte le copie sono annullate l'originale resta «Sostituito» |
+| Permessi | `ruolo.scarichi.view` + `approve` **e** modulo Utenze; righe bloccate (`55P03`/`40P01`) → 409 «Invio o modifica in corso» |
+
+| Metodo | Route `/ruolo/scarichi/notices/{id}/modifica` | Esito |
+| --- | --- | --- |
+| `GET` | `` | Originale (anche aperto da una copia): numero, nome, CF, categoria, `replaced_at`, copie |
+| `POST` | `/anteprima` | PDF della copia, `{subject_id, role, confirm_category}`; header `X-Notice-SHA256` |
+| `POST` | `` | Salva la copia: `{…, sha256}` → `{notice_id, original_poste_pending}` |
+
 ## Raccomandate
 
 Il lotto scarichi usa la tabella, gli stati, il worker e i comandi dei solleciti

@@ -183,7 +183,7 @@ nell'anteprima, non ripetute su ogni riga.
 | Indirizzo incompleto | Manca via, CAP, città o provincia. Rosso se non c'è nemmeno la PEC |
 | Indirizzo cambiato | La scheda è stata corretta dopo il riparto: l'avviso riporta ancora il vecchio indirizzo |
 | Secondo indirizzo | La scheda ha un secondo indirizzo per la raccomandata |
-| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso (Invii → Destinatari → Intestazione) |
+| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso (Invii → Destinatari → Intestazione; per un definitivo «Modifica destinatario») |
 | Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare (Intestazione) |
 | Intestato a destinatario | Nota: l'avviso va all'erede, al coobbligato o al nuovo intestatario |
 | Destinatario senza recapiti | Il destinatario non ha PEC in Utenze né un indirizzo completo (provincia compresa) |
@@ -286,7 +286,29 @@ In **Invii → Destinatari**, colonna **Intestazione**, **Intesta a un destinata
 La PEC parte alla PEC del destinatario in Utenze, la raccomandata al suo indirizzo (mai
 al secondo indirizzo del contribuente); le PEC aggiuntive del contribuente partono come
 sempre. Un contribuente ha un solo destinatario: per cambiarlo **Ritira intestazione**
-(con motivo) e intesta di nuovo. Gli avvisi già definitivi non cambiano.
+(con motivo) e intesta di nuovo. Gli avvisi già definitivi non cambiano: per loro si
+usa **Modifica destinatario**.
+
+### Modificare il destinatario di un avviso definitivo
+
+In **Avvisi**, sulla riga di un avviso definitivo, **Modifica destinatario** (permesso di
+approvazione e accesso a Utenze):
+
+1. Cerca o crea il destinatario in Utenze e scegli la qualifica; per Comuni ed enti
+   spunta la conferma.
+2. **Genera anteprima** e controlla il PDF: destinatario, qualifica e «Intestatario:
+   nome – CF»; numero, importi e allegati sono quelli dell'avviso.
+3. **Salva copia e ritira originale**. La copia compare sotto l'originale, che diventa
+   «Sostituito dalle copie»: le sue bozze PEC e raccomandata non partite vengono
+   annullate, gli invii già fatti restano nello storico. Se la raccomandata
+   dell'originale si sta eliminando su Posta Online, la copia potrà partire dopo.
+4. Per un altro erede: **Aggiungi un destinatario**.
+5. Registra il **protocollo della copia**, poi PEC (alla PEC del destinatario) o
+   raccomandata (al suo indirizzo, mai il secondo indirizzo). Le PEC aggiuntive restano
+   sull'originale.
+
+Una copia non partita si annulla da sola; l'originale si annulla solo se nessuna copia
+è partita.
 
 ## Problemi frequenti
 

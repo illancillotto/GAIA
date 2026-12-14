@@ -2,7 +2,8 @@
 
 Read only. The rules follow those of the sending channels: the PEC is the one of the
 latest annuality, the postal address is the one printed on the notice. A notice
-addressed to a holder is sent to the holder: Utenze PEC and printed address.
+addressed to a holder is sent to the holder: Utenze PEC and printed address. An
+original replaced by its recipient copies no longer leaves: only the copies are checked.
 """
 
 import re
@@ -103,14 +104,16 @@ def _postal(payer: ScarichiPayer, printed: dict) -> Iterator[Check]:
 
 
 def _subject(db: Session, notice: ScarichiNotice, payer: ScarichiPayer) -> Iterator[Check]:
+    """A draft is addressed with «Intestazione», a final notice with «Modifica destinatario»."""
+    action = "Intestazione" if notice.status == "draft" else "Modifica destinatario"
     person = db.get(AnagraficaPerson, payer.subject_id) if payer.subject_id else None
     if person and (person.data_decesso or person.capacitas_deceduto):
-        message = "In Utenze risulta deceduto: intestare l'avviso all'erede (Intestazione)"
+        message = f"In Utenze risulta deceduto: intestare l'avviso all'erede ({action})"
         yield _check("deceased", HIGH, "Deceduto", message)
     if INSOLVENCY.search(notice.name):
         message = (
             "Lo indica la denominazione: verificare a chi va notificato l'avviso "
-            "ed eventualmente intestarlo al nuovo intestatario (Intestazione)"
+            f"ed eventualmente intestarlo al nuovo intestatario ({action})"
         )
         yield _check("insolvency", MEDIUM, "Liquidazione o cessazione", message)
 
@@ -138,7 +141,19 @@ def _enclosed(files) -> Iterator[Check]:
         yield _check("attachments", MEDIUM, "Allegati mancanti", message)
 
 
+def _files(db: Session, notice: ScarichiNotice) -> list[Check]:
+    """The files of a draft, or those frozen with it; nothing for a replaced original."""
+    if notice.replaced_at is not None:
+        return []
+    draft = notice.status == "draft"
+    files = attachments.active_for(db, notice.tax_code) if draft else None
+    return list(_enclosed(attachments.frozen(db, notice.id) if files is None else files))
+
+
 def _contacts(db: Session, notice, payer, printed, pec) -> list[Check]:
+    if notice.replaced_at is not None:
+        message = "Sostituito dalle copie per destinatario: partono solo le copie"
+        return [_check("replaced", INFO, "Sostituito dalle copie", message)]
     if notice.recipient:
         return list(_holder(notice, pec))
     return [*_subject(db, notice, payer), *_pec(db, payer, pec), *_postal(payer, printed)]
@@ -165,8 +180,7 @@ def review(db: Session, notice: ScarichiNotice) -> dict:
     if notice.status != "cancelled":
         pec = holder_pec if notice.recipient else utenze.get("pec")
         found += _contacts(db, notice, payer, printed, pec)
-        files = attachments.active_for(db, notice.tax_code) if draft else None
-        found += _enclosed(attachments.frozen(db, notice.id) if files is None else files)
+        found += _files(db, notice)
     return {
         "category": category,
         "subject_id": str(payer.subject_id) if payer.subject_id else None,

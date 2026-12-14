@@ -26,4 +26,11 @@ describe("Scarichi file names", () => {
     expect(noticeZipName(notice)).toBe("avviso_BOZZA_01108440957_THARROS_AGRICOLA_S_R_L.zip");
     expect(noticeZipName({ ...notice, notice_number: "12/2026", name: "«»" })).toBe("avviso_12_2026_01108440957.zip");
   });
+
+  it("adds the recipient code to the files of a recipient copy, as the server", () => {
+    const copy = { tax_code: "RSSMRA80A01H501U", name: "Rossi Mario", notice_number: "7/2026", copy_of_id: "n0", recipient_tax_code: "VRDLGU70A01G113X" };
+    expect(noticePdfName(copy)).toBe("scarichi_RSSMRA80A01H501U_Rossi_Mario_VRDLGU70A01G113X.pdf");
+    expect(noticeZipName(copy)).toBe("avviso_7_2026_RSSMRA80A01H501U_Rossi_Mario_VRDLGU70A01G113X.zip");
+    expect(noticeZipName({ ...copy, copy_of_id: null })).toBe("avviso_7_2026_RSSMRA80A01H501U_Rossi_Mario.zip");
+  });
 });

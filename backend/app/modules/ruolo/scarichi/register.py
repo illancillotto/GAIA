@@ -72,6 +72,8 @@ def _original(notice: ScarichiNotice, positions) -> dict:
         "years": [row.year for row in positions],
         "amounts": {str(row.year): str(row.amount) for row in positions},
     }
+    if notice.copy_of_id is not None:
+        original["copy_of_id"] = str(notice.copy_of_id)
     if notice.recipient_subject_id:
         original["recipient"] = {
             "subject_id": str(notice.recipient_subject_id),

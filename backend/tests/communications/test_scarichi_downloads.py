@@ -169,7 +169,7 @@ def test_every_notice_zip_refuses_empty_cancelled_missing_or_altered_lists(api):
 
 
 def test_folder_names_are_safe_and_short():
-    notice = SimpleNamespace(notice_number=None, name="Società «Lunga» " * 20, tax_code="X/1")
+    notice = SimpleNamespace(notice_number=None, name="Società «Lunga» " * 20, tax_code="X/1", copy_of_id=None)
     name = downloads.folder(notice)
     assert name.startswith("BOZZA_Societa_Lunga_Societa") and len(name) <= downloads.FOLDER_MAX
     assert re.fullmatch(r"[A-Za-z0-9_]+", name) and not name.endswith("_")
@@ -189,9 +189,9 @@ def test_holder_names_are_safe_ascii_cut_to_forty_characters():
     assert {name: downloads.holder(name) for name in HOLDERS} == HOLDERS
     assert downloads.holder(None) == ""
     assert downloads.holder("A" * 39 + " B") == "A" * 39
-    drafted = SimpleNamespace(notice_number=None, name="Società Àgricola", tax_code="X/1")
+    drafted = SimpleNamespace(notice_number=None, name="Società Àgricola", tax_code="X/1", copy_of_id=None)
     assert downloads.archive_name(drafted) == "avviso_BOZZA_X_1_Societa_Agricola.zip"
-    unnamed = SimpleNamespace(notice_number="12/2026", name="«»", tax_code="80000000011")
+    unnamed = SimpleNamespace(notice_number="12/2026", name="«»", tax_code="80000000011", copy_of_id=None)
     assert downloads.archive_name(unnamed) == "avviso_12_2026_80000000011.zip"
 
 

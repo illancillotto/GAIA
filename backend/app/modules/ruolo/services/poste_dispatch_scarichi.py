@@ -2,7 +2,9 @@
 
 A scarichi item ships one A4 PDF: the notice, then its frozen area details, maps
 and other files. Only a final notice with a registered protocol is shippable, and
-the sent shipment lands on the notice's own Notice Register document.
+the sent shipment lands on the notice's own Notice Register document. A recipient
+copy ships under its own name (``GAIA <number> E<hash>``) and only to the address of
+its recipient; an original replaced by its copies is not shippable any more.
 """
 
 from itertools import chain
@@ -156,10 +158,41 @@ def _new_item(
     return item
 
 
+def unsent(notice_id: UUID):
+    """Letters of the notice not yet sent nor cancelled."""
+    return select(PosteDispatchItem).where(
+        PosteDispatchItem.scarichi_notice_id == notice_id,
+        PosteDispatchItem.status.not_in(("sent", "cancelled")),
+    )
+
+
+def original_pending(db: Session, notice: ScarichiNotice) -> bool:
+    """A copy whose original still has a letter waiting to be deleted on Posta Online."""
+    if notice.copy_of_id is None:
+        return False
+    query = unsent(notice.copy_of_id).with_only_columns(PosteDispatchItem.id).limit(1)
+    return db.scalar(query) is not None
+
+
+def require_original_removed(db: Session, notice: ScarichiNotice) -> None:
+    if original_pending(db, notice):
+        raise DispatchConflict(
+            "Attendi la rimozione su Posta Online della raccomandata dell'avviso originale"
+        )
+
+
+def _letter_number(notice: ScarichiNotice, address: dict) -> str:
+    """The number of a copy carries the identity of its recipient, as the Ruolo copies."""
+    if notice.copy_of_id is None:
+        return notice.notice_number
+    return recipients.heir_shipment_name(notice.notice_number, address).removeprefix("GAIA ")
+
+
 def _letters(db: Session, notice: ScarichiNotice, addresses: str) -> list[tuple[str, dict]]:
     """Number and address of each letter; ``both`` adds the second only where the card has one."""
     number = notice.notice_number
-    letters = [] if addresses == "second" else [(number, recipient(db, notice))]
+    address = recipient(db, notice)
+    letters = [] if addresses == "second" else [(_letter_number(notice, address), address)]
     second = second_recipient(db, notice) if addresses != "primary" else None
     if second:
         letters.append((f"{number} {SECOND_SUFFIX}", second))
@@ -179,6 +212,12 @@ def _items(
             f"Avviso {notice.notice_number or notice.id}: spedibile solo se definitivo "
             "e con il protocollo registrato"
         )
+    if notice.replaced_at is not None:
+        raise DispatchConflict(
+            f"Avviso {notice.notice_number}: sostituito dalle copie per destinatario, "
+            "spedire le copie"
+        )
+    require_original_removed(db, notice)
     letters = _letters(db, notice, body.addresses)
     document = artifact(db, notice, include_maps=body.include_maps)
     return [_new_item(lot, notice, document, letter) for letter in letters]

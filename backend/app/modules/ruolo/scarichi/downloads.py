@@ -35,22 +35,32 @@ def holder(name: str | None) -> str:
     return component(name)[:NAME_MAX].rstrip("_")
 
 
+def _copy(notice: ScarichiNotice) -> str | None:
+    """A recipient copy repeats the number: its recipient's code tells it apart."""
+    return notice.recipient_tax_code if notice.copy_of_id is not None else None
+
+
 def archive_name(notice: ScarichiNotice) -> str:
-    """avviso_<number or BOZZA>_<tax code>_<name>.zip, as the page names it too."""
-    values = (component(package.number(notice)), component(notice.tax_code), holder(notice.name))
+    """avviso_<number or BOZZA>_<tax code>_<name>[_<copy recipient>].zip, as the page names it."""
+    values = (
+        component(package.number(notice)),
+        component(notice.tax_code),
+        holder(notice.name),
+        component(_copy(notice)),
+    )
     return f"avviso_{'_'.join(filter(None, values))}.zip"
 
 
 def pdf_name(notice: ScarichiNotice, years: str) -> str:
-    """scarichi_<tax code>_<name>_<years>_<status>_<number or id>.pdf: the PDF alone."""
+    """scarichi_<tax code>_<name>_<years>_<status>_<number or id>[_<copy recipient>].pdf."""
     identity = notice.notice_number or str(notice.id)[:8]
-    values = (notice.tax_code, holder(notice.name), years, notice.status, identity)
+    values = (notice.tax_code, holder(notice.name), years, notice.status, identity, _copy(notice))
     return f"scarichi_{'_'.join(filter(None, values))}.pdf"
 
 
 def folder(notice: ScarichiNotice) -> str:
-    """Number (or BOZZA), name and tax code of the notice, as safe ASCII."""
-    values = (package.number(notice), notice.name, notice.tax_code)
+    """Number (or BOZZA), name, tax code and copy recipient of the notice, as safe ASCII."""
+    values = (package.number(notice), notice.name, notice.tax_code, _copy(notice))
     return "_".join(filter(None, map(component, values)))[:FOLDER_MAX].rstrip("_")
 
 

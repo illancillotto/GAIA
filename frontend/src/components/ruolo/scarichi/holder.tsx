@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 
-import { NoticeRecipientPicker, type NoticeRecipient } from "@/components/ruolo/solleciti/notice-recipient-picker";
-import { NOTICE_ROLES, NoticeRoleOptions, type NoticeRole } from "@/components/ruolo/solleciti/notice-role-options";
+import { NoticeRecipientPicker, type NoticeRecipient } from "@/components/ruolo/notice-recipient/notice-recipient-picker";
+import { NOTICE_ROLES, NoticeRoleOptions, type NoticeRole } from "@/components/ruolo/notice-recipient/notice-role-options";
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiHolder, ScarichiRecipient } from "@/types/ruolo-scarichi";
 import { ReasonButton, type Access, type Command } from "./shared";

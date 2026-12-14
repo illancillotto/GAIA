@@ -21,6 +21,9 @@ nuovo intestatario stampa nel riquadro «Destinatario avviso» il destinatario, 
 riga della qualifica («in qualità di erede di …»), il suo indirizzo con CAP - città
 e provincia, il suo CF e la sua PEC, poi «Intestatario: nome – CF» del contribuente.
 Vedi [INVII.md](INVII.md#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario).
+La copia per destinatario di un avviso definitivo («Modifica destinatario») usa lo
+stesso riquadro, con la grafica attuale e il layout dell'originale: vedi
+[INVII.md](INVII.md#copie-per-destinatario-degli-avvisi-definitivi).
 
 | Pagina | Parte | Origine |
 | --- | --- | --- |
