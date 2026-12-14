@@ -13,13 +13,17 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     Uuid,
+    and_,
     func,
+    select,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,11 +80,30 @@ class NoticePosition(Base):
     )
 
 
+ACTIVE_ATTEMPT_SQL = "cancelled_at IS NULL"
+
+
 class NoticeAttempt(Base):
+    """A recorded shipment. A wrong one is cancelled, never deleted or rewritten."""
+
     __tablename__ = "ruolo_notice_attempts"
     __table_args__ = (
         UniqueConstraint("document_id", "id", name="uq_notice_attempt_document"),
         UniqueConstraint("source_system", "source_key", name="uq_notice_attempt_source"),
+        # A cancelled attempt frees its registered mail for a correct record.
+        Index(
+            "uq_notice_attempt_registered_mail_active",
+            "registered_mail_id",
+            unique=True,
+            postgresql_where=text(ACTIVE_ATTEMPT_SQL),
+            sqlite_where=text(ACTIVE_ATTEMPT_SQL),
+        ),
+        CheckConstraint(
+            "(cancelled_at IS NULL AND cancelled_by IS NULL AND cancellation_reason IS NULL) "
+            "OR (cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL "
+            "AND cancellation_reason IS NOT NULL AND length(trim(cancellation_reason)) > 0)",
+            name="ck_notice_attempt_cancellation",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -93,8 +116,33 @@ class NoticeAttempt(Base):
     tracking_code: Mapped[str | None] = mapped_column(String(100), index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     registered_mail_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("ruolo_tributi_registered_mails.id", ondelete="RESTRICT"), unique=True
+        ForeignKey("ruolo_tributi_registered_mails.id", ondelete="RESTRICT")
     )
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[int | None] = mapped_column(
+        ForeignKey("application_users.id", ondelete="RESTRICT")
+    )
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+
+
+def active_attempt(*conditions):
+    """Filter for attempts that still count as shipments; cancelled ones stay readable."""
+    return and_(NoticeAttempt.cancelled_at.is_(None), *conditions)
+
+
+def active_attempts(*conditions):
+    """Select the attempts that still count as shipments."""
+    return select(NoticeAttempt).where(active_attempt(*conditions))
+
+
+def active_attempt_ids(*conditions):
+    """Select the ids of the attempts that still count as shipments."""
+    return select(NoticeAttempt.id).where(active_attempt(*conditions))
+
+
+def mailed_attempt():
+    """An active attempt bound to a registered mail: a documented postal shipment."""
+    return active_attempt(NoticeAttempt.registered_mail_id.is_not(None))
 
 
 class NoticeEvidence(Base):

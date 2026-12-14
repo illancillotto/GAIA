@@ -1,5 +1,14 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Annullo spedizioni errate nel Registro avvisi — 14 dicembre 2026
+
+- Un tentativo di spedizione registrato per errore si annulla senza cancellarlo:
+  data, autore e motivazione, audit e versione del documento. Non conta piu come
+  spedizione e non blocca la classificazione Riordino della raccomandata.
+- Pulsante nella scheda «invii», endpoint `.../invii/{id}/annulla` e comando
+  `app.scripts.cancel_notice_attempts` con prova e conferma per l'annullo in blocco.
+  Migration `20261214_1500`. Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Avvisi morosi — 11 dicembre 2026
 
 - Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,

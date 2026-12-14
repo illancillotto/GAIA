@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models.posta_online import PostaOnlineCredential
 from app.modules.ruolo.models import RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, active_attempts
 from app.modules.ruolo.notice_register_schemas import OperatorChange
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.poste_dispatch_schemas import ScarichiPosteLotCreate
@@ -229,7 +229,7 @@ def _attempt(db: Session, document_id: UUID, mail: RuoloTributiRegisteredMail):
     identity = NoticeAttempt.registered_mail_id == mail.id
     if mail.tracking_number:
         identity = or_(identity, NoticeAttempt.tracking_code == mail.tracking_number)
-    attempts = list(db.scalars(select(NoticeAttempt).where(identity).with_for_update()))
+    attempts = list(db.scalars(active_attempts(identity).with_for_update()))
     if len(attempts) > 1 or any(
         attempt.document_id != document_id or attempt.registered_mail_id not in {None, mail.id}
         for attempt in attempts

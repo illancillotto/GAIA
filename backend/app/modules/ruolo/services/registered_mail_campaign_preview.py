@@ -13,7 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloAvviso, RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, NoticePosition
+from app.modules.ruolo.notice_register_models import (
+    NoticeAttempt,
+    NoticeDocument,
+    NoticePosition,
+    active_attempt,
+)
 from app.modules.ruolo.services.registered_mail_association import manual_association
 
 YEARS = (2022, 2023)
@@ -98,7 +103,7 @@ def _register_scope(db: Session, mail_ids: list[UUID]) -> dict:
         select(NoticeAttempt.registered_mail_id, NoticeDocument, NoticePosition)
         .join(NoticeDocument, NoticeDocument.id == NoticeAttempt.document_id)
         .outerjoin(NoticePosition, NoticePosition.document_id == NoticeDocument.id)
-        .where(NoticeAttempt.registered_mail_id.in_(mail_ids))
+        .where(NoticeAttempt.registered_mail_id.in_(mail_ids), active_attempt())
         .order_by(NoticePosition.tax_year, NoticePosition.id)
     )
     result = {}

@@ -7,7 +7,7 @@ from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloAvviso, RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition, active_attempts
 from app.modules.ruolo.notice_register_schemas import OperatorChange
 from app.modules.ruolo.services.notice_register import (
     RegisterConflict,
@@ -62,7 +62,7 @@ def _attempt(db: Session, document, mail: RuoloTributiRegisteredMail) -> NoticeA
     identity = NoticeAttempt.registered_mail_id == mail.id
     if mail.tracking_number:
         identity = or_(identity, NoticeAttempt.tracking_code == mail.tracking_number)
-    attempts = list(db.scalars(select(NoticeAttempt).where(identity).with_for_update()))
+    attempts = list(db.scalars(active_attempts(identity).with_for_update()))
     if len(attempts) > 1:
         raise RegisterConflict("Più tentativi rivendicano lo stesso invio o tracking")
     if not attempts:

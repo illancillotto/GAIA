@@ -21,6 +21,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
     NoticeRecovery,
+    active_attempts,
 )
 
 MANUAL_ASSOCIATION_KEY = "manual_association"
@@ -106,6 +107,24 @@ def _validate_selected_avvisi(avvisi: list[RuoloAvviso]) -> None:
         raise ValueError("E' consentito un solo avviso per annualita")
 
 
+def _active_attempt(db: Session, mail: RuoloTributiRegisteredMail) -> NoticeAttempt | None:
+    return db.scalar(active_attempts(NoticeAttempt.registered_mail_id == mail.id).with_for_update())
+
+
+def _sync_attempt(db: Session, mail: RuoloTributiRegisteredMail) -> NoticeAttempt | None:
+    attempt = _active_attempt(db, mail)
+    # A cancelled record keeps its document key: a new document would collide with it.
+    key = f"{mail.source_shipment_id}:{mail.recipient_index}"
+    cancelled = select(NoticeDocument.id).where(
+        NoticeDocument.source_system == "posta_online", NoticeDocument.source_key == key
+    )
+    if attempt is None and db.scalar(cancelled) is not None:
+        raise ValueError(
+            "Raccomandata con una spedizione annullata nel Registro: usare il Registro"
+        )
+    return attempt
+
+
 def _sync_cumulative_register(
     db: Session,
     *,
@@ -113,9 +132,7 @@ def _sync_cumulative_register(
     avvisi: list[RuoloAvviso],
     updated_by: int,
 ) -> None:
-    attempt = db.scalar(
-        select(NoticeAttempt).where(NoticeAttempt.registered_mail_id == mail.id).with_for_update()
-    )
+    attempt = _sync_attempt(db, mail)
     document = db.get(NoticeDocument, attempt.document_id) if attempt is not None else None
     if document is not None and (
         document.reconciled_into_id is not None or document.source_system != "posta_online"
@@ -225,9 +242,7 @@ def _clear_cumulative_register(
     mail: RuoloTributiRegisteredMail,
     updated_by: int,
 ) -> None:
-    attempt = db.scalar(
-        select(NoticeAttempt).where(NoticeAttempt.registered_mail_id == mail.id).with_for_update()
-    )
+    attempt = _active_attempt(db, mail)
     if attempt is None:
         return
     document = db.get(NoticeDocument, attempt.document_id)

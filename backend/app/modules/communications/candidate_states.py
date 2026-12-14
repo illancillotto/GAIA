@@ -15,6 +15,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeDocument,
     NoticeNotification,
     NoticePosition,
+    active_attempt,
 )
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.notice_eligibility import step_assigned_avvisi
@@ -50,7 +51,7 @@ def filter_postal_shipments(query, only_sent):
     )
     registered = (
         select(func.replace(NoticeDocument.source_key, "-", ""), NoticeDocument.document_number)
-        .join(NoticeAttempt, NoticeAttempt.document_id == NoticeDocument.id)
+        .join(NoticeAttempt, active_attempt(NoticeAttempt.document_id == NoticeDocument.id))
         .join(
             RuoloTributiRegisteredMail,
             RuoloTributiRegisteredMail.id == NoticeAttempt.registered_mail_id,

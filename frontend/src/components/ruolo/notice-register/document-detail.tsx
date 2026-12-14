@@ -37,7 +37,7 @@ function DocumentContent({ document, context, canEdit, onSelect }: { document: R
       {document.positions.length === 0 && !document.reconciled_into_id && <p className={panelClass}>Documento senza posizioni. Aggiungi i riferimenti annuali prima del collegamento.</p>}
       {document.positions.map((position) => <PositionPanel key={position.id} position={position} documentId={document.id} context={context} canEdit={editable} />)}
     </section>
-    <RegisterTimeline token={context.token} documentId={document.id} />
+    <RegisterTimeline token={context.token} documentId={document.id} context={context} editable={editable} />
   </div>;
 }
 

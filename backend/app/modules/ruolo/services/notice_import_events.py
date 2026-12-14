@@ -18,6 +18,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeAudit,
     NoticeDocument,
     NoticeEvidence,
+    active_attempt,
 )
 from app.modules.ruolo.services.notice_import_atti import ATTI_SOURCE
 from app.modules.ruolo.services.notice_import_names import same_person
@@ -61,7 +62,11 @@ def find_act(db: Session, act_number: str | None) -> NoticeDocument | None:
 def tracking_taken(db: Session, tracking: str | None) -> bool:
     if tracking is None:
         return False
-    query = select(NoticeAttempt.id).where(NoticeAttempt.tracking_code == tracking).limit(1)
+    query = (
+        select(NoticeAttempt.id)
+        .where(NoticeAttempt.tracking_code == tracking, active_attempt())
+        .limit(1)
+    )
     return db.scalar(query) is not None
 
 
@@ -93,6 +98,7 @@ def _card_target(db: Session, payload: dict) -> Target:
         .where(
             NoticeAttempt.source_system == SHIPMENTS_SOURCE,
             NoticeAttempt.tracking_code == payload["tracking_code"],
+            active_attempt(),
         )
     ).first()
     if found is None:
