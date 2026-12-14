@@ -28,6 +28,9 @@ conta come anomalie della console `/ruolo/raccomandate`.
   - non è rivalutata dal matcher alle reimportazioni;
   - non può essere associata ad avvisi né collegata al Registro finché la
     categoria resta.
+- Una raccomandata aggiunta da una reimportazione eredita la categoria se tutte
+  le raccomandate già salvate della stessa spedizione la hanno (vedi
+  `domain-docs/elaborazioni/docs/POSTE_REGISTERED_MAIL_RECOVERY.md`).
 - La lista `GET /api/ruolo/tributi/raccomandate` accetta
   `category=tributi|riordino_fondiario`. Con `anomalies_only=true` e senza
   categoria mostra solo le raccomandate tributarie non associate.
