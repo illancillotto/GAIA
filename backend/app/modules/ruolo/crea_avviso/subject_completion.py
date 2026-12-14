@@ -109,6 +109,8 @@ def _refuse_identity_change(record: Record, data: SubjectUpdate) -> None:
     ):
         current = (getattr(record, field, None) or "").replace(" ", "").upper()
         new = getattr(data, field)
+        if field == "codice_fiscale" and data.codice_provvisorio:
+            new = current if subjects.is_provisional(current) else subjects.PROVISIONAL_PREFIX
         if new and current and new != current and subjects._valid_tax_code(current):
             raise errors.Invalid(
                 f"{label} {current} è già valido in anagrafica: correggilo da Utenze"
@@ -153,6 +155,7 @@ def complete_subject(
         _refuse_identity_change(record, data)
     subjects._validate_codes(data)
     subjects._refuse_duplicates(db, data, exclude=subject_id)
+    data = subjects.with_provisional_code(db, data, getattr(record, "codice_fiscale", None))
     if record is None:
         _identify(db, subject, data)
     person, company = (_merged(record, payload) for payload in subjects._payloads(data))

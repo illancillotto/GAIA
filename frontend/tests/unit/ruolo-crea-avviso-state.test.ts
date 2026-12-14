@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { subjectPayload } from "@/components/ruolo/crea-avviso/new-subject-form";
+import { isProvisionalCode, subjectPayload } from "@/components/ruolo/crea-avviso/new-subject-form";
 import { parcelSearchPath } from "@/components/ruolo/crea-avviso/parcels-step";
 import { subjectCode } from "@/components/ruolo/crea-avviso/subject-step";
 import { documentName } from "@/components/ruolo/crea-avviso/summary-step";
@@ -64,6 +64,20 @@ describe("formatting helpers", () => {
     subject.set("partita_iva", "01234567890");
     subject.set("email", " ");
     expect(subjectPayload("company", subject)).toEqual({ subject_type: "company", ragione_sociale: "Acme", partita_iva: "01234567890" });
+  });
+
+  it("asks for a fictitious codice fiscale only for a person", () => {
+    const person = new FormData();
+    person.set("cognome", "Mura");
+    person.set("nome", "Luigi");
+    person.set("codice_fiscale", "M");
+    expect(subjectPayload("person", person, true)).toEqual({ subject_type: "person", cognome: "Mura", nome: "Luigi", codice_provvisorio: true });
+    const company = new FormData();
+    company.set("ragione_sociale", "Acme");
+    expect(subjectPayload("company", company, true)).toEqual({ subject_type: "company", ragione_sociale: "Acme" });
+    expect(isProvisionalCode("codfiscass000001")).toBe(true);
+    expect(isProvisionalCode("RSSMRA80A01H501U")).toBe(false);
+    expect(isProvisionalCode(null)).toBe(false);
   });
 
   it("names subjects and documents", () => {

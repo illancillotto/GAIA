@@ -291,3 +291,37 @@ def test_code_owned_by_another_subject_or_wrong(db: Session) -> None:
             db, subject.id, _person_in(codice_fiscale="RSSMRA80A01H501Z"), actor_id=1
         )
     assert subject.subject_type == "unknown"
+
+
+# --- CF fittizio -------------------------------------------------------------------------------
+
+
+def test_unknown_subject_gets_a_fictitious_code(db: Session) -> None:
+    subject = _unknown(db, ROW)
+    data = _person_in(codice_fiscale=None, codice_provvisorio=True)
+    option = subject_completion.complete_subject(db, subject.id, data, actor_id=1)
+    assert option.codice_fiscale == "CODFISCASS000001"
+    again = subject_completion.complete_subject(db, subject.id, data, actor_id=1)
+    assert again.codice_fiscale == "CODFISCASS000001"  # the assigned code is kept
+
+
+@pytest.mark.parametrize("current", ["", "M"])
+def test_missing_or_wrong_code_becomes_fictitious(db: Session, current: str) -> None:
+    subject = _person(db, cf=current)
+    data = _person_in(codice_fiscale=None, codice_provvisorio=True)
+    option = subject_completion.complete_subject(db, subject.id, data, actor_id=1)
+    assert option.codice_fiscale == "CODFISCASS000001"
+
+
+def test_fictitious_code_is_replaced_by_the_real_one(db: Session) -> None:
+    subject = _person(db, cf="CODFISCASS000007")
+    option = subject_completion.complete_subject(db, subject.id, _person_in(), actor_id=1)
+    assert option.codice_fiscale == CF_ROSSI
+
+
+def test_valid_code_is_not_replaced_by_a_fictitious_one(db: Session) -> None:
+    subject = _person(db)
+    data = _person_in(codice_fiscale=None, codice_provvisorio=True)
+    with pytest.raises(errors.Invalid) as exc:
+        subject_completion.complete_subject(db, subject.id, data, actor_id=1)
+    assert CF_ROSSI in exc.value.message

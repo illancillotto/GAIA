@@ -22,6 +22,15 @@ l'ufficio il 10 dicembre 2026.
    identificato né un codice già valido. Se il codice appartiene a un altro soggetto
    si propone quello esistente. I soggetti da identificare compaiono in fondo alla
    ricerca.
+   **CF fittizio.** Una persona senza codice fiscale (oltre 4.000 anagrafiche
+   importate ne sono prive) si completa o si crea spuntando «Senza codice fiscale»:
+   GAIA assegna `CODFISCASS` + progressivo a 6 cifre (`CODFISCASS000001`, ...),
+   univoco per soggetto, sotto lock di transazione. Il codice non supera il
+   controllo del CF (lettere al posto dell'anno di nascita, carattere di controllo
+   numerico), quindi stampa e invio trattano l'avviso come gli altri a codice non
+   valido: legato al singolo avviso, senza fascicolo NAS né portale per CF. Il
+   codice fittizio non sostituisce un CF valido; il CF vero lo sostituisce dal
+   modulo, senza blocchi. Le società restano con la partita IVA obbligatoria.
 2. **Anno**: qualunque anno tributario, compresi quelli affidati a STEP
    (2018-2021) e all'Agenzia delle Entrate (fino al 2017).
 3. **Particelle**: ricerca nel catasto GAIA per comune, foglio e particella.

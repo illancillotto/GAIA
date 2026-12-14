@@ -20,6 +20,12 @@ from app.modules.utenze.services.nas_path_service import canonical_subject_nas_f
 
 MIN_QUERY_LENGTH = 3
 SOURCE_SYSTEM = "gaia"
+# Fictitious codice fiscale of a person without one, unique per subject: never a valid CF
+# (letters where a real one has the birth year), so notices stay tied to their avviso and
+# the real code can replace it later.
+PROVISIONAL_PREFIX = "CODFISCASS"
+PROVISIONAL_DIGITS = 6
+_PROVISIONAL_LOCK = 0x6A1A_C0DE
 
 
 def _subject_rows():
@@ -128,6 +134,40 @@ def _validate_codes(data: SubjectCreate) -> None:
         )
 
 
+def is_provisional(code: str | None) -> bool:
+    text = (code or "").strip().upper()
+    digits = text.removeprefix(PROVISIONAL_PREFIX)
+    return (
+        text.startswith(PROVISIONAL_PREFIX)
+        and len(digits) == PROVISIONAL_DIGITS
+        and digits.isdigit()
+    )
+
+
+def next_provisional_code(db: Session) -> str:
+    """Next free GAIA code; a transaction lock serializes concurrent assignments on PostgreSQL."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(select(func.pg_advisory_xact_lock(_PROVISIONAL_LOCK)))
+    pattern = f"{PROVISIONAL_PREFIX}{'_' * PROVISIONAL_DIGITS}"
+    used = [
+        code
+        for column in (AnagraficaPerson.codice_fiscale, AnagraficaCompany.codice_fiscale)
+        for code in db.scalars(select(column).where(func.upper(column).like(pattern)))
+    ]
+    last = max(
+        (int(code[len(PROVISIONAL_PREFIX) :]) for code in used if is_provisional(code)), default=0
+    )
+    return f"{PROVISIONAL_PREFIX}{last + 1:0{PROVISIONAL_DIGITS}d}"
+
+
+def with_provisional_code(db: Session, data: SubjectCreate, current: str | None = None):
+    """The form data with its provisional code: the one already assigned, else a new one."""
+    if not data.codice_provvisorio:
+        return data
+    code = current if is_provisional(current) else next_provisional_code(db)
+    return data.model_copy(update={"codice_fiscale": code})
+
+
 def _normalized(column):
     return func.upper(func.replace(func.coalesce(column, ""), " ", ""))
 
@@ -205,6 +245,7 @@ def create_subject(db: Session, data: SubjectCreate, *, actor_id: int) -> Subjec
     with detail={"subject_id": ...}), create the subject with audit; flushes, caller commits."""
     _validate_codes(data)
     _refuse_duplicates(db, data)
+    data = with_provisional_code(db, data)
     source_name = _source_name(data)
     nas_path, letter = _nas_folder(db, source_name)
     subject = AnagraficaSubject(
@@ -229,6 +270,7 @@ def create_subject(db: Session, data: SubjectCreate, *, actor_id: int) -> Subjec
             "subject_type": data.subject_type,
             "source_name_raw": source_name,
             "origin": "ruolo_crea_avviso",
+            "codice_provvisorio": data.codice_provvisorio,
         },
     )
     return get_subject_option(db, subject.id)
