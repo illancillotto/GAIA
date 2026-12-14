@@ -1,9 +1,10 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { type ChangeEvent, useCallback, useEffect, useState } from "react";
 
 import { Card, ErrorNote, euro, Table, useResource } from "@/components/ruolo/crea-avviso/shared";
-import { Field, inputClass, Pagination } from "@/components/ruolo/notice-register/presentation";
+import { Pagination } from "@/components/ruolo/notice-register/presentation";
+import { SearchIcon } from "@/components/ui/icons";
 import { queryString } from "@/components/ruolo/notice-register/client";
 import type { Debtor, DebtorPage, Situation } from "@/types/ruolo-morosi";
 
@@ -16,24 +17,51 @@ export const INITIAL_FILTERS = { q: "", year_from: "2018", year_to: "", situatio
 export type Filters = typeof INITIAL_FILTERS;
 export type ListState = { filters: Filters; page: number };
 
+const SEARCH_DELAY_MS = 350;
+const small = "rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 shadow-sm outline-none placeholder:text-gray-400";
+
+const clean = (filters: Filters): Filters => Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value.trim()])) as Filters;
+const sameFilters = (left: Filters, right: Filters) => (Object.keys(left) as (keyof Filters)[]).every((key) => left[key] === right[key]);
+const yearReady = (value: string) => value === "" || /^\d{4}$/.test(value);
+/** A search starts only on a usable text and on complete years, as in the notice list. */
+const ready = (filters: Filters) => (filters.q === "" || filters.q.length >= 3) && yearReady(filters.year_from) && yearReady(filters.year_to);
+
+function SearchHint({ q }: { q: string }) {
+  if (q === "") return <p className="text-sm text-gray-500">Digita almeno 3 caratteri: nome, CF, P.IVA o numero avviso. La ricerca parte da sola.</p>;
+  if (q.length < 3) return <p className="text-sm text-gray-500">Inserisci almeno 3 caratteri per avviare la ricerca.</p>;
+  return null;
+}
+
 function FilterForm({ filters, onApply }: { filters: Filters; onApply: (filters: Filters) => void }) {
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const read = (name: keyof Filters) => String(form.get(name)).trim();
-    onApply({ q: read("q"), year_from: read("year_from"), year_to: read("year_to"), situation: read("situation"), min_amount: read("min_amount"), order: read("order") });
-  }
-  return <form aria-label="Filtri avvisi morosi" onSubmit={submit} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <Field label="Cerca contribuente"><input className={inputClass} name="q" type="search" placeholder="Nome, CF, P.IVA o numero avviso" minLength={3} maxLength={100} defaultValue={filters.q} /></Field>
-    <Field label="Dall'anno"><input className={inputClass} name="year_from" type="number" min={1900} max={9999} defaultValue={filters.year_from} /></Field>
-    <Field label="All'anno"><input className={inputClass} name="year_to" type="number" min={1900} max={9999} defaultValue={filters.year_to} /></Field>
-    <Field label="Situazione"><select className={inputClass} name="situation" defaultValue={filters.situation}><option value="">Tutte</option>
-      {KEYS.map((key) => <option key={key} value={key}>{SITUATIONS[key]}</option>)}</select></Field>
-    <Field label="Residuo minimo (€)"><input className={inputClass} name="min_amount" type="number" min={0} step="0.01" defaultValue={filters.min_amount} /></Field>
-    <Field label="Ordina per"><select className={inputClass} name="order" defaultValue={filters.order}>
-      <option value="residuo">Residuo più alto</option><option value="anno">Anno più vecchio</option><option value="nome">Nome</option></select></Field>
-    <button className="btn-primary" type="submit">Applica filtri</button>
-  </form>;
+  const [draft, setDraft] = useState(filters);
+  useEffect(() => {
+    const next = clean(draft);
+    if (!ready(next) || sameFilters(next, filters)) return;
+    const timer = window.setTimeout(() => onApply(next), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, filters, onApply]);
+  const set = (name: keyof Filters) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setDraft({ ...draft, [name]: event.target.value });
+  function reset() { setDraft(INITIAL_FILTERS); onApply(INITIAL_FILTERS); }
+  return <section aria-label="Ricerca contribuenti morosi" className="panel-card space-y-4">
+    <div><p className="section-title">Ricerca contribuenti</p>
+      <p className="section-copy">Cerca per nome, codice fiscale, partita IVA o numero avviso e restringi per anni, situazione e residuo.</p></div>
+    <label className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <span className="sr-only">Cerca contribuente</span>
+      <SearchIcon className="h-5 w-5 shrink-0 text-gray-400" />
+      <input className="w-full border-0 bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400" type="search" placeholder="Es. Rossi, RSSMRA80A01H501Z, 01234567890, 020180000000011" maxLength={100} value={draft.q} onChange={set("q")} />
+    </label>
+    <SearchHint q={draft.q.trim()} />
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
+      <label className="grid gap-1 text-xs font-medium text-gray-600">Dall&apos;anno<input className={small} type="number" inputMode="numeric" min={1900} max={9999} value={draft.year_from} onChange={set("year_from")} /></label>
+      <label className="grid gap-1 text-xs font-medium text-gray-600">All&apos;anno<input className={small} type="number" inputMode="numeric" min={1900} max={9999} placeholder="Tutti" value={draft.year_to} onChange={set("year_to")} /></label>
+      <label className="grid gap-1 text-xs font-medium text-gray-600">Situazione<select className={small} value={draft.situation} onChange={set("situation")}><option value="">Tutte</option>
+        {KEYS.map((key) => <option key={key} value={key}>{SITUATIONS[key]}</option>)}</select></label>
+      <label className="grid gap-1 text-xs font-medium text-gray-600">Residuo minimo (€)<input className={small} type="number" min={0} step="0.01" placeholder="Nessuno" value={draft.min_amount} onChange={set("min_amount")} /></label>
+      <label className="grid gap-1 text-xs font-medium text-gray-600">Ordina per<select className={small} value={draft.order} onChange={set("order")}>
+        <option value="residuo">Residuo più alto</option><option value="anno">Anno più vecchio</option><option value="nome">Nome</option></select></label>
+      <button type="button" className="self-end rounded-xl border border-[#d6e5db] bg-white px-4 py-3 text-sm font-medium text-[#1D4E35] transition hover:bg-[#f3f8f5]" onClick={reset}>Reset</button>
+    </div>
+  </section>;
 }
 
 function Figure({ label, value, note }: { label: string; value: string; note: string }) {
@@ -61,7 +89,7 @@ function Totals({ page }: { page: DebtorPage }) {
 function DebtorRow({ debtor, onSelect }: { debtor: Debtor; onSelect: (id: string) => void }) {
   const name = debtor.display_name ?? "Nominativo non disponibile";
   return <tr>
-    <td><button type="button" className="text-left font-medium text-[#1D4E35] underline" onClick={() => onSelect(debtor.subject_id)}>{name}</button>
+    <td><button type="button" className="text-left font-medium text-[#1D4E35] underline" title="Apri la scheda del contribuente" onClick={() => onSelect(debtor.subject_id)}>{name}</button>
       <div className="text-xs text-gray-600">{debtor.tax_code ?? "CF non disponibile"}</div>{debtor.deceased && <Badge text="Deceduto" />}</td>
     <td>{debtor.years.join(", ")}</td>
     <td>{debtor.notices}</td>
@@ -73,8 +101,9 @@ function DebtorRow({ debtor, onSelect }: { debtor: Debtor; onSelect: (id: string
 export function ListPanel({ token, state, onState, onSelect }: { token: string; state: ListState; onState: (state: ListState) => void; onSelect: (id: string) => void }) {
   const path = `?${queryString({ ...state.filters, page: String(state.page), page_size: String(PAGE_SIZE) })}`;
   const { data, error } = useResource<DebtorPage>(token, path, 0, readDebtors);
+  const apply = useCallback((filters: Filters) => onState({ filters, page: 1 }), [onState]);
   return <div className="space-y-5">
-    <Card title="Filtri"><FilterForm filters={state.filters} onApply={(filters) => onState({ filters, page: 1 })} /></Card>
+    <FilterForm filters={state.filters} onApply={apply} />
     <ErrorNote error={error} />
     {data === null && error === null && <p role="status">Caricamento avvisi morosi...</p>}
     {data && <><Totals page={data} /><Card title="Contribuenti">
