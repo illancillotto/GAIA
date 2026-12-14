@@ -13,7 +13,11 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.modules.ruolo.notice_qualification import NoticeRole
-from app.modules.ruolo.services.tributi_reminder_service import _batch_address_values, _value
+from app.modules.ruolo.services.tributi_reminder_service import (
+    _batch_address_values,
+    _split_address_components,
+    _value,
+)
 
 NAME_LIMIT = 44
 ADDRESS_LIMIT = 88
@@ -64,6 +68,20 @@ def split_name(name: str) -> tuple[str, str]:
     cut = name.rfind(" ", 0, NAME_LIMIT + 1)
     cut = cut if cut > 0 else NAME_LIMIT
     return name[:cut].strip(), name[cut:].strip()
+
+
+def qualified_recipient(payer, qualification: str) -> dict[str, str]:
+    """Letter of a recipient copy: the payer's name and address, the qualification on the
+    second name line when it fits."""
+    address = _split_address_components(payer.address or "")
+    name, extra = split_name(clean(payer.name))
+    return normalize_recipient(
+        {
+            **address,
+            "name": name,
+            "name_extra": extra or (qualification if len(qualification) <= NAME_LIMIT else ""),
+        }
+    )
 
 
 def recipient_from_payload(payload: dict[str, Any]) -> dict[str, str]:

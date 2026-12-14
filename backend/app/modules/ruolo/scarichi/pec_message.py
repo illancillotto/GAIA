@@ -2,7 +2,8 @@
 
 It is a versioned template of the communications module. Saving it is the office's
 approval: the new version replaces the previous one and the drafts already written
-keep their own text. Operators write {nome}, as in the texts of the notice.
+keep their own text. Operators write {nome}, as in the texts of the notice; {destinatario}
+greets the holder of a notice addressed to an heir, coobligor or new holder.
 """
 
 import re
@@ -20,7 +21,7 @@ CODE = "scarichi_avviso_pec"
 PROPOSED = {
     "subject": "Avviso di pagamento n. {numero_avviso} - contributi di scarico {anni}",
     "body": (
-        "Spett.le {nome},\n\n"
+        "Spett.le {destinatario},\n\n"
         "si trasmette in allegato l'avviso n. {numero_avviso} (prot. {protocollo}), relativo ai "
         "contributi di scarico per {anni}, per un totale di euro {totale}.\n\n"
         "La planimetria e il dettaglio delle aree sono nell'archivio ZIP allegato. Le modalità "

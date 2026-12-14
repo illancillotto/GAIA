@@ -415,9 +415,11 @@ def test_migration_matches_the_models(engine):
     second = load_python_file(folder, "20261210_1600_scarichi_secondo_indirizzo.py")
     tests = load_python_file(folder, "20261213_2300_scarichi_pec_test.py")
     extra = load_python_file(folder, "20261214_1000_scarichi_extra_pecs.py")
+    holders = load_python_file(folder, "20261214_1200_scarichi_holders.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            holders.downgrade()
             extra.downgrade()
             tests.downgrade()
             second.downgrade()
@@ -434,6 +436,7 @@ def test_migration_matches_the_models(engine):
             second.upgrade()
             tests.upgrade()
             extra.upgrade()
+            holders.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]
@@ -536,7 +539,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
     with api.session() as db:
         for notice in db.scalars(select(ScarichiNotice)):
-            notice.template_version = notice.template_version.replace("-4-", "-3-")
+            notice.template_version = notice.template_version.replace("-5-", "-3-")
             notice.pdf = b"vecchio"
         db.commit()
     api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
@@ -552,7 +555,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
             db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
         )
         actions = db.scalars(select(ScarichiAudit.action)).all()
-    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-4-separate"]
+    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-5-separate"]
     assert "refresh_drafts" in actions
 
 

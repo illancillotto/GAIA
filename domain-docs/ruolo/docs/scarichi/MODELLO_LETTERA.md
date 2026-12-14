@@ -16,6 +16,12 @@ Dal 14/12/2026 (versione `scarichi-4`) il telefono della nota per chiarimenti è
 disegnati da quel momento (nuovi avvisi e bozze ridisegnate); gli avvisi
 definitivi già emessi conservano il PDF congelato.
 
+Dal 14/12/2026 (versione `scarichi-5`) un avviso intestato a un erede, coobbligato o
+nuovo intestatario stampa nel riquadro «Destinatario avviso» il destinatario, la
+riga della qualifica («in qualità di erede di …»), il suo indirizzo con CAP - città
+e provincia, il suo CF e la sua PEC, poi «Intestatario: nome – CF» del contribuente.
+Vedi [INVII.md](INVII.md#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario).
+
 | Pagina | Parte | Origine |
 | --- | --- | --- |
 | 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
@@ -53,7 +59,9 @@ qualunque sia il suo anno più recente.
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
 
-Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
+Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}` del
+contribuente; `{destinatario}` e `{qualifica}` del destinatario intestatario (senza
+intestazione: il contribuente e vuoto).
 Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
 riga è la carica, le altre il nome.
 

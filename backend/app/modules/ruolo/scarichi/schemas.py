@@ -21,13 +21,17 @@ TaxCode = Annotated[
     ),
 ]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+# {nome} and {codice_fiscale} are the taxpayer's; {destinatario} and {qualifica} name the
+# holder of a notice addressed to an heir, a coobligor or a new holder.
 NOTICE_PLACEHOLDERS = (
     "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{firma}",
+    "{destinatario}", "{qualifica}",
 )  # fmt: skip
 
 
 MESSAGE_PLACEHOLDERS = (
     "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{protocollo}",
+    "{destinatario}", "{qualifica}",
 )  # fmt: skip
 
 
@@ -240,6 +244,16 @@ class ExtraPecInput(Body):
     label: Short
     reference: Text
     reason: Text
+
+
+class HolderInput(Body):
+    """The Utenze subject who receives the taxpayer's notices, as what, and why."""
+
+    subject_id: UUID
+    role: Literal["heir", "coobligor", "new_holder"]
+    reason: Text
+    # A Comune or another public body: the approver confirms it on purpose.
+    confirm_category: bool = False
 
 
 class PecTestInput(Body):

@@ -45,6 +45,7 @@ ATTEMPT_SOURCE = "gaia_poste_dispatch"
 _SETTLED = ("cancelled",)
 _ADDRESS_FIELDS = ("address", "city", "cap")
 _SECOND_FIELDS = (*_ADDRESS_FIELDS, "province")
+RECIPIENT = recipients.RECIPIENT_FIELDS
 # The second letter of the same notice: its own shipment name and reservation.
 SECOND_SUFFIX = "B"
 
@@ -69,7 +70,12 @@ def _latest(db: Session, notice: ScarichiNotice) -> ScarichiNoticePosition:
 
 
 def second_recipient(db: Session, notice: ScarichiNotice) -> dict[str, str] | None:
-    """The second address in the payer's card of the latest annuality, if any."""
+    """The second address in the payer's card of the latest annuality, if any.
+
+    A notice addressed to a holder goes to the holder only.
+    """
+    if notice.recipient:
+        return None
     payer = db.get(ScarichiPayer, (_latest(db, notice).year, notice.tax_code))
     if payer is None or not recipients.clean(payer.second_address):
         return None
@@ -82,6 +88,13 @@ def second_recipient(db: Session, notice: ScarichiNotice) -> dict[str, str] | No
 
 
 def recipient(db: Session, notice: ScarichiNotice) -> dict[str, str]:
+    """Name and address printed on the notice: the holder's letter, or the taxpayer's."""
+    if notice.recipient:
+        return {field: recipients.clean(notice.recipient.get(field)) for field in RECIPIENT}
+    return _taxpayer(db, notice)
+
+
+def _taxpayer(db: Session, notice: ScarichiNotice) -> dict[str, str]:
     """Name and address printed on the notice, from the run of its latest annuality.
 
     Runs calculated before the province existed lack it: the payer's current

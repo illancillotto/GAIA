@@ -19,7 +19,9 @@
       "numero_avviso": "Numero GAIA dell'avviso scarichi",
       "anni": "Annualità comprese nell'avviso, separate da virgola",
       "totale": "Totale dell'avviso in formato italiano",
-      "protocollo": "Protocollo registrato per l'avviso"
+      "protocollo": "Protocollo registrato per l'avviso",
+      "destinatario": "Destinatario dell'avviso: l'intestatario, o l'erede, coobbligato o nuovo intestatario indicato",
+      "qualifica": "Qualifica del destinatario (es. in qualità di erede di ...), vuota se è l'intestatario"
     }
   },
   "note": "Modelli adattati dall'esempio dell'ufficio ai solleciti 2021, con condizioni e termine del 31 dicembre 2026 confermati dall'operatore. Salvare come bozza e approvare il testo prima dell'uso. Codice utenza e PIN provengono dai dati associati al PDF: in caso di assenza o ambiguità il modello non può essere composto.",

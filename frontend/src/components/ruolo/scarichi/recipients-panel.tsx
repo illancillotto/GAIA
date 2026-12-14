@@ -5,7 +5,8 @@ import { useState } from "react";
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { PecStatus, ScarichiRecipient, SubjectPlan } from "@/types/ruolo-scarichi";
 import { ExtraPecsCell } from "./extra-pecs";
-import { Card, ErrorNote, ReasonButton, Table, useCommand, useResource, type Command } from "./shared";
+import { HolderCell } from "./holder";
+import { Card, ErrorNote, ReasonButton, Table, useCommand, useResource, type Access, type Command } from "./shared";
 import type { DetailProps } from "./year-detail";
 
 export const PEC_STATUS: Record<PecStatus, { label: string; tone: string }> = {
@@ -47,8 +48,8 @@ export function RecipientsPanel({ access, detail, revision, onChange }: DetailPr
     </ul>}
     {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} onClick={preview}>Crea/collega anagrafiche</button>}
     {plans && <SubjectsPreview plans={plans} busy={command.busy} onConfirm={confirm} onCancel={() => setPlans(null)} />}
-    {data && <Table head={["Contribuente", "PEC", "PEC aggiuntive", "Indirizzo postale", "Allegati", "Azioni"]}>
-      {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} token={access.token} canApprove={access.canApprove} canManage={access.canManage} command={command} />)}
+    {data && <Table head={["Contribuente", "PEC", "PEC aggiuntive", "Intestazione", "Indirizzo postale", "Allegati", "Azioni"]}>
+      {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} access={access} command={command} />)}
     </Table>}
   </Card>;
 }
@@ -71,15 +72,17 @@ function SubjectsPreview({ plans, busy, onConfirm, onCancel }: { plans: SubjectP
   </section>;
 }
 
-type RowProps = { row: ScarichiRecipient; path: string; token: string; canApprove: boolean; canManage: boolean; command: Command };
+type RowProps = { row: ScarichiRecipient; path: string; access: Access; command: Command };
 
-function RecipientRow({ row, path, token, canApprove, canManage, command }: RowProps) {
+function RecipientRow({ row, path, access, command }: RowProps) {
+  const { token, canApprove, canManage } = access;
   const decide = (use: "excel" | "utenze", reason: string) => void command.run(() => sendScarichi(token, "POST", `${path}/${row.tax_code}/pec`, { use, reason }));
   const province = (reason: string) => void command.run(() => sendScarichi(token, "PUT", `${path}/${row.tax_code}/province`, { province: row.suggested_province, reason }));
   return <tr>
     <td>{row.name}<br /><small>{row.tax_code}</small>{row.hold_reason && <small className="block text-amber-700">Sospeso: {row.hold_reason}</small>}</td>
     <PecCell row={row} />
     <ExtraPecsCell row={row} token={token} canApprove={canApprove} command={command} />
+    <HolderCell row={row} access={access} command={command} />
     <PostalCell row={row} canManage={canManage} busy={command.busy} onProvince={province} />
     <td>{row.attachments.detail} dettagli · {row.attachments.map} mappe · {row.attachments.other} altri</td>
     <td>{canApprove && row.pec_status === "different" && <div className="flex flex-wrap gap-2">

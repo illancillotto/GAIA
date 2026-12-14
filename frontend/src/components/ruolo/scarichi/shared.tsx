@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 
 import { readScarichi } from "@/lib/ruolo-scarichi-api";
 
-export type Access = { token: string; canManage: boolean; canApprove: boolean };
+/** canUseUtenze: the Utenze module, needed to choose the holder of a taxpayer's notices. */
+export type Access = { token: string; canManage: boolean; canApprove: boolean; canUseUtenze?: boolean };
 
 const STATUS: Record<string, string> = {
   calculated: "Calcolato", approved: "Approvato", superseded: "Superato", draft: "Bozza", final: "Definitivo",

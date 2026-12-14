@@ -174,11 +174,15 @@ class ScarichiRunPayer(Base):
     lines: Mapped[list] = mapped_column(JSON)
 
 
+_ROLE_CHECK = "recipient_role IS NULL OR recipient_role IN ('heir', 'coobligor', 'new_holder')"
+
+
 class ScarichiNotice(Base):
     __tablename__ = "ruolo_scarichi_notices"
     __table_args__ = (
         UniqueConstraint("emission_year", "progressive", name="uq_scarichi_notice_progressive"),
         UniqueConstraint("notice_number", name="uq_scarichi_notice_number"),
+        CheckConstraint(_ROLE_CHECK, name="ck_scarichi_notice_recipient_role"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -202,6 +206,19 @@ class ScarichiNotice(Base):
     cancel_reason: Mapped[str | None] = mapped_column(Text)
     actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The recipient printed instead of the taxpayer (heir, coobligor, new holder): copied
+    # from the active holder whenever a draft is drawn, frozen with the final notice.
+    # The debt stays the taxpayer's: number, positions, amounts and attachments.
+    recipient_subject_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ana_subjects.id", name="fk_scarichi_notice_recipient_subject")
+    )
+    recipient_role: Mapped[str | None] = mapped_column(String(16))
+    recipient_name: Mapped[str | None] = mapped_column(String(255))
+    recipient_tax_code: Mapped[str | None] = mapped_column(String(16))
+    qualification: Mapped[str | None] = mapped_column(Text)
+    # Postal fields of the Poste letter (name, name_extra, address, cap, city, province)
+    # and the PEC printed on the notice.
+    recipient: Mapped[dict | None] = mapped_column(JSON)
 
 
 class ScarichiNoticePosition(Base):
@@ -328,6 +345,44 @@ class ScarichiExtraPec(Base):
     revoke_reason: Mapped[str | None] = mapped_column(Text)
 
 
+class ScarichiHolder(Base):
+    """Who receives the notices of a taxpayer instead of them: an heir, a coobligor, a new
+    holder. One active row per codice fiscale; a revoked row keeps the history.
+
+    The drafts of the taxpayer are addressed to the holder when they are drawn; the final
+    notices keep the recipient they were finalized with.
+    """
+
+    __tablename__ = "ruolo_scarichi_holders"
+    __table_args__ = (
+        CheckConstraint("state IN ('active', 'revoked')", name="ck_scarichi_holder_state"),
+        CheckConstraint(
+            "role IN ('heir', 'coobligor', 'new_holder')", name="ck_scarichi_holder_role"
+        ),
+        Index(
+            "uq_scarichi_holder_active",
+            "tax_code",
+            unique=True,
+            postgresql_where=text("state = 'active'"),
+            sqlite_where=text("state = 'active'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tax_code: Mapped[str] = mapped_column(String(16), index=True)
+    subject_id: Mapped[UUID] = mapped_column(
+        ForeignKey("ana_subjects.id", ondelete="RESTRICT"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
+    actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("application_users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoke_reason: Mapped[str | None] = mapped_column(Text)
+
+
 TABLES = [
     model.__table__
     for model in (
@@ -345,5 +400,6 @@ TABLES = [
         ScarichiAudit,
         ScarichiPecTest,
         ScarichiExtraPec,
+        ScarichiHolder,
     )
 ]

@@ -29,7 +29,6 @@ from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, Di
 from app.modules.ruolo.services.taxpayer_portal_access import PORTAL_ACCESS_KEY
 from app.modules.ruolo.services.tributi_reminder_service import (
     GAIA_PROPOSAL_TEMPLATE_KEY,
-    _split_address_components,
     generate_batch_reminder_pdf,
     reminder_storage_dir,
 )
@@ -128,7 +127,7 @@ def prepare(db, source, subject_id, role):
         key: value for key, value in source.payload_json.items() if key != "recipient_replaced"
     }
     label = recipient_qualification(role, name)
-    recipient = _postal_recipient(payer, label)
+    recipient = postal.qualified_recipient(payer, label)
     contacts = contact_values(db, subject_id)
     if not any(contacts.values()) and postal.recipient_problems(recipient):
         raise DispatchConflict("Completa l'indirizzo postale o il recapito email/PEC in Utenze")
@@ -150,17 +149,8 @@ def _same_original_subject(source, subject_id):
     return not source.payload_json.get(PAYER_KEY) and subject_id == source.subject_id
 
 
-def _postal_recipient(payer, qualification):
-    address = _split_address_components(payer.address or "")
-    name, extra = postal.split_name(postal.clean(payer.name))
-    return postal.normalize_recipient(
-        {
-            **address,
-            "name": name,
-            "name_extra": extra
-            or (qualification if len(qualification) <= postal.NAME_LIMIT else ""),
-        }
-    )
+# The cumulative notices print the same letter.
+_postal_recipient = postal.qualified_recipient
 
 
 def preview(copy):

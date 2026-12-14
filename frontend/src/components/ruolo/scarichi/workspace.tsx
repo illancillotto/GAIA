@@ -18,7 +18,12 @@ export function ScarichiAccess() {
   if (session.status !== "ready" || !session.token) return <p role="status">Verifica accesso...</p>;
   const granted = session.grantedSectionKeys;
   if (!granted.includes("ruolo.scarichi.view")) return <p role="alert">Accesso non autorizzato.</p>;
-  return <ScarichiWorkspace access={{ token: session.token, canManage: granted.includes("ruolo.scarichi.manage"), canApprove: granted.includes("ruolo.scarichi.approve") }} />;
+  return <ScarichiWorkspace access={{ token: session.token, canManage: granted.includes("ruolo.scarichi.manage"), canApprove: granted.includes("ruolo.scarichi.approve"), canUseUtenze: usesUtenze(session.currentUser) }} />;
+}
+
+/** The holder of a taxpayer's notices is chosen in Utenze. */
+function usesUtenze(user: { role: string; enabled_modules: string[] } | null): boolean {
+  return user?.role === "super_admin" || Boolean(user?.enabled_modules.includes("utenze"));
 }
 
 type ViewProps = { access: Access; years?: ScarichiYear[]; revision: number; onChange: () => void };

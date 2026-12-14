@@ -5,6 +5,7 @@ import { useState } from "react";
 import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
 import { noticePdfName } from "./filenames";
+import { NoticeHolder } from "./holder";
 import { CheckBadges } from "./notice-checks";
 import { DeliveryDetails, FrozenAttachments, sendable, type Dispatch } from "./notice-dispatch";
 import { NoticeZip } from "./notice-zip";
@@ -24,7 +25,7 @@ function NoticeRow({ notice, access, revision, command, dispatch, onPreview, sha
   return <tr>
     <td>{dispatch && sendable(notice) && <input type="checkbox" aria-label={`Seleziona ${notice.notice_number ?? notice.tax_code} per raccomandata`} checked={dispatch.selected.includes(notice.id)} onChange={() => dispatch.toggle(notice.id)} />}</td>
     <td>{notice.notice_number ?? "—"}</td>
-    <td>{notice.name}<br /><small>{notice.tax_code}</small></td>
+    <td>{notice.name}<br /><small>{notice.tax_code}</small><NoticeHolder name={notice.recipient_name} qualification={notice.qualification} /></td>
     <td><CheckBadges notice={notice} shared={shared} /></td>
     <td>{notice.positions.map((position) => position.year).join(", ")}</td>
     <td>{euro(notice.total)}</td>

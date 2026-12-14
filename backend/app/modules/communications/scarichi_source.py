@@ -5,6 +5,8 @@ exactly as approved. The PEC address is the taxpayer's address of the latest
 annuality; a different active PEC in Utenze must be decided before sending.
 Additional PECs of the taxpayer (purpose "pec_additional") receive the same
 message, each as its own message, and may leave even when the main PEC cannot.
+A notice addressed to a holder (heir, coobligor, new holder) is sent to the
+holder's PEC in Utenze; the additional PECs of the taxpayer still receive it.
 """
 
 import re
@@ -58,6 +60,19 @@ def _same(left, right):
 
 
 def contacts(db, value):
+    """The contacts the channels use: the holder's, or the taxpayer's for its own notice."""
+    found = _holder_contacts if value.recipient_subject_id else _taxpayer_contacts
+    return found(db, value)
+
+
+def _holder_contacts(db, value):
+    """A notice addressed to a holder goes to the holder's Utenze PEC only."""
+    utenze = contact_values(db, value.recipient_subject_id)
+    pec = (utenze["pec"] or "").strip().lower()
+    return {"pec": pec, "utenze_pec": utenze["pec"], "utenze_email": utenze["email"]}
+
+
+def _taxpayer_contacts(db, value):
     """PEC of the latest annuality and the active Utenze contacts of the same payer."""
     rows = positions(db, value)
     payer = db.get(ScarichiPayer, (rows[-1].year, value.tax_code)) if rows else None
@@ -215,11 +230,20 @@ def _amount(value):
     return text.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def template_variables(db, value):
-    years = [str(row.year) for row in positions(db, value)]
+def _names(value):
+    """{nome} is the taxpayer; {destinatario} and {qualifica} the holder, if any."""
     return {
         "nome": value.name,
         "codice_fiscale": value.tax_code,
+        "destinatario": value.recipient_name or value.name,
+        "qualifica": value.qualification or "",
+    }
+
+
+def template_variables(db, value):
+    years = [str(row.year) for row in positions(db, value)]
+    return {
+        **_names(value),
         "numero_avviso": value.notice_number or "",
         "anni": ", ".join(years),
         "totale": _amount(value),

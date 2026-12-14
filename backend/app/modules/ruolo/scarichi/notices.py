@@ -13,7 +13,15 @@ from sqlalchemy.orm import Session
 
 from app.modules.communications import modes
 from app.modules.communications.models import CommunicationMessage
-from app.modules.ruolo.scarichi import attachments, checks, document, downloads, register, schemas
+from app.modules.ruolo.scarichi import (
+    attachments,
+    checks,
+    document,
+    downloads,
+    holders,
+    register,
+    schemas,
+)
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -37,6 +45,7 @@ NOTICE_FIELDS = (
     "protocol_reference",
     "cancel_reason",
     "created_at",
+    *holders.SNAPSHOT,
 )
 # A PEC or email past approval may already be with the provider: the notice stays.
 DISPATCHED = ("queued", "sending", "submitted", "uncertain", "accepted", "delivered")
@@ -152,22 +161,35 @@ def category(db: Session, tax_code: str, years: list[int]) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
-def refresh_drafts(db: Session, actor_id: int) -> dict:
-    """Redraws every draft with the current graphics and office texts; numbered notices stay."""
+def _redraw(db: Session, *conditions) -> int:
+    """Drafts drawn again with the current graphics, office texts and holder."""
     drafts = db.scalars(
         select(ScarichiNotice)
-        .where(ScarichiNotice.status == "draft")
+        .where(ScarichiNotice.status == "draft", *conditions)
         .order_by(ScarichiNotice.created_at, ScarichiNotice.id)
         .with_for_update()
     ).all()
     for notice in drafts:
         notice.template_version = document.version(document.layout(notice))
         _render(db, notice)
-    audit(db, actor_id, "refresh_drafts", "notices", after={"drafts": len(drafts)})
-    return {"refreshed": len(drafts)}
+    return len(drafts)
+
+
+def refresh_drafts(db: Session, actor_id: int) -> dict:
+    """Redraws every draft with the current graphics and office texts; numbered notices stay."""
+    count = _redraw(db)
+    audit(db, actor_id, "refresh_drafts", "notices", after={"drafts": count})
+    return {"refreshed": count}
+
+
+def redraw(db: Session, tax_code: str) -> int:
+    """The drafts of one taxpayer, after its holder changed."""
+    return _redraw(db, ScarichiNotice.tax_code == tax_code)
 
 
 def _render(db: Session, notice: ScarichiNotice) -> None:
+    """Every drawing reads the active holder: the final one freezes it with the notice."""
+    holders.stamp(db, notice)
     notice.pdf = document.render(notice, _pages(db, notice))
     notice.sha256 = sha256(notice.pdf).hexdigest()
     db.flush()

@@ -16,6 +16,7 @@ from app.modules.ruolo.scarichi import (
     delivery,
     downloads,
     extra_pecs,
+    holder_commands,
     pec_message,
     pec_test,
     recipients,
@@ -121,6 +122,26 @@ def add_extra_pec(tax_code: str, body: schemas.ExtraPecInput, db: Database, user
 @router.delete("/extra-pecs/{extra_id}")
 def revoke_extra_pec(extra_id: UUID, body: schemas.ReasonInput, db: Database, user: Approver):
     return _command(db, lambda: extra_pecs.revoke(db, extra_id, body.reason, user.id))
+
+
+# The holder of a taxpayer's notices is chosen in Utenze: the module is required.
+@router.get("/recipients/{tax_code}/holder")
+def recipient_holder(tax_code: str, db: Database):
+    return _command(db, lambda: holder_commands.listing(db, tax_code))
+
+
+@router.post(
+    "/recipients/{tax_code}/holder",
+    status_code=201,
+    dependencies=[Depends(require_module("utenze"))],
+)
+def assign_holder(tax_code: str, body: schemas.HolderInput, db: Database, user: Approver):
+    return _command(db, lambda: holder_commands.assign(db, tax_code, body, user.id))
+
+
+@router.delete("/holders/{holder_id}")
+def revoke_holder(holder_id: UUID, body: schemas.ReasonInput, db: Database, user: Approver):
+    return _command(db, lambda: holder_commands.revoke(db, holder_id, body.reason, user.id))
 
 
 def _delivery(db, action):
