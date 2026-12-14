@@ -1,0 +1,94 @@
+"""ZIP downloads of the Scarichi notices: the PDF and the files its PEC would carry.
+
+One notice: its PDF and files at the root of a ZIP built in memory, as the PEC
+preview already does for one notice. Every notice of a list: one folder per notice,
+written one notice at a time to a temporary file that the response then reads in
+blocks, so that only the files of one notice are in memory at once. The files are the
+ones of ``package.download_parts``: the PEC ones, without its 70 MB budget. A
+cancelled notice is refused alone and left out of a list. Nothing is stored or changed.
+"""
+
+import tempfile
+import zipfile
+from collections.abc import Iterator
+from datetime import datetime
+from typing import IO
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from app.modules.communications import packaging
+from app.modules.communications.notice_attachment_name import component
+from app.modules.ruolo.scarichi import package
+from app.modules.ruolo.scarichi.common import Conflict, require
+from app.modules.ruolo.scarichi.models import ScarichiNotice
+
+CHUNK_BYTES = 1024 * 1024
+FOLDER_MAX = 120
+_ROME = ZoneInfo("Europe/Rome")
+
+
+def archive_name(notice: ScarichiNotice) -> str:
+    return f"avviso_{component(package.number(notice))}_{component(notice.tax_code)}.zip"
+
+
+def folder(notice: ScarichiNotice) -> str:
+    """Number (or BOZZA), name and tax code of the notice, as safe ASCII."""
+    values = (package.number(notice), notice.name, notice.tax_code)
+    return "_".join(filter(None, map(component, values)))[:FOLDER_MAX].rstrip("_")
+
+
+def notice_zip(db: Session, notice_id: UUID) -> tuple[str, bytes]:
+    notice = require(db, ScarichiNotice, notice_id, "Avviso")
+    if notice.status == "cancelled":
+        raise Conflict("Avviso annullato: nessun documento da scaricare")
+    return archive_name(notice), packaging.build_zip(package.download_parts(db, notice))
+
+
+def all_zip(db: Session, ids: list[UUID]) -> tuple[str, IO[bytes]]:
+    """(filename, temporary file at its start); the caller closes the file."""
+    found = [require(db, ScarichiNotice, key, "Avviso") for key in dict.fromkeys(ids)]
+    chosen = [notice for notice in found if notice.status != "cancelled"]
+    if not chosen:
+        raise Conflict("Nessun avviso da scaricare: quelli scelti sono annullati")
+    output = tempfile.TemporaryFile()
+    try:
+        _write(db, output, chosen)
+    except BaseException:
+        output.close()
+        raise
+    output.seek(0)
+    return f"avvisi_scarichi_{datetime.now(_ROME):%Y%m%d}.zip", output
+
+
+def _write(db: Session, output: IO[bytes], notices: list[ScarichiNotice]) -> None:
+    used: set[str] = set()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
+        for notice in notices:
+            name = _unique(folder(notice), used)
+            try:
+                parts = package.download_parts(db, notice)
+            except Conflict as exc:
+                raise Conflict(f"{name}: {exc}") from exc
+            for part in parts:
+                archive.writestr(packaging.entry(f"{name}/{part.filename}"), part.content)
+            # The PDF just written leaves the session: the next notice starts empty.
+            db.expire(notice, ["pdf"])
+
+
+def _unique(name: str, used: set[str]) -> str:
+    candidate, counter = name, 2
+    while candidate in used:
+        candidate, counter = f"{name}_{counter}", counter + 1
+    used.add(candidate)
+    return candidate
+
+
+def chunks(output: IO[bytes]) -> Iterator[bytes]:
+    """The file in blocks of 1 MB, closed (and so deleted) at the end or on disconnect."""
+    try:
+        while block := output.read(CHUNK_BYTES):
+            yield block
+    finally:
+        output.close()

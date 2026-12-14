@@ -133,6 +133,9 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
    - **Invia PEC** si attiva quando tutti i documenti sono stati mostrati e chiede una
      conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
    - **Avviso successivo** passa al prossimo avviso da inviare.
+   - **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
+     che partirebbero con la PEC. **Scarica tutti gli avvisi**, in fondo, scarica un solo
+     ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
 
    Si invia un avviso alla volta: non esiste un invio di massa. Quando ci sono avvisi
    confermati si può tornare direttamente a questo passaggio, anche nei giorni dopo.

@@ -56,12 +56,17 @@ def build_zip(attachments) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
         for part in attachments:
-            info = zipfile.ZipInfo(part.filename, date_time=ZIP_DATE)
-            info.compress_type = zipfile.ZIP_STORED
-            info.create_system = ZIP_SYSTEM_UNIX
-            info.external_attr = ZIP_FILE_MODE
-            archive.writestr(info, part.content)
+            archive.writestr(entry(part.filename), part.content)
     return buffer.getvalue()
+
+
+def entry(filename: str) -> zipfile.ZipInfo:
+    """A stored ZIP entry with fixed metadata, so that its bytes depend only on the content."""
+    info = zipfile.ZipInfo(filename, date_time=ZIP_DATE)
+    info.compress_type = zipfile.ZIP_STORED
+    info.create_system = ZIP_SYSTEM_UNIX
+    info.external_attr = ZIP_FILE_MODE
+    return info
 
 
 def mime_parts(message, attachments) -> list[MimePart]:

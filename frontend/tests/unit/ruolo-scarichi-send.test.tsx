@@ -2,11 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NoticeZip } from "@/components/ruolo/scarichi/notice-zip";
 import { pecStatus } from "@/components/ruolo/scarichi/pec-status";
 import { SendStep } from "@/components/ruolo/scarichi/wizard-send";
 import type { DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
 
-const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichi: vi.fn() }));
+const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichi: vi.fn(), downloadScarichi: vi.fn() }));
 const comm = vi.hoisted(() => ({ communications: vi.fn(), uploadAttachment: vi.fn() }));
 vi.mock("@/lib/ruolo-scarichi-api", () => api);
 vi.mock("@/lib/communications-api", () => comm);
@@ -212,5 +213,48 @@ describe("conferma dell'invio", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Invia PEC" })).toBeEnabled());
     click("Invia PEC");
     expect(screen.getByRole("group", { name: "Conferma invio" })).toHaveTextContent(`e ${text} parte subito`);
+  });
+});
+
+describe("ZIP degli avvisi", () => {
+  it("downloads one notice with its files, showing the wait and the error", async () => {
+    let finish: () => void = () => {};
+    api.downloadScarichi.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    show();
+    await screen.findByText("Avvisi inviati: 0 di 2");
+    const first = within(screen.getAllByRole("row")[1]);
+    fireEvent.click(first.getByRole("button", { name: "Scarica ZIP" }));
+    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/a/documents.zip", "avviso_2024-a_CF-a.zip", undefined);
+    expect(first.getByRole("button", { name: "Preparazione dello ZIP..." })).toBeDisabled();
+    await act(async () => finish());
+    expect(first.getByRole("button", { name: "Scarica ZIP" })).toBeEnabled();
+    api.downloadScarichi.mockRejectedValueOnce(new Error("Avviso annullato: nessun documento da scaricare"));
+    fireEvent.click(first.getByRole("button", { name: "Scarica ZIP" }));
+    expect(await first.findByRole("alert")).toHaveTextContent("Avviso annullato");
+  });
+
+  it("downloads every final notice of the list in one ZIP", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 4, 9, 0));
+    api.downloadScarichi.mockResolvedValue(undefined);
+    show();
+    await screen.findByText("Avvisi inviati: 0 di 2");
+    click("Scarica tutti gli avvisi");
+    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/documents.zip", "avvisi_scarichi_20261204.zip", ["a", "b"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scarica tutti gli avvisi" })).toBeEnabled());
+    vi.useRealTimers();
+  });
+
+  it("offers no archive without final notices and keeps a nameless draft as BOZZA", async () => {
+    items = [notice("d", "Bozza", { status: "draft" })];
+    show();
+    await screen.findByText("Avvisi inviati: 0 di 0");
+    expect(screen.queryByRole("button", { name: "Scarica tutti gli avvisi" })).not.toBeInTheDocument();
+    cleanup();
+    api.downloadScarichi.mockResolvedValue(undefined);
+    render(<NoticeZip token="t" notice={notice("d", "Bozza", { status: "draft", notice_number: null })} />);
+    click("Scarica ZIP");
+    expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/d/documents.zip", "avviso_BOZZA_CF-d.zip", undefined);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scarica ZIP" })).toBeEnabled());
   });
 });
