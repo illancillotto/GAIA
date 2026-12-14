@@ -4,13 +4,13 @@ from pathlib import Path
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import SettingsConfigDict
 
-from app.core.scarichi_pec_settings import ScarichiPecSettings
+from app.core.capacitas_pause_settings import CapacitasPauseSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ROOT_ENV_FILE = REPO_ROOT / ".env"
 
 
-class Settings(ScarichiPecSettings):
+class Settings(CapacitasPauseSettings):
     project_name: str = "GAIA"
     app_version: str = "0.1.0"
     app_env: str = "development"

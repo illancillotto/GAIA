@@ -114,3 +114,17 @@ def test_script_entrypoint_starts_main(monkeypatch):
     runpy.run_path(str(Path(runner.__file__)), run_name="__main__")
 
     assert len(started) == 1
+
+
+def test_run_if_due_skips_paused_portal(monkeypatch):
+    async def export(group):
+        raise AssertionError("export di un portale in pausa")
+
+    monkeypatch.setattr(runner.settings, "capacitas_ruoli_export_enabled", True)
+    monkeypatch.setattr(runner.settings, "capacitas_paused_apps", "inbollettini")
+    monkeypatch.setattr(runner, "export_is_due", lambda group, now: True)
+    monkeypatch.setattr(runner, "run_group_export", export)
+
+    asyncio.run(runner.run_if_due("inbollettini"))
+
+    assert runner.export_allowed("incass")

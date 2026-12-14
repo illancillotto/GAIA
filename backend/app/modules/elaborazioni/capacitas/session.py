@@ -15,6 +15,7 @@ import httpx
 
 from app.core.config import settings
 from app.modules.elaborazioni.capacitas.apps import get_app_hosts, get_capacitas_app
+from app.modules.elaborazioni.capacitas.apps.pause import active_capacitas_app
 from app.modules.elaborazioni.capacitas.request_policy import polite_http_client
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ class CapacitasSessionManager:
         if self._session is None or self._http is None:
             raise RuntimeError("Sessione non inizializzata. Chiamare login() prima.")
 
-        app_config = get_capacitas_app(app)
+        app_config = active_capacitas_app(app)
         url = await self._resolve_app_launch_url(app_config.key)
         logger.info("Capacitas activate_app: GET %s", url)
         response = await self._http.get(url)

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import inspect
 import logging
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import suppress
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -14,6 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.capacitas import CapacitasCredential, CapacitasInCassSyncJob
+from app.modules.elaborazioni.capacitas.apps.pause import (
+    is_capacitas_app_paused,
+    paused_app_message,
+)
 from app.modules.elaborazioni.capacitas.models import CapacitasInCassRuoloHarvestRequest
 from app.services.elaborazioni_capacitas_incass import (
     ACTIVE_JOB_STATUSES,
@@ -32,8 +36,17 @@ async def _consume_db_factory(get_db: Callable[[], Any]) -> tuple[Any, Generator
     return resource, None
 
 
-def run_incass_autosync_harvest(db: Session) -> int:
+def _incass_autosync_allowed() -> bool:
     if not settings.capacitas_incass_autosync_enabled:
+        return False
+    if is_capacitas_app_paused("incass"):
+        logger.info("inCASS autosync skipped: %s", paused_app_message("incass"))
+        return False
+    return True
+
+
+def run_incass_autosync_harvest(db: Session) -> int:
+    if not _incass_autosync_allowed():
         return 0
     if not is_incass_autosync_within_operation_window():
         logger.info(
@@ -56,7 +69,7 @@ def run_incass_autosync_harvest(db: Session) -> int:
         logger.warning("inCASS autosync skipped: no active Capacitas credential available")
         return 0
 
-    stale_before = datetime.now(timezone.utc) - timedelta(hours=settings.capacitas_incass_autosync_stale_after_hours)
+    stale_before = datetime.now(UTC) - timedelta(hours=settings.capacitas_incass_autosync_stale_after_hours)
     result = create_incass_ruolo_harvest_jobs(
         db,
         requested_by_user_id=None,

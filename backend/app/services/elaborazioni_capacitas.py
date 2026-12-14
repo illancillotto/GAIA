@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import logging
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.capacitas import CapacitasCredential
+from app.modules.elaborazioni.capacitas.apps.pause import (
+    is_capacitas_app_paused,
+    is_paused_app_error,
+    paused_app_message,
+)
 from app.modules.elaborazioni.capacitas.models import (
     CapacitasCredentialCreate,
     CapacitasCredentialOut,
@@ -18,6 +23,7 @@ from app.services.catasto_credentials import get_credential_fernet
 logger = logging.getLogger(__name__)
 
 _MAX_CONSECUTIVE_FAILURES = 5
+CREDENTIAL_WAIT_MESSAGE = "In attesa di una credenziale Capacitas disponibile"
 
 
 def _encrypt(plaintext: str) -> str:
@@ -138,14 +144,30 @@ def mark_credential_used(db: Session, credential_id: int) -> None:
     credential = db.get(CapacitasCredential, credential_id)
     if credential is None:
         return
-    credential.last_used_at = datetime.now(timezone.utc)
+    credential.last_used_at = datetime.now(UTC)
     credential.last_error = None
     credential.consecutive_failures = 0
     db.commit()
 
 
+def capacitas_job_wait_reason(job_kind: str, credential_available: bool) -> str | None:
+    """Why a queued Capacitas job must keep waiting; None when it can start."""
+    if job_kind == "incass" and is_capacitas_app_paused("incass"):
+        return paused_app_message("incass")
+    return None if credential_available else CREDENTIAL_WAIT_MESSAGE
+
+
+def _credential_to_penalize(
+    db: Session, credential_id: int, error: str
+) -> CapacitasCredential | None:
+    # A paused portal is our choice, not a credential problem: never count it.
+    if is_paused_app_error(error):
+        return None
+    return db.get(CapacitasCredential, credential_id)
+
+
 def mark_credential_error(db: Session, credential_id: int, error: str) -> None:
-    credential = db.get(CapacitasCredential, credential_id)
+    credential = _credential_to_penalize(db, credential_id, error)
     if credential is None:
         return
     credential.last_error = error[:500]
