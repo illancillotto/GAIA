@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.modules.presenze.models import PresenzeDailyRecord
+from app.modules.presenze.services.employee_meal_voucher import meal_voucher_extra_minutes
 from app.modules.presenze.services.manual_presence import lock_for_manual_benefit
 from app.modules.presenze.services.meal_voucher_audit import record_manual_meal_voucher_change
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
@@ -40,7 +41,7 @@ def automatic_meal_voucher_source(record: PresenzeDailyRecord, classification: A
     qualifies = all((
         record.work_date >= AUTOMATIC_MEAL_VOUCHER_START,
         (getattr(classification, "ordinary_minutes", None) or 0) > 0,
-        (getattr(classification, "extra_minutes", None) or 0) >= 120,
+        meal_voucher_extra_minutes(record, classification) >= 120,
     ))
     return "automatic" if qualifies else None
 
