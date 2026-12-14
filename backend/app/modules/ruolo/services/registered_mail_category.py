@@ -1,7 +1,9 @@
 """Classify registered mails that are not tax reminders, such as Riordino fondiario mailings.
 
 A classified mail leaves the anomaly queue, is skipped by the automatic matcher on
-re-import and cannot be associated to avvisi until the category is removed.
+re-import and cannot be associated to avvisi until the category is removed. A
+recipient added by a re-import inherits the category when every mail already
+stored for its shipment carries it.
 """
 
 import uuid
@@ -39,6 +41,22 @@ def is_riordino(mail: RuoloTributiRegisteredMail | None) -> bool:
 def keeps_associations(existing: RuoloTributiRegisteredMail | None, preserve: bool) -> bool:
     """Re-imports never re-run the matcher on a classified mail."""
     return preserve or is_riordino(existing)
+
+
+def inherited_category(siblings: list[RuoloTributiRegisteredMail]) -> str | None:
+    """Category shared by all the mails already stored for one shipment."""
+    if siblings and all(is_riordino(mail) for mail in siblings):
+        return RIORDINO_CATEGORY
+    return None
+
+
+def inherit(mail: RuoloTributiRegisteredMail, category: str | None, shipment_id: str) -> None:
+    if category is None:
+        return
+    mail.category = category
+    mail.category_reason = f"Ereditata dalle raccomandate della spedizione {shipment_id}"
+    mail.category_updated_by = None
+    mail.category_updated_at = datetime.now(UTC)
 
 
 @dataclass(frozen=True)

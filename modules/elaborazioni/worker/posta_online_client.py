@@ -22,6 +22,8 @@ from playwright.async_api import (
     TimeoutError as PlaywrightTimeoutError,
 )
 
+import posta_online_detail_pages as detail_pages
+
 logger = logging.getLogger(__name__)
 
 POSTA_ONLINE_HOME_URL = "https://www.posta-online.it/"
@@ -332,8 +334,8 @@ class PostaOnlineBrowserClient:
                 if id_invio in fetched_detail_ids or scope in completed_scopes:
                     continue
                 try:
-                    html = await self.fetch_detail_html(id_invio)
-                    details.append({"idInvio": id_invio, "html": html})
+                    html = await detail_pages.fetch_complete(self, id_invio)
+                    details.append(detail_pages.detail_item(id_invio, html, errors))
                     fetched_detail_ids.add(id_invio)
                     completed_scopes.add(scope)
                     errors[:] = [item for item in errors if item.get("scope") != scope]
@@ -405,16 +407,15 @@ class PostaOnlineBrowserClient:
         return ordered_ids
 
     async def fetch_detail_html(self, id_invio: str) -> str:
+        return await self.fetch_detail_page(id_invio, "")
+
+    async def fetch_detail_page(self, id_invio: str, numrows: str) -> str:
         await self.throttle.wait(f"detail:{id_invio}")
         response = await self._request_with_backoff(
             f"detail:{id_invio}",
             lambda: self.context.request.post(
                 POSTA_ONLINE_DETAIL_URL,
-                multipart={
-                    "idInvio": id_invio,
-                    "numrows": "",
-                    "controller": "archivio.do",
-                },
+                multipart={"idInvio": id_invio, "numrows": numrows, "controller": "archivio.do"},
                 headers={
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                     "Referer": POSTA_ONLINE_ARCHIVE_URL,
@@ -559,14 +560,7 @@ def _is_login_or_auth_html(value: str) -> bool:
 
 
 def _has_registered_mail_detail_table(value: str) -> bool:
-    table = re.search(r'<table\b[^>]*id=["\']destinatario["\'][^>]*>(.*?)</table>', value, re.IGNORECASE | re.DOTALL)
-    if table is None:
-        return False
-    return any(
-        len(cells := [html.unescape(re.sub(r'<[^>]+>', ' ', cell)).strip() for cell in re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.IGNORECASE | re.DOTALL)]) >= 4
-        and cells[1].lower() != "servizio" and cells[2] and cells[3]
-        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', table.group(1), re.IGNORECASE | re.DOTALL)
-    )
+    return detail_pages.count_recipients(value) > 0
 
 
 def _clean_text_excerpt(value: str, *, limit: int = 300) -> str:

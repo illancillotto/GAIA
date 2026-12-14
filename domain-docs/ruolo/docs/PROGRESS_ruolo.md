@@ -1787,3 +1787,6 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 
 ### 2026-12-10
 - La revisione dei PDF (ripartizione tributi, credenziali) è bloccata solo dalla raccomandata dello stesso documento, cioè lo stesso sollecito GAIA o lo stesso numero di avviso. Prima bastava che una delle annualità fosse stata raccomandata con un altro avviso, e un cumulativo non ancora spedito non si poteva correggere.
+
+### 2026-12-14
+- Import Poste Online: il dettaglio delle spedizioni si fermava a 50 destinatari. Il worker rilegge le pagine piene con `numrows` esplicito e segnala `truncated:<idInvio>` se il dettaglio resta parziale. La reimportazione aggiunge i destinatari mancanti senza toccare gli esistenti (identità per tracking) e le nuove righe di spedizioni tutte `riordino_fondiario` ereditano la categoria. Documentazione in `../../elaborazioni/docs/POSTE_REGISTERED_MAIL_RECOVERY.md`.
