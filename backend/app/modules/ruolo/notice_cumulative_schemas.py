@@ -14,6 +14,8 @@ class RecipientInput(BaseModel):
 
 class DraftInput(BaseModel):
     sources: list[UUID] = Field(min_length=2, max_length=10)
+    # False: maggiorazioni e interessi non entrano nel cumulativo (residuo dei soli tributi).
+    include_surcharges: bool = True
     recipients: list[RecipientInput] = Field(min_length=1, max_length=12)
     notice_number: (
         Annotated[

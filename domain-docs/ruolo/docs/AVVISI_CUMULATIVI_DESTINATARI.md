@@ -63,6 +63,35 @@ Le qualifiche devono entrare per intero nel riquadro di entrambi i tagliandi
 TD 896. Se il PDF segnala che il testo non entra, ridurre il numero di
 intestatari inclusi nel cumulativo.
 
+## Dettaglio degli avvisi inclusi
+
+Sotto il residuo di ogni posizione l'elenco «Avvisi inclusi» mostra le voci
+diverse da zero: tributi 0648 manutenzione, 0668 irrigazione, 0985 istituzionale,
+maggiorazione, interessi e, in negativo, il pagato. Sono i valori della
+fotografia salvata dall'avviso (`importo_totale_*`) e del conto attuale.
+
+## Maggiorazioni e interessi
+
+Nel riepilogo del cumulativo la casella **Includi maggiorazioni e interessi** è
+attiva per default. Spenta, la bozza (`include_surcharges: false`) chiede per
+ogni posizione il residuo meno maggiorazione e interessi (mai sotto zero): il
+PDF li riporta a zero, la fotografia salva la quota esclusa in `waived_amount` e
+`surcharges_waived: true`. Il pagamento del cumulativo salda comunque le
+posizioni originali; al momento dell'incasso il saldo attuale di ogni posizione
+deve valere ancora importo del cumulativo + quota esclusa.
+
+## Avvisi senza intestatario collegato
+
+Il Ruolo collega gli avvisi a Utenze per codice fiscale. Con un codice non valido
+(«M», «C», ...) l'avviso resta senza intestatario e il cumulativo lo rifiuta
+(«L'avviso deve avere un intestatario ... collegato a Utenze»). Sotto l'errore il
+pannello **Collega a un'anagrafica** cerca il soggetto in Utenze, anche con CF
+fittizio `CODFISCASS` (vedi `CREA_AVVISO.md`), e lo assegna alle posizioni senza
+intestatario (`POST /ruolo/tributi/solleciti/cumulativi/avvisi/{id}/intestatario`).
+Vale per gli avvisi GAIA e per le posizioni importate. Non collega posizioni con
+codice fiscale valido né sostituisce un intestatario già presente. Audit
+`ruolo_avviso_collegato` sull'anagrafica scelta.
+
 ## Relazioni e pagamento
 
 Il cumulativo conserva numero e codice cliente TD 896, importo e spesa di

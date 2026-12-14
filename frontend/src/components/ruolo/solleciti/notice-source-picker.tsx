@@ -8,8 +8,30 @@ export const CUMULATIVE_API = "/ruolo/tributi/solleciti/cumulativi";
 export type NoticeResult = { id: string; number: string; name: string | null; years: number[]; tax_code: string };
 export type NoticeSource = NoticeResult & {
   subject_id: string;
-  positions: { anno_tributario: number; saldo_amount: string; codice_utenza: string | null }[];
+  positions: NoticeSourcePosition[];
 };
+
+type Amount = string | null | undefined;
+export type NoticeSourcePosition = {
+  anno_tributario: number; saldo_amount: string; codice_utenza: string | null;
+  importo_totale_0648?: Amount; importo_totale_0668?: Amount; importo_totale_0985?: Amount;
+  surcharge_amount?: Amount; interest_amount?: Amount; paid_amount?: Amount;
+};
+
+const BREAKDOWN: [keyof NoticeSourcePosition, string][] = [
+  ["importo_totale_0648", "0648 manutenzione"], ["importo_totale_0668", "0668 irrigazione"],
+  ["importo_totale_0985", "0985 istituzionale"], ["surcharge_amount", "Maggiorazione"],
+  ["interest_amount", "Interessi"], ["paid_amount", "Pagato"],
+];
+
+/** The voices of the residual that are not zero: tributes, surcharge, interest, payments. */
+export function positionBreakdown(position: NoticeSourcePosition): [string, number][] {
+  return BREAKDOWN.flatMap(([key, label]) => {
+    const amount = Number(position[key] ?? 0);
+    if (!amount) return [];
+    return [[label, key === "paid_amount" ? -amount : amount] as [string, number]];
+  });
+}
 
 export function cumulativeHeaders(token: string) {
   return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -28,6 +50,7 @@ function IncludedNotices({ selected, onRemove, busy }: { selected: NoticeSource[
           {source.positions.map((position, positionIndex) => <li className="flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600" key={positionIndex}>
             <span>{position.anno_tributario}{accountLabel(position.codice_utenza)}</span>
             <strong className="font-semibold tabular-nums text-[#213d33]">{noticeMoney(position.saldo_amount)}</strong>
+            <PositionBreakdown position={position} />
           </li>)}
         </ul>
       </div>
@@ -36,6 +59,16 @@ function IncludedNotices({ selected, onRemove, busy }: { selected: NoticeSource[
         : <button type="button" className="btn-secondary" aria-label={`Rimuovi avviso ${source.number}`} disabled={busy} onClick={() => onRemove(source.id)}>Rimuovi</button>}
     </li>)}
   </ul>;
+}
+
+function PositionBreakdown({ position }: { position: NoticeSourcePosition }) {
+  const rows = positionBreakdown(position);
+  if (!rows.length) return null;
+  return <dl aria-label={`Dettaglio ${position.anno_tributario}`} className="flex basis-full flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-600">
+    {rows.map(([label, amount]) => <div key={label} className="flex gap-1">
+      <dt>{label}</dt><dd className="tabular-nums text-slate-800">{noticeMoney(amount)}</dd>
+    </div>)}
+  </dl>;
 }
 
 function NoticeResults({ results, selected, busy, onAdd }: { results: NoticeResult[]; selected: NoticeSource[]; busy: boolean; onAdd: (id: string) => void }) {

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CumulativeNoticeEditor } from "@/components/ruolo/solleciti/cumulative-notice-editor";
+import { CumulativeNoticeEditor, positionCents } from "@/components/ruolo/solleciti/cumulative-notice-editor";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@/lib/api", () => ({ request: mocks.request, getApiBaseUrl: () => "/api" }));
@@ -10,7 +10,7 @@ vi.mock("@/components/ruolo/solleciti/notice-recipient-picker", () => ({ NoticeR
 </> }));
 
 const api = "/ruolo/tributi/solleciti/cumulativi";
-const mario = { id: "m", number: "M21", name: "Mario", subject_id: "mario", tax_code: "CF-M", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "U1", saldo_amount: "10.00" }] };
+const mario = { id: "m", number: "M21", name: "Mario", subject_id: "mario", tax_code: "CF-M", years: [2021], positions: [{ anno_tributario: 2021, codice_utenza: "U1", saldo_amount: "10.00", importo_totale_0648: "6.00", importo_totale_0668: "0.00", importo_totale_0985: "3.00", surcharge_amount: "1.50", interest_amount: null, paid_amount: "0.50" }] };
 const paolo = { id: "p", number: "P22", name: "Paolo", subject_id: "paolo", tax_code: "CF-P", years: [2022], positions: [{ anno_tributario: 2022, codice_utenza: null, saldo_amount: "22.00" }] };
 const draft = { id: "draft", number: "12345", total: "43.55", status: "draft", recipients: [{ item_id: "p1", name: "Anna", qualification: "in qualità di erede" }, { item_id: "p2", name: "Luca", qualification: "in qualità di coobbligato" }] };
 
@@ -62,11 +62,16 @@ it("selects notices across accounts and demands one qualification per original f
   for (const name of ["Anna", "Luca"]) {
     fireEvent.change(within(screen.getByRole("group", { name })).getByRole("combobox", { name: /Paolo/ }), { target: { value: "coobligor" } });
   }
+  const flag = screen.getByRole("checkbox", { name: "Includi maggiorazioni e interessi" });
+  fireEvent.click(flag);
+  expect(screen.getByText(/il pagamento salda comunque le posizioni originali/)).toBeVisible();
+  fireEvent.click(flag);
+  expect(screen.queryByText(/il pagamento salda comunque/)).toBeNull();
   fireEvent.click(prepare);
   const save = await screen.findByRole("button", { name: "Salva cumulativo e ritira originali" });
   expect(save).toBeDisabled();
   expect(screen.getByText("Anteprime aperte · 0 di 2")).toBeVisible();
-  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null });
+  expect(JSON.parse(mocks.request.mock.calls.at(-1)?.[1].body)).toEqual({ sources: ["m", "p"], recipients: ["anna", "luca"].map(subject_id => ({ subject_id, roles: { mario: "heir", paolo: "coobligor" } })), notice_number: null, include_surcharges: true });
   fireEvent.click(screen.getByRole("button", { name: "Anteprima per Anna" }));
   expect(await screen.findByTitle("Anteprima PDF del cumulativo")).toHaveAttribute("src", "blob:test");
   expect(screen.getByText("Anteprime aperte · 1 di 2")).toBeVisible();
@@ -153,4 +158,38 @@ it("ignores a failed response for the previous original after navigating away", 
   await within(await screen.findByRole("list", { name: "Avvisi inclusi" })).findByText("2022");
   rejectOld(new Error("Risposta precedente"));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("links a notice without holder to the chosen anagrafica and reloads it", async () => {
+  let linked = false;
+  let refusals = 0;
+  mocks.request.mockImplementation((path: string, init?: { body?: string }) => {
+    if (path === `${api}/avvisi/m`) return linked ? Promise.resolve(mario) : Promise.reject(new Error("L'avviso deve avere un intestatario univoco collegato a Utenze"));
+    if (path === `${api}/avvisi/m/intestatario`) {
+      if (JSON.parse(init?.body ?? "{}").subject_id === "luca") return Promise.reject(refusals++ ? "rete" : new Error("Le posizioni sono già collegate a un'altra anagrafica"));
+      linked = true;
+      return Promise.resolve({ subject_id: "anna", linked: ["a1"] });
+    }
+    throw new Error(path);
+  });
+  render(<CumulativeNoticeEditor token="test" itemId="m" />);
+  const panel = await screen.findByRole("region", { name: "Collega a un'anagrafica" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Luca" }));
+  expect(await within(panel).findByText("Le posizioni sono già collegate a un'altra anagrafica")).toBeVisible();
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Luca" }));
+  expect(await within(panel).findByText("Collegamento non riuscito.")).toBeVisible();
+  fireEvent.click(within(panel).getByRole("button", { name: "Seleziona Anna" }));
+  expect(await screen.findByRole("textbox", { name: /Cerca altri avvisi/ })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Collega a un'anagrafica" })).toBeNull();
+  const detail = screen.getByLabelText("Dettaglio 2021");
+  expect(detail).toHaveTextContent(/0648 manutenzione\s*6,00\s*€.*0985 istituzionale\s*3,00\s*€.*Maggiorazione\s*1,50\s*€.*Pagato\s*-0,50\s*€/);
+  expect(detail).not.toHaveTextContent(/0668|Interessi/);
+});
+
+it("positionCents leaves out surcharge and interest without going below zero", () => {
+  const position = { anno_tributario: 2021, codice_utenza: null, saldo_amount: "150.56", surcharge_amount: "8.52", interest_amount: null };
+  expect(positionCents(position, true)).toBe(15056);
+  expect(positionCents(position, false)).toBe(14204);
+  expect(positionCents({ ...position, saldo_amount: "2.00", interest_amount: "1.00" }, false)).toBe(0);
+  expect(positionCents({ anno_tributario: 2021, codice_utenza: null, saldo_amount: "5.00" }, false)).toBe(500);
 });
