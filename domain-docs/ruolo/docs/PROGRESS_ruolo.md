@@ -22,6 +22,9 @@
 - Pulsante nella scheda «invii», endpoint `.../invii/{id}/annulla` e comando
   `app.scripts.cancel_notice_attempts` con prova e conferma per l'annullo in blocco.
   Migration `20261214_1500`. Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+- 14/12: in produzione il comando falliva al salvataggio (`application_users` non
+  registrata fuori dall'app): ora carica `app.db.base`. Annullati i 30 tentativi
+  delle raccomandate Riordino 2024 collegate per errore agli avvisi.
 
 ## Avvisi morosi — 11 dicembre 2026
 

@@ -13,6 +13,7 @@ import sys
 import uuid
 from pathlib import Path
 
+import app.db.base  # noqa: F401  registra tutti i modelli: cancelled_by punta ad application_users
 from app.core.database import SessionLocal
 from app.modules.ruolo.services.notice_attempt_cancellation import cancel_attempts
 

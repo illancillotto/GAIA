@@ -448,3 +448,24 @@ def test_script_runs_as_module(api, tmp_path, monkeypatch, capsys):
         runpy.run_module("app.scripts.cancel_notice_attempts", run_name="__main__")
     assert exit_info.value.code == 0
     assert '"cancellable": 1' in capsys.readouterr().out
+
+
+def test_script_alone_resolves_the_cancelled_by_foreign_key():
+    # Fuori dai test l'app non è caricata: lo script da solo deve registrare application_users,
+    # altrimenti il salvataggio dell'annullo fallisce con NoReferencedTableError (14/12/2026).
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "import app.scripts.cancel_notice_attempts\n"
+        "from app.core.database import Base\n"
+        "column = Base.metadata.tables['ruolo_notice_attempts'].c.cancelled_by\n"
+        "print(next(iter(column.foreign_keys)).column.table.name)\n"
+    )
+    backend = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=backend, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "application_users"
