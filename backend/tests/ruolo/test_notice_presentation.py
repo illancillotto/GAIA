@@ -70,7 +70,7 @@ def test_first_page_groups_requested_content_and_omits_internal_notification_cod
     assert "normativa inerente l\u2019attività istituzionale dell\u2019Ente." in html.unescape(
         front
     )
-    assert "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212." in front
+    assert "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150214." in front
     assert front.index('class="notice-services"') < front.index('class="privacy"')
     assert "Comunicazioni e aggiornamenti sulle attività del Consorzio" in front
     assert 'class="notice-service irrighiamo"' in front
