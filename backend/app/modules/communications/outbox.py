@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.services.notice_revision import lock_revision, read_revision
 
-from . import eligibility_override, registry, sources, store
+from . import modes, registry, sources, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -108,8 +108,9 @@ def _save_draft(db, value, *attachments):
     db.flush()
 
 
+# Test PECs have their own Scarichi commands: the generic ones refuse them.
 def _command_message(db, identity, version, actor_id):
-    return store.message(db, identity, expected_version=version)
+    return modes.require_official(store.message(db, identity, expected_version=version))
 
 
 def update(db, identity, payload, actor_id):

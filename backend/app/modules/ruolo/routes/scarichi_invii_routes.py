@@ -9,7 +9,14 @@ from app.api.deps import require_module, require_section
 from app.modules.communications.policy import Missing
 from app.modules.ruolo.routes.poste_dispatch_routes import _command
 from app.modules.ruolo.routes.scarichi_routes import PRIVATE, Approver, Database, Editor
-from app.modules.ruolo.scarichi import attachments, delivery, pec_message, recipients, schemas
+from app.modules.ruolo.scarichi import (
+    attachments,
+    delivery,
+    pec_message,
+    pec_test,
+    recipients,
+    schemas,
+)
 
 router = APIRouter(
     prefix="/scarichi",
@@ -113,6 +120,42 @@ def notice_delivery(notice_id: UUID, db: Database):
 @router.post("/notices/{notice_id}/pec", status_code=201)
 def notice_pec(notice_id: UUID, body: schemas.PecInput, db: Database, user: Approver):
     return _delivery(db, lambda: delivery.create_draft(db, notice_id, body, user.id))
+
+
+@router.get("/notices/{notice_id}/pec/preview")
+def notice_pec_preview(
+    notice_id: UUID, db: Database, user: Approver, account_id: UUID | None = None
+):
+    return _delivery(db, lambda: pec_test.preview(db, notice_id, account_id, user.id))
+
+
+@router.get("/notices/{notice_id}/pec/preview/zip")
+def notice_pec_preview_zip(
+    notice_id: UUID, db: Database, user: Approver, account_id: UUID | None = None
+):
+    name, content = _delivery(db, lambda: pec_test.preview_zip(db, notice_id, account_id, user.id))
+    headers = {**PRIVATE, "Content-Disposition": f'attachment; filename="{name}"'}
+    return Response(content, media_type="application/zip", headers=headers)
+
+
+@router.get("/notices/{notice_id}/pec/test-options")
+def notice_pec_test_options(notice_id: UUID, db: Database, user: Approver):
+    return pec_test.options(db, user.id)
+
+
+@router.post("/notices/{notice_id}/pec/test", status_code=201)
+def notice_pec_test(notice_id: UUID, body: schemas.PecTestInput, db: Database, user: Approver):
+    return _delivery(db, lambda: pec_test.send(db, notice_id, body, user.id))
+
+
+@router.get("/notices/{notice_id}/pec/tests")
+def notice_pec_tests(notice_id: UUID, db: Database, user: Approver):
+    return _delivery(db, lambda: pec_test.listing(db, notice_id))
+
+
+@router.get("/notices/{notice_id}/pec/tests/{test_id}")
+def notice_pec_test_detail(notice_id: UUID, test_id: UUID, db: Database, user: Approver):
+    return _delivery(db, lambda: pec_test.detail(db, notice_id, test_id))
 
 
 @router.get("/dispatch")

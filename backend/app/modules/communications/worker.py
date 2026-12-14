@@ -164,7 +164,7 @@ class Worker:
             job.available_at = now() + timedelta(seconds=30 * 2**job.attempts)
         store.transition(db, value, "queued" if retry else state, error_code=code)
         if state in {"submitted", "uncertain"}:
-            receipts.register_attempt(db, value)
+            receipts.official_attempt(db, value)
         db.commit()
 
     def _reconcile(self, identity, token):

@@ -2,6 +2,7 @@
 
 from sqlalchemy import func, select
 
+from . import modes
 from .models import CommunicationAccount, CommunicationJob, CommunicationMessage
 
 PREVIEW_LIMIT = 50
@@ -27,7 +28,7 @@ def queue_snapshot(db):
             job.created_at,
             CommunicationAccount.name.label("account"),
             CommunicationAccount.channel,
-            CommunicationMessage.notice_number,
+            modes.marked_notice_number(),
             CommunicationMessage.recipient,
         )
         .select_from(job)

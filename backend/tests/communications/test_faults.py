@@ -275,7 +275,7 @@ def test_invalid_transitions_and_no_authorization(api):
             outbox.authorization(db, message, store.attachments(db, message.id))
         account = db.get(models.CommunicationAccount, message.account_id)
         account.max_bytes = 1
-        with pytest.raises(policy.Conflict):
+        with pytest.raises(transports.SafeFailure, match="mime_oversized"):
             transports.mime_message(
                 message, account, store.attachments(db, message.id), "<synthetic@example.org>"
             )

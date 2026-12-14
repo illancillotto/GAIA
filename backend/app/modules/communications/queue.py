@@ -75,7 +75,7 @@ def uncertain(db, job, message, code):
         )
     ):
         attempt.state, attempt.error_code = "uncertain", code
-    receipts.register_attempt(db, message)
+    receipts.official_attempt(db, message)
 
 
 def claim(db, account_id):

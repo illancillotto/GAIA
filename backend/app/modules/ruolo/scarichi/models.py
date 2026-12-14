@@ -270,6 +270,27 @@ class ScarichiAudit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ScarichiPecTest(Base):
+    """A real test PEC of a notice: never a notification, sent only to allowlisted addresses."""
+
+    __tablename__ = "ruolo_scarichi_pec_tests"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    notice_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_scarichi_notices.id"), index=True)
+    message_id: Mapped[UUID] = mapped_column(ForeignKey("communication_messages.id"), unique=True)
+    account_id: Mapped[UUID] = mapped_column(Uuid)
+    recipient: Mapped[str] = mapped_column(String(320))
+    notice_status: Mapped[str] = mapped_column(String(20))
+    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True)
+    request_digest: Mapped[str] = mapped_column(String(64))
+    preview_fingerprint: Mapped[str] = mapped_column(String(64))
+    snapshot_fingerprint: Mapped[str] = mapped_column(String(64))
+    package_sha256: Mapped[str | None] = mapped_column(String(64))
+    mime_size: Mapped[int] = mapped_column(Integer)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 TABLES = [
     model.__table__
     for model in (
@@ -285,5 +306,6 @@ TABLES = [
         ScarichiAttachment,
         ScarichiNoticeAttachment,
         ScarichiAudit,
+        ScarichiPecTest,
     )
 ]

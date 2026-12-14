@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from pydantic import Field, StringConstraints
 from sqlalchemy import exists, select
 
-from . import eligibility_override, outbox, registry, sources, store
+from . import outbox, registry, sources, store
 from .models import (
     CommunicationAttachment,
     CommunicationAttempt,
@@ -36,7 +36,7 @@ def safe_failure(message_id):
 
 
 def prepare(db, identity, payload, actor_id):
-    old = store.message(db, identity, expected_version=payload.expected_version)
+    old = outbox._command_message(db, identity, payload.expected_version, actor_id)
     previous = db.scalar(
         select(CommunicationEvent).where(
             CommunicationEvent.aggregate_id == old.id, CommunicationEvent.kind == "resend_prepared"

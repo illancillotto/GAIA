@@ -141,9 +141,19 @@ def envelope_digest(message, attachments) -> str:
     )
     return digest(
         {
-            "message": {key: getattr(message, key) for key in fields},
+            "message": {key: getattr(message, key) for key in fields} | _envelope_extras(message),
             "attachments": sorted(
                 (str(a.id), a.filename, a.sha256, a.size, a.version) for a in attachments
             ),
         }
     )
+
+
+# Defaults stay out of the digest: authorizations given before these columns remain valid.
+ENVELOPE_DEFAULTS = {"mode": "official", "packaging": "pdf_parts", "package_filename": None}
+
+
+def _envelope_extras(message) -> dict:
+    # None: a message not flushed yet, whose column defaults are still to be applied.
+    values = {key: getattr(message, key, None) or value for key, value in ENVELOPE_DEFAULTS.items()}
+    return {} if values == ENVELOPE_DEFAULTS else values

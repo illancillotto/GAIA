@@ -229,3 +229,12 @@ class PecInput(Body):
     recipient: Annotated[str, AfterValidator(address)] | None = None
     subject: MessageSubject | None = None
     body: MessageBody | None = None
+
+
+class PecTestInput(Body):
+    """A real test PEC of the previewed message, to one allowlisted address."""
+
+    account_id: UUID
+    recipient: Annotated[str, AfterValidator(address)]
+    expected_preview_fingerprint: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    idempotency_key: Annotated[str, Field(min_length=8, max_length=120, pattern=r"^[\w.:-]+$")]

@@ -12,7 +12,7 @@ import { euro, ReasonButton, statusLabel, type Access, type Command } from "./sh
 type RowProps = { notice: ScarichiNotice; access: Access; revision: number; command: Command; dispatch: Dispatch | null; onPreview: () => void; shared: Set<string> };
 
 export function NoticeList({ items, ...row }: { items: ScarichiNotice[] } & Omit<RowProps, "notice" | "onPreview" | "shared">) {
-  return <ReviewedList token={row.access.token} items={items}
+  return <ReviewedList token={row.access.token} canApprove={row.access.canApprove} items={items}
     head={[row.access.canApprove ? "Sel." : "", "Avviso", "Contribuente", "Da controllare", "Anni", "Totale", "Stato", "Allegati", "Azioni"]}
     row={(notice, shared, onPreview) => <NoticeRow key={notice.id} notice={notice} shared={shared} onPreview={onPreview} {...row} />} />;
 }

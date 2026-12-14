@@ -20,13 +20,23 @@ from ruolo.test_notice_register_api import _seed_auth
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.modules.communications import candidate_states, models, outbox, queue, registry
+from app.modules.communications import (
+    candidate_states,
+    eligibility_override,
+    models,
+    outbox,
+    queue,
+    registry,
+    ruolo_source,
+)
 from app.modules.communications.policy import account_fingerprint, sha256
 from app.modules.communications.router import command
 from app.modules.ruolo.models import RuoloTributiRegisteredMail, RuoloTributiReminderBatchItem
 from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, NoticePosition
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
+from app.modules.ruolo.scarichi.models import TABLES as SCARICHI_TABLES
+from app.modules.ruolo.scarichi.models import ScarichiPecTest
 from app.modules.ruolo.services.notice_revision import DEPENDENCY_TABLES
 
 from .conftest import account_input, metadata, pdf
@@ -60,6 +70,10 @@ def postgres(tmp_path):
     for name in DEPENDENCY_TABLES:
         if name not in source.tables:
             sa.Table(name, source, sa.Column("id", sa.Integer(), primary_key=True))
+    # The Scarichi notices referenced by the test PEC register, created by the migration.
+    for table in SCARICHI_TABLES:
+        if table.name != ScarichiPecTest.__tablename__ and table.name not in source.tables:
+            table.to_metadata(source)
     try:
         source.create_all(engine)
         with engine.begin() as connection:
@@ -70,6 +84,7 @@ def postgres(tmp_path):
                 migration("20261130_1100_postal_digital_copies.py").upgrade()
                 migration("20261130_1600_communication_override.py").upgrade()
                 migration("20261201_1215_notice_recipient_copies.py").upgrade()
+                migration("20261213_2300_scarichi_pec_test.py").upgrade()
         factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
         with factory() as db:
             batch_item = seed_batch_item(db, tmp_path, content=pdf())
@@ -262,7 +277,7 @@ def test_source_fence_and_job_claim_are_real_postgresql(postgres, monkeypatch):
         document = db.get(NoticeDocument, message.document_id)
         item = db.get(RuoloTributiReminderBatchItem, message.source_entity_id)
         monkeypatch.setattr(
-            outbox.ruolo_source,
+            ruolo_source,
             "inspect",
             lambda *args, **kwargs: (item, document, pdf(), message.source_digest),
         )
@@ -772,7 +787,7 @@ def test_concurrent_resend_preparations_create_one_revision_and_keep_failed_enve
         item = db.get(RuoloTributiReminderBatchItem, original.source_entity_id)
         return item, db.get(NoticeDocument, original.document_id), pdf(), original.source_digest
 
-    monkeypatch.setattr(resend.eligibility_override, "verify_source", source)
+    monkeypatch.setattr(eligibility_override, "verify_source", source)
     barrier = Barrier(2)
 
     def prepare(_):
@@ -1078,3 +1093,27 @@ def test_interest_pair_uses_reserved_document_across_batches_on_postgres(postgre
         assert variants.hidden == {positive.id}
         assert variants.reserved[source.id].state == "submitted"
         assert variants.annotate([{"id": positive.id}])[0]["other_pec_state"] == "submitted"
+
+
+def test_message_mode_is_immutable_and_the_migration_roundtrips(postgres):
+    engine, _, (_, _, message_id) = postgres
+    update = sa.text("UPDATE communication_messages SET mode = :mode WHERE id = :id")
+    with engine.begin() as connection:
+        connection.execute(update, {"mode": "official", "id": message_id})
+    with pytest.raises(sa.exc.DBAPIError, match="immutable"), engine.begin() as connection:
+        connection.execute(update, {"mode": "test", "id": message_id})
+    current = migration("20261213_2300_scarichi_pec_test.py")
+    trigger = sa.text(
+        "SELECT count(*) FROM pg_trigger WHERE tgname = 'communication_message_mode_immutable'"
+    )
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        current.downgrade()
+        assert connection.scalar(trigger) == 0
+        current.upgrade()
+        assert connection.scalar(trigger) == 1
+    with engine.begin() as connection:
+        mode = sa.text("SELECT mode, packaging FROM communication_messages WHERE id = :id")
+        assert tuple(connection.execute(mode, {"id": message_id}).one()) == (
+            "official",
+            "pdf_parts",
+        )

@@ -33,7 +33,7 @@ function ProgressNote({ progress }: { progress: Progress | null }) {
 
 function NoticeRows({ access, notices, action }: { access: Access; notices: ScarichiNotice[]; action?: (notice: ScarichiNotice) => React.ReactNode }) {
   const sorted = [...notices].sort((a, b) => a.name.localeCompare(b.name, "it"));
-  return <ReviewedList token={access.token} items={sorted} head={["Contribuente", "Da controllare", "Anni", "Totale", ""]} row={(notice, shared, onPreview) => <tr key={notice.id}>
+  return <ReviewedList token={access.token} canApprove={access.canApprove} items={sorted} head={["Contribuente", "Da controllare", "Anni", "Totale", ""]} row={(notice, shared, onPreview) => <tr key={notice.id}>
     <td>{notice.name}<small className="block">{notice.tax_code}{notice.notice_number && ` · avviso n. ${notice.notice_number}`}</small></td>
     <td><CheckBadges notice={notice} shared={shared} /></td>
     <td>{notice.positions.map((row) => row.year).join(", ")}</td>

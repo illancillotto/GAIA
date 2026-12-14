@@ -6,6 +6,8 @@ export type Communication = {
   id: string; channel: Channel; account_id: string; sender: string; recipient: string; subject: string;
   body: string; state: string; version: number; notice_number: string; source_entity_id: string;
   attachments: Attachment[];
+  /** `pdf_zip_v1`: the notice PDF, then one ZIP with every other file. */
+  packaging?: string;
 };
 export type Account = { id: string; name: string; channel: Channel; provider: string; sender: string; paused: boolean; max_bytes: number };
 export type Candidate = {

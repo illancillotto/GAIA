@@ -11,7 +11,8 @@ from email.policy import SMTP
 from email.utils import format_datetime, formataddr
 from pathlib import Path
 
-from .policy import MAX_BYTES, Conflict, now
+from .packaging import mime_parts
+from .policy import MAX_BYTES, now
 from .rich_template import set_message_content
 
 
@@ -45,13 +46,14 @@ def mime_message(message, account, attachments, technical_id):
     result = EmailMessage(policy=SMTP)
     _headers(result, message, account, technical_id)
     set_message_content(result, message.body)
-    for attachment in attachments:
+    for part in mime_parts(message, attachments):
         result.add_attachment(
-            attachment.content, maintype="application", subtype="pdf", filename=attachment.filename
+            part.content, maintype="application", subtype=part.subtype, filename=part.filename
         )
     content = result.as_bytes()
+    # The real size, after base64 and headers: never a partial or oversized submission.
     if len(content) > account.max_bytes:
-        raise Conflict("MIME oltre il limite dell'account")
+        raise SafeFailure("mime_oversized")
     return content
 
 

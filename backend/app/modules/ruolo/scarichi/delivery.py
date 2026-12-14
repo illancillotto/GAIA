@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.communications import outbox, registry, scarichi_source, store
+from app.modules.communications import modes, outbox, registry, scarichi_source, store
 from app.modules.communications.models import (
     CommunicationAccount,
     CommunicationEvent,
@@ -31,10 +31,7 @@ ACCOUNT_FIELDS = ("id", "name", "channel", "provider", "sender", "display_name",
 
 
 def _messages(db: Session, notice_id: UUID) -> list[CommunicationMessage]:
-    query = select(CommunicationMessage).where(
-        CommunicationMessage.source_module == MODULE,
-        CommunicationMessage.source_entity_id == notice_id,
-    )
+    query = select(CommunicationMessage).where(*modes.official_of(MODULE, notice_id))
     return list(db.scalars(query.order_by(CommunicationMessage.created_at)))
 
 
