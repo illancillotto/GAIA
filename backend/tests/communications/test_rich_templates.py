@@ -192,7 +192,7 @@ def test_html_without_logo_and_maximum_mime_size():
     assert mime.get_body(preferencelist=("html",)) is not None
     assert not list(mime.iter_attachments())
     account.max_bytes = 1
-    with pytest.raises(Conflict, match="MIME"):
+    with pytest.raises(transports.SafeFailure, match="mime_oversized"):
         transports.mime_message(message, account, [], "<test@invalid>")
 
 

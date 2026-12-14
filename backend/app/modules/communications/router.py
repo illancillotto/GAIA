@@ -13,7 +13,16 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
-from . import eligibility_override, outbox, registry, resend, ruolo_source, sources, store
+from . import (
+    eligibility_override,
+    modes,
+    outbox,
+    registry,
+    resend,
+    ruolo_source,
+    sources,
+    store,
+)
 from .delivery_register import message_router as register_message_router
 from .delivery_register import router as register_router
 from .models import (
@@ -64,8 +73,9 @@ def _message_access(command):
         user: ApplicationUser = Depends(require_active_user),
     ):
         module = db.scalar(
-            select(CommunicationMessage.source_module).where(CommunicationMessage.id == identity)
+            select(CommunicationMessage.source_module).filter_by(id=identity, mode=modes.OFFICIAL)
         )
+        # Test PECs are read only from their Scarichi page: here they do not exist.
         if module is None:
             raise HTTPException(404, detail="Comunicazione non trovata")
         names = _sections(sources.SOURCES.get(module), command)

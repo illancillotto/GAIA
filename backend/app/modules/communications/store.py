@@ -2,6 +2,7 @@
 
 from sqlalchemy import select
 
+from . import modes, scarichi_packaging  # noqa: F401 -- registers the message listeners
 from .models import CommunicationAttachment, CommunicationEvent, CommunicationMessage
 from .policy import TRANSITIONS, Conflict, Missing
 

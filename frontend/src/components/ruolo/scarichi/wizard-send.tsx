@@ -34,7 +34,7 @@ export function SendStep({ access, notices, revision, onChange, back }: Props) {
     {!access.canApprove && <p className="text-sm text-amber-800">Per scrivere e inviare le PEC serve il permesso di approvazione sugli scarichi.</p>}
     {data && <>
       <p className="text-sm font-medium">Avvisi inviati: {finals.filter((notice) => statusOf(notice).sent).length} di {finals.length}</p>
-      <ReviewedList token={access.token} items={finals} head={["Contribuente", "Avviso", "Da controllare", "Totale", "Invio", ""]} row={(notice, shared, onPreview) =>
+      <ReviewedList token={access.token} canApprove={access.canApprove} items={finals} head={["Contribuente", "Avviso", "Da controllare", "Totale", "Invio", ""]} row={(notice, shared, onPreview) =>
         <SendRow key={notice.id} notice={notice} shared={shared} row={rows.get(notice.id)} onPreview={onPreview} onWrite={access.canApprove && data.message_saved ? () => write(notice) : null} />} />
     </>}
     <div className="flex flex-wrap gap-2">

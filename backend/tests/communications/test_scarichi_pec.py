@@ -347,7 +347,8 @@ def test_pec_receipts_land_on_the_scarichi_register_document(api, monkeypatch):
     run_job(api, identity, monkeypatch, smtp=smtp)
     mime = BytesParser(policy=email_policy.default).parsebytes(smtp.sent[0][2])
     assert mime["X-TipoRicevuta"] == "breve"
-    assert len(list(mime.iter_attachments())) == 3
+    # The notice PDF, then maps and details in one ZIP (pdf_zip_v1).
+    assert len(list(mime.iter_attachments())) == 2
     with api.session() as db:
         message = db.get(models.CommunicationMessage, UUID(value["id"]))
         document_id = db.get(ScarichiNotice, api.notice_id).register_document_id

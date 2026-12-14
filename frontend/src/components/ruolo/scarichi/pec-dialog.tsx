@@ -90,6 +90,13 @@ function PecComposer({ token, notice, message, draft, onDirty, onSent }: Compose
   </div>;
 }
 
+/** What travels with the notice: the PECs prepared from now on put every other file in one ZIP. */
+function enclosed(message: Communication): string {
+  const files = message.attachments.length - 1;
+  if (files === 0) return "nessun altro allegato";
+  return message.packaging === "pdf_zip_v1" ? `l'archivio ZIP con ${files} allegati` : `${files} allegati`;
+}
+
 type ActionsProps = { token: string; notice: ScarichiNotice; message: Communication; draft: PecDraft; composer: ReturnType<typeof useComposer>; busy: boolean; command: Command };
 
 function PecActions({ token, notice, message, draft, composer, busy, command }: ActionsProps) {
@@ -102,7 +109,7 @@ function PecActions({ token, notice, message, draft, composer, busy, command }: 
     draft.setMessage(await submitCommand(token, approved, "dispatch", form));
   });
   if (asking) return <div role="group" aria-label="Conferma invio" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-    <p>La PEC con l&apos;avviso n. {notice.notice_number} e {message.attachments.length - 1} allegati parte subito per <strong>{message.recipient}</strong>. Dopo l&apos;invio non si può fermare.</p>
+    <p>La PEC con l&apos;avviso n. {notice.notice_number} e {enclosed(message)} parte subito per <strong>{message.recipient}</strong>. Dopo l&apos;invio non si può fermare.</p>
     <div className="flex gap-2">
       <button type="button" className="btn-primary" disabled={busy || !ready} onClick={send}>Sì, invia la PEC</button>
       <button type="button" className="btn-secondary" disabled={busy} onClick={() => setAsking(false)}>No, torna al testo</button>

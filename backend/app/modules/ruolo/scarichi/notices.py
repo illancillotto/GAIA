@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.communications import modes
 from app.modules.communications.models import CommunicationMessage
 from app.modules.ruolo.scarichi import attachments, checks, document, register, schemas
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
@@ -264,8 +265,7 @@ def _refresh_undispatched(db: Session, notice: ScarichiNotice) -> None:
     db.scalar(select(ScarichiNotice.id).where(ScarichiNotice.id == notice.id).with_for_update())
     db.refresh(notice)
     query = select(CommunicationMessage.id).where(
-        CommunicationMessage.source_module == "scarichi",
-        CommunicationMessage.source_entity_id == notice.id,
+        *modes.official_of("scarichi", notice.id),
         CommunicationMessage.state.in_(DISPATCHED),
     )
     if db.scalar(query.limit(1)) is not None:

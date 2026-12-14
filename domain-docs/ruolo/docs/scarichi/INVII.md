@@ -75,6 +75,12 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
 | `GET /pec/message` | view | Messaggio PEC comune (`subject`, `body`, `saved`); `saved: false` è il testo solo proposto |
 | `PUT /pec/message` | approve | Salva il messaggio: nuova versione approvata del modello `scarichi_avviso_pec`, la precedente è ritirata; le bozze già scritte non cambiano |
+| `GET /notices/{id}/pec/preview?account_id=` | approve | Anteprima della PEC: account, PEC ufficiale prevista (solo informativa), oggetto e testo con «BOZZA / NON PROTOCOLLATO» al posto di numero o protocollo mancanti, versione del modello, PDF dell'avviso, manifest dello ZIP, pesi (sorgenti, MIME misurato, limite dell'account), blocchi, `preview_fingerprint` |
+| `GET /notices/{id}/pec/preview/zip?account_id=` | approve | Lo ZIP che la PEC porterebbe, `Cache-Control: private, no-store`; 409 se l'avviso non ha altri allegati |
+| `GET /notices/{id}/pec/test-options` | approve | `enabled`, `reason` (interruttore spento o elenco vuoto), destinatari di prova del server e account PEC scarichi dell'utente |
+| `POST /notices/{id}/pec/test` | approve | PEC di prova reale: `{account_id, recipient, expected_preview_fingerprint, idempotency_key}`; 201 con la prova accodata, la stessa chiave con la stessa richiesta restituisce la stessa prova, con richiesta diversa 409 |
+| `GET /notices/{id}/pec/tests` | approve | Prove dell'avviso, dalla più recente: data, autore, account, destinatario, stato e codice d'errore |
+| `GET /notices/{id}/pec/tests/{test_id}` | approve | Una prova con le ricevute (`receipts`, `pending`) |
 | `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC non annullata, ultima raccomandata, motivo che blocca la PEC |
 | `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
@@ -116,6 +122,20 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
   Comunicazioni con gli account ammessi per gli scarichi (verifica dei PDF,
   approvazione, accodamento); lo stato di consegna collega ogni messaggio alla
   stessa pagina. Dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
+- **Anteprima avviso → Anteprima PEC** (`notice-preview.tsx`, `pec-preview.tsx`,
+  `pec-test-dialog.tsx`): scheda visibile a chi ha `approve`, in Avvisi e nella procedura
+  guidata. Mostra mittente, PEC ufficiale prevista, oggetto, testo, versione del messaggio,
+  PDF e contenuto dello ZIP con pesi e impronte, peso del MIME sul limite dell'account e
+  cosa blocca la prova; per le bozze avvisa che gli allegati non sono ancora congelati.
+  *Scarica lo ZIP* lo legge con il token, mai nell'indirizzo. Aprire la scheda non invia
+  nulla. *Invia una PEC di prova* apre un riquadro con l'avviso che parte una PEC reale,
+  la scelta del destinatario fra quelli del server, il riepilogo e una conferma esplicita;
+  il pulsante si blocca durante l'invio e una chiave di idempotenza per riquadro evita i
+  doppi invii. Lo storico delle prove mostra stato e codice d'errore e, a richiesta, le
+  ricevute; si aggiorna ogni 10 secondi finché una prova attende l'esito. «Consegnata»
+  compare solo con la ricevuta di consegna.
+- **Conferma dell'invio ufficiale** (`pec-dialog.tsx`): per le PEC `pdf_zip_v1` dice
+  «l'avviso n. … e l'archivio ZIP con N allegati»; senza altri file «nessun altro allegato».
 - Se un endpoint non esiste ancora nel backend (404 `Not Found` o 405), la UI
   mostra «Funzione non ancora disponibile» invece di un errore generico.
 
@@ -130,6 +150,8 @@ non cambia.
 | --- | --- |
 | Bozza | `POST /ruolo/scarichi/notices/{id}/pec` con `channel` (`pec` o `email`), `account_id`, `template_id`, `recipient`, `subject`, `body` facoltativi; una sola comunicazione aperta per avviso e canale |
 | Allegati | Avviso GAIA come documento principale, poi i file congelati nell'ordine della lettera, planimetria (Allegato 1) e dettaglio (Allegato 2) (`01_…`, `02_…`); limite 60 allegati, 100 MiB, 400 pagine (ruolo: 10, 32 MiB, 200) |
+| Confezione (`packaging`) | Le PEC scarichi create da questa versione sono `pdf_zip_v1`: nel MIME l'avviso in PDF, poi un solo ZIP `allegati_avviso_<numero>_<cf>.zip` con i file congelati e gli eventuali PDF aggiunti a mano, in coda. Lo ZIP è deterministico (non compresso, data fissa 1980-01-01, ordine della revisione) e si ricava al momento dell'invio dalle parti revisionate una per una. Senza allegati parte solo il PDF. Email di cortesia, ruoli e PEC scarichi già esistenti (in qualsiasi stato) restano `pdf_parts`, un PDF per allegato; un reinvio di PEC scarichi nasce `pdf_zip_v1`. La ricevuta breve certifica l'impronta dello ZIP, non dei singoli PDF |
+| Dimensione | Il worker misura il MIME reale: oltre `max_bytes` dell'account il messaggio fallisce con `mime_oversized`, senza invio |
 | Blocchi | Avviso non definitivo o annullato, protocollo o voce del Registro assenti, PDF o allegati alterati; per la PEC contribuente senza PEC o PEC Utenze diversa ("PEC da decidere") |
 | Destinatario PEC | PEC del contribuente dell'ultima annualità dell'avviso, ricontrollata a verifica, approvazione e invio |
 | Email | Solo cortesia; destinatario predefinito l'email attiva in Utenze |
@@ -139,6 +161,7 @@ non cambia.
 | Account | `allowed_modules` deve contenere `scarichi` (`default_modules` per la scelta automatica); `max_bytes` = 100 MB, limite reale del gestore (il codice ammette fino a 140 MiB) |
 | Ricevute | Le PEC scarichi chiedono la ricevuta breve (`X-TipoRicevuta: breve`): la completa conterrebbe di nuovo gli allegati oltre il limite IMAP di 32 MiB. Tentativo ed evidenze vanno sul documento del Registro come per i ruoli |
 | Annullamento | Un avviso con PEC o email in coda, in invio, inviata, incerta, accettata o consegnata non si annulla |
+| PEC di prova | `communication_messages.mode = "test"` (immutabile: trigger PostgreSQL e listener ORM), senza documento del Registro né `active_key`, registrata in `ruolo_scarichi_pec_tests`. Non è una notifica: esclusa da stato e storico dell'avviso, blocco dell'annullamento, registro invii e ricevute, conteggio delle incerte del monitor (contata a parte in `uncertain_tests`); in coda è marcata `[PROVA]`. Le route generiche `/communications/messages/{id}` rispondono 404, i comandi generici e il reinvio la rifiutano, il worker non crea tentativi né evidenze sul Registro. Abilitazione con `SCARICHI_PEC_TEST_ENABLED` (default `false`) e destinatari esatti in `SCARICHI_PEC_TEST_RECIPIENTS` (separati da virgola, minuscoli; default vuota): servono nell'ambiente del backend e del communications-worker, che li legge all'avvio (dopo una modifica va riavviato). Bozza: PDF salvato con la filigrana e allegati attivi del codice fiscale esatto, non congelati; definitivo: solo gli allegati congelati. La prova non riduce, non congela, non numera, non protocolla e non registra; oltre 70 MB di sorgenti o oltre il limite MIME dell'account risponde 409. Oggetto con il prefisso `[TEST GAIA – NON È UNA NOTIFICA] ` (al massimo 250 caratteri), avviso tecnico in testa al testo (un paragrafo nei messaggi `GAIA-BLOCKS/1`); serve il messaggio comune salvato. Prima del DATA il worker ricontrolla interruttore, elenco, destinatario della prova, avviso e file (`source_digest`): se qualcosa è cambiato la prova fallisce senza invio e senza nuovi tentativi (`scarichi_test_not_allowed` o `scarichi_test_source_changed`) |
 
 Permessi sui comandi `/communications`: per i messaggi scarichi lettura con
 `ruolo.scarichi.view`, comandi (modifica, verifica, attestazione, approvazione,
@@ -203,10 +226,48 @@ ruolo: cambia solo la creazione.
 - **Esclusioni.** La ricerca candidati e la preparazione per anno/account del
   workspace solleciti restano dedicate ai ruoli.
 
+## PEC di prova: collaudo manuale guidato
+
+Procedura da eseguire una volta, con l'ufficio, prima di usare lo ZIP nelle PEC
+ufficiali. Non è stata ancora eseguita: questa versione è verificata solo con i
+test automatici (SMTP finto).
+
+1. **Destinatario di prova.** Scegliere una casella PEC del Consorzio che nessun
+   contribuente usa e che l'ufficio legge (per esempio una casella di collaudo).
+   Annotarla nel verbale del collaudo.
+2. **Abilitazione.** Nell'ambiente del backend e del communications-worker
+   impostare `SCARICHI_PEC_TEST_RECIPIENTS=<casella>` e
+   `SCARICHI_PEC_TEST_ENABLED=true`, poi riavviare entrambi. Controllare che
+   l'account PEC scarichi sia attivo, non sospeso e con `max_bytes` corretto e che
+   `COMMUNICATIONS_TRANSPORT_ENABLED` sia vero.
+3. **Messaggio comune.** Verificare che in «Prepara gli avvisi → Testo» il
+   messaggio PEC sia salvato: senza, la prova non parte.
+4. **Anteprima.** Aprire un avviso (prima una bozza, poi un definitivo con
+   protocollo), scheda *Anteprima PEC*: controllare mittente, oggetto, testo,
+   elenco dei file nello ZIP, pesi e che non ci siano blocchi. Scaricare lo ZIP e
+   aprirlo: i PDF devono essere quelli attesi, nell'ordine della lettera.
+5. **Invio.** *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
+   spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
+   poi «Inviata, in attesa delle ricevute».
+6. **Ricevute.** Entro pochi minuti lo storico deve passare ad «Accettata dal
+   gestore» e poi a «Consegnata»; *Ricevute* mostra accettazione e consegna.
+   Nella casella di prova verificare oggetto con `[TEST GAIA – NON È UNA
+   NOTIFICA]`, avviso tecnico in testa, PDF dell'avviso e un solo ZIP apribile.
+   Annotare se il gestore del destinatario ha accettato lo ZIP. Un esito
+   «Non consegnata» o «Esito incerto» va annotato e non si ritenta alla cieca.
+7. **Nessun effetto sull'avviso.** Controllare che stato, numero, protocollo,
+   allegati, registro avvisi e stato di consegna dell'avviso non siano cambiati.
+8. **Disattivazione.** Rimettere `SCARICHI_PEC_TEST_ENABLED=false` e svuotare
+   `SCARICHI_PEC_TEST_RECIPIENTS`, riavviare backend e worker e verificare che la
+   scheda mostri «Prova non disponibile». Il worker legge le due variabili solo
+   all'avvio: finché non viene riavviato, le prove già in coda partono ancora
+   (sempre e solo verso indirizzi dell'elenco). Spegnere sempre entrambi i lati.
+
 ## Sicurezza operativa
 
 - L'invio PEC resta spento finché `COMMUNICATIONS_TRANSPORT_ENABLED` è falso
   e l'account non è attivo per il modulo.
 - GAIA non preme mai INVIA su Posta Online.
 - Un avviso senza protocollo non è inviabile.
+- Le PEC di prova partono solo con `SCARICHI_PEC_TEST_ENABLED=true` e verso un indirizzo di `SCARICHI_PEC_TEST_RECIPIENTS`; restano spente per default.
 - I documenti originali restano fuori dal repository; i test usano dati inventati.

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { readScarichiPdf } from "@/lib/ruolo-scarichi-api";
 import type { NoticeReview, ScarichiNotice } from "@/types/ruolo-scarichi";
 import { CheckList } from "./notice-checks";
+import { PecPreview } from "./pec-preview";
 import { ErrorNote, euro, message, statusLabel } from "./shared";
 
 const CLASSES = { comune: "Comune", ente: "Altro ente", privato: "Privato" };
@@ -42,10 +43,10 @@ export function useDialog(onClose: () => void) {
   }, [onClose]);
 }
 
-type Props = { token: string; notices: ScarichiNotice[]; id: string; onSelect: (id: string) => void; onClose: () => void };
+type Props = { token: string; notices: ScarichiNotice[]; id: string; onSelect: (id: string) => void; onClose: () => void; canApprove?: boolean };
 
 /** The notice as it is printed, next to what the operator should know about the payer. */
-export function NoticePreview({ token, notices, id, onSelect, onClose }: Props) {
+export function NoticePreview({ token, notices, id, onSelect, onClose, canApprove = false }: Props) {
   const index = notices.findIndex((item) => item.id === id);
   const notice = notices[index];
   const pdf = usePdf(token, id);
@@ -64,23 +65,42 @@ export function NoticePreview({ token, notices, id, onSelect, onClose }: Props) 
           <button type="button" className="btn-primary" autoFocus onClick={onClose}>Chiudi</button>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto lg:flex-row lg:overflow-hidden">
-        <div className="min-h-[60vh] flex-1 bg-[#f4f7f5] p-2 lg:min-h-0">
-          <ErrorNote error={pdf.error} />
-          {!pdf.url && !pdf.error && <p role="status" className="p-4 text-sm">Caricamento dell&apos;avviso...</p>}
-          {pdf.url && <iframe src={`${pdf.url}#navpanes=0`} title={`Avviso ${notice.name}`} className="h-[60vh] w-full rounded-xl border border-gray-200 bg-white lg:h-full" />}
-        </div>
-        <aside aria-label="Informazioni sul contribuente" className="space-y-4 p-4 lg:w-96 lg:overflow-auto">
-          <section className="space-y-2"><h3 className="text-sm font-semibold">Da controllare</h3><CheckList notice={notice} /></section>
-          {notice.review && <PayerFacts review={notice.review} />}
-          <section className="space-y-1 text-sm"><h3 className="font-semibold">Importi</h3>
-            {notice.positions.map((row) => <p key={row.year} className="flex justify-between"><span>{row.year}</span><span>{euro(row.amount)}</span></p>)}
-            <p className="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Totale</span><span>{euro(notice.total)}</span></p>
-          </section>
-          <p className="text-xs text-slate-500">Dove si corregge: in Gestione dati → Annualità → {notice.positions.at(-1)?.year}, PEC, provincia e allegati nella scheda Invii, indirizzo e sospensioni nella scheda Contribuenti. La classe si sceglie in Riparto, il testo in Prepara gli avvisi. Serve il permesso di approvazione.</p>
-        </aside>
-      </div>
+      <NoticeBody token={token} notice={notice} pdf={pdf} canApprove={canApprove} />
     </div>
+  </div>;
+}
+
+type BodyProps = { token: string; notice: ScarichiNotice; pdf: ReturnType<typeof usePdf>; canApprove: boolean };
+
+/** The printed notice, or for approvers the PEC it would leave with. */
+function NoticeBody({ token, notice, pdf, canApprove }: BodyProps) {
+  const [tab, setTab] = useState<"notice" | "pec">("notice");
+  const shown = canApprove ? tab : "notice";
+  return <>
+    {canApprove && <div role="tablist" aria-label="Viste dell'avviso" className="flex gap-2 border-b border-gray-100 px-5 py-2">
+      <button type="button" role="tab" aria-selected={shown === "notice"} className={shown === "notice" ? "btn-primary" : "btn-secondary"} onClick={() => setTab("notice")}>Avviso</button>
+      <button type="button" role="tab" aria-selected={shown === "pec"} className={shown === "pec" ? "btn-primary" : "btn-secondary"} onClick={() => setTab("pec")}>Anteprima PEC</button>
+    </div>}
+    {shown === "pec" ? <PecPreview key={notice.id} token={token} noticeId={notice.id} /> : <NoticeFacts notice={notice} pdf={pdf} />}
+  </>;
+}
+
+function NoticeFacts({ notice, pdf }: { notice: ScarichiNotice; pdf: ReturnType<typeof usePdf> }) {
+  return <div className="flex min-h-0 flex-1 flex-col overflow-auto lg:flex-row lg:overflow-hidden">
+    <div className="min-h-[60vh] flex-1 bg-[#f4f7f5] p-2 lg:min-h-0">
+      <ErrorNote error={pdf.error} />
+      {!pdf.url && !pdf.error && <p role="status" className="p-4 text-sm">Caricamento dell&apos;avviso...</p>}
+      {pdf.url && <iframe src={`${pdf.url}#navpanes=0`} title={`Avviso ${notice.name}`} className="h-[60vh] w-full rounded-xl border border-gray-200 bg-white lg:h-full" />}
+    </div>
+    <aside aria-label="Informazioni sul contribuente" className="space-y-4 p-4 lg:w-96 lg:overflow-auto">
+      <section className="space-y-2"><h3 className="text-sm font-semibold">Da controllare</h3><CheckList notice={notice} /></section>
+      {notice.review && <PayerFacts review={notice.review} />}
+      <section className="space-y-1 text-sm"><h3 className="font-semibold">Importi</h3>
+        {notice.positions.map((row) => <p key={row.year} className="flex justify-between"><span>{row.year}</span><span>{euro(row.amount)}</span></p>)}
+        <p className="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Totale</span><span>{euro(notice.total)}</span></p>
+      </section>
+      <p className="text-xs text-slate-500">Dove si corregge: in Gestione dati → Annualità → {notice.positions.at(-1)?.year}, PEC, provincia e allegati nella scheda Invii, indirizzo e sospensioni nella scheda Contribuenti. La classe si sceglie in Riparto, il testo in Prepara gli avvisi. Serve il permesso di approvazione.</p>
+    </aside>
   </div>;
 }
 

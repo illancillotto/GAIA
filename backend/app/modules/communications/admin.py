@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.modules.utenze.routes.electronic_contacts import router as contact_router
 
-from . import queue, registry, store
+from . import modes, queue, registry, store
 from .account_tests import latest_tests
 from .models import (
     CommunicationAccount,
@@ -170,13 +170,18 @@ def monitor(db: Session = Depends(get_db)):
         "worker_seen_at": control.worker_seen_at,
         **queue_snapshot(db),
         "account_tests": latest_tests(db),
-        "uncertain": db.scalar(
-            select(func.count(CommunicationMessage.id)).filter_by(state="uncertain")
-        ),
+        "uncertain": _uncertain(db, modes.OFFICIAL),
+        "uncertain_tests": _uncertain(db, modes.TEST),
         "unmatched_receipts": db.scalar(
             select(func.count(CommunicationReceipt.id)).filter_by(classification="unmatched")
         ),
     }
+
+
+def _uncertain(db, mode):
+    return db.scalar(
+        select(func.count(CommunicationMessage.id)).filter_by(state="uncertain", mode=mode)
+    )
 
 
 @router.get("/admin/unmatched-receipts")

@@ -139,3 +139,27 @@ export type ScarichiNotice = {
 };
 
 export type AuditRow = { id: number; action: string; entity: string; before: unknown; after: unknown; reason: string | null; actor_id: number; created_at: string };
+
+/** A PEC account the approver may use for Scarichi messages. */
+export type PecAccount = { id: string; name: string; sender: string; display_name: string; paused: boolean; max_bytes: number };
+export type PecPreviewFile = { id: string | null; filename: string; sha256: string; size: number; pages: number; mime_type: string };
+export type PecPackage = {
+  filename: string; size: number; sha256: string;
+  entries: { position: number; id: string | null; filename: string; sha256: string; size: number; mime_type: string }[];
+};
+/** The PEC of a notice as it would leave: the notice PDF and one ZIP with its other files. */
+export type PecPreview = {
+  notice: { id: string; status: string; notice_number: string | null; tax_code: string; name: string; frozen: boolean };
+  account: PecAccount; official_recipient: string | null; official_recipient_issue: string | null;
+  template: { id: string; version: number } | null; subject: string; body: string; packaging: string;
+  primary: PecPreviewFile; files: PecPreviewFile[]; package: PecPackage | null;
+  sizes: { sources: number; mime: number | null; max_bytes: number }; blocks: string[]; preview_fingerprint: string;
+};
+export type PecTestOptions = { enabled: boolean; reason: string | null; recipients: string[]; accounts: PecAccount[] };
+export type PecTestReceipt = { id: string; kind: string; created_at: string; occurred_at: string | null; reason: string | null };
+/** A real test PEC, never a notification: its state comes from the worker and the receipts. */
+export type PecTest = {
+  id: string; notice_id: string; created_at: string; actor: string; account_id: string; recipient: string; notice_status: string;
+  state: string; state_label: string; error_code: string | null; subject: string; package_sha256: string | null; mime_size: number;
+  snapshot_fingerprint: string; receipts?: PecTestReceipt[];
+};

@@ -9,7 +9,15 @@ from dataclasses import dataclass
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
-from . import eligibility_override, recipient_copies, ruolo_source, scarichi_source, store
+from . import (
+    eligibility_override,
+    modes,
+    recipient_copies,
+    ruolo_source,
+    scarichi_source,
+    scarichi_test_source,
+    store,
+)
 from .notice_attachment_name import primary_filename
 from .policy import MAX_BYTES, Conflict
 
@@ -140,7 +148,16 @@ def verify(db, value, actor_id):
 
 
 def verify_delivery(db, value, actor_id):
-    return get(value.source_module).verify_delivery(db, value, actor_id)
+    return _delivery_source(value).verify_delivery(db, value, actor_id)
+
+
+def _delivery_source(value):
+    """Test PECs exist only for Scarichi notices and have their own checks."""
+    if not modes.is_test(value):
+        return get(value.source_module)
+    if value.source_module != scarichi_source.MODULE:
+        raise Conflict("Comunicazione di prova non prevista per questo modulo")
+    return scarichi_test_source.TestSource
 
 
 def check_limits(source, sizes):

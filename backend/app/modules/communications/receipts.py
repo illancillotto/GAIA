@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeEvidence
 
-from . import store
+from . import modes, store
 from .models import CommunicationMessage, CommunicationReceipt
 from .policy import now, sha256
 from .receipt_details import record_pending
@@ -86,7 +86,17 @@ def _apply(db, message, receipt):
 
         if target in TRANSITIONS[message.state]:
             store.transition(db, message, target, receipt_id=str(receipt.id))
-    _register_evidence(db, message, receipt)
+    _official_evidence(db, message, receipt)
+
+
+def official_attempt(db, message):
+    """A test PEC is never a notification attempt in the Register."""
+    return None if modes.is_test(message) else register_attempt(db, message)
+
+
+def _official_evidence(db, message, receipt):
+    if not modes.is_test(message):
+        _register_evidence(db, message, receipt)
 
 
 def register_attempt(db, message):

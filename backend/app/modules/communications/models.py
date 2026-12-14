@@ -88,12 +88,23 @@ class CommunicationMessage(Base):
         UniqueConstraint("active_key", "channel", name="uq_comm_active_notice_channel"),
         CheckConstraint("version > 0", name="ck_comm_message_version"),
         CheckConstraint("channel IN ('pec','email')", name="ck_comm_message_channel"),
+        CheckConstraint("mode IN ('official','test')", name="ck_comm_message_mode"),
+        CheckConstraint(
+            "mode = 'test' OR document_id IS NOT NULL", name="ck_comm_message_document"
+        ),
+        CheckConstraint("mode = 'official' OR active_key IS NULL", name="ck_comm_message_test_key"),
+        CheckConstraint(
+            "packaging IN ('pdf_parts','pdf_zip_v1')", name="ck_comm_message_packaging"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     source_module: Mapped[str] = mapped_column(String(40), default="ruolo")
     source_entity_id: Mapped[UUID] = mapped_column(Uuid, index=True)
-    document_id: Mapped[UUID] = mapped_column(ForeignKey("ruolo_notice_documents.id"), index=True)
+    # Test messages of a draft notice have no Register document.
+    document_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("ruolo_notice_documents.id"), index=True
+    )
     notice_number: Mapped[str] = mapped_column(String(100), index=True)
     eligibility_override: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     active_key: Mapped[str | None] = mapped_column(String(100))
@@ -111,6 +122,13 @@ class CommunicationMessage(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_by: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
     technical_id: Mapped[str | None] = mapped_column(String(200), unique=True)
+    # "test" messages are never notifications; see modes.py.
+    mode: Mapped[str] = mapped_column(String(12), default="official", server_default="official")
+    # "pdf_parts": one PDF per part; "pdf_zip_v1": the notice PDF plus one ZIP of the others.
+    packaging: Mapped[str] = mapped_column(
+        String(20), default="pdf_parts", server_default="pdf_parts"
+    )
+    package_filename: Mapped[str | None] = mapped_column(String(160))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

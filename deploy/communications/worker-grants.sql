@@ -19,7 +19,8 @@ GRANT SELECT ON
     ruolo_notice_documents, ruolo_notice_positions, ruolo_notice_attempts,
     ruolo_notice_evidence, ruolo_notice_notifications, ruolo_notice_recoveries,
     ruolo_notice_import_batches, ruolo_notice_import_rows,
-    ruolo_notice_generation_revision, step_documenti, step_ruolo_links
+    ruolo_notice_generation_revision, step_documenti, step_ruolo_links,
+    ruolo_scarichi_pec_tests
 TO communications_worker;
 GRANT SELECT (avviso_id, payment_id) ON ruolo_cumulative_positions TO communications_worker;
 GRANT INSERT, UPDATE ON communication_accounts, communication_controls,

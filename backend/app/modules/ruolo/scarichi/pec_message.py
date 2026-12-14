@@ -23,8 +23,8 @@ PROPOSED = {
         "Spett.le {nome},\n\n"
         "si trasmette in allegato l'avviso n. {numero_avviso} (prot. {protocollo}), relativo ai "
         "contributi di scarico per {anni}, per un totale di euro {totale}.\n\n"
-        "Sono allegati la planimetria e il dettaglio delle aree. Le modalità di pagamento sono "
-        "indicate nell'avviso.\n\n"
+        "La planimetria e il dettaglio delle aree sono nell'archivio ZIP allegato. Le modalità "
+        "di pagamento sono indicate nell'avviso.\n\n"
         "Distinti saluti\n"
         "Consorzio di Bonifica dell'Oristanese"
     ),

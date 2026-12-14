@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.models.application_user import ApplicationUser
 from app.services.permission_resolver import can_access_section
 
+from . import modes
 from .mailbox_jobs import copy_status
 from .models import (
     CommunicationAccount,
@@ -35,7 +36,7 @@ def _dispatches(db, user):
     return (
         _dispatch_fields(job, message, db, user)
         .join(message, message.id == job.message_id)
-        .where(job.kind.in_(("dispatch_pec", "dispatch_email")))
+        .where(job.kind.in_(("dispatch_pec", "dispatch_email")), modes.official(message.mode))
     )
 
 
@@ -97,7 +98,7 @@ def _receipts(user):
     )
     if user.role not in {"super_admin", "admin"}:
         query = query.where(receipt.message_id.is_not(None), receipt.classification == "matched")
-    return query
+    return modes.without_test_receipts(query)
 
 
 class RegisterFilters(BaseModel):

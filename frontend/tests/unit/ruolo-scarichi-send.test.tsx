@@ -199,3 +199,18 @@ describe("Invio", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Servizio fermo");
   });
 });
+
+describe("conferma dell'invio", () => {
+  it.each([
+    [{ packaging: "pdf_zip_v1" }, "l'archivio ZIP con 1 allegati"],
+    [{ packaging: "pdf_zip_v1", attachments: [{ id: "p-a", filename: "avviso.pdf" }] }, "nessun altro allegato"],
+  ])("%#: names what travels with the notice", async (extra, text) => {
+    api.sendScarichi.mockImplementation(async (_token: string, method: string, path: string) => (method === "POST" ? message(path.split("/")[2], extra) : {}));
+    show();
+    await openFirst();
+    await dialog("Abate");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invia PEC" })).toBeEnabled());
+    click("Invia PEC");
+    expect(screen.getByRole("group", { name: "Conferma invio" })).toHaveTextContent(`e ${text} parte subito`);
+  });
+});
