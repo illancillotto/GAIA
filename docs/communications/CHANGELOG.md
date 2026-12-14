@@ -1,4 +1,9 @@
 # Changelog
+## 14 dicembre 2026 · Permessi del worker per le PEC scarichi
+
+- `worker-grants.sql` concede al ruolo `communications_worker` la lettura di avvisi, posizioni, paganti, allegati e allegati congelati degli scarichi, oltre alle PEC di prova, e `UPDATE (id)` su `ruolo_scarichi_notices`: PostgreSQL lo richiede per il `FOR SHARE` con cui il worker blocca l'avviso prima dell'invio; `id` è referenziato da quattro chiavi esterne e non può cambiare.
+- In produzione gli stessi permessi sono stati concessi il 14/12/2026 su autorizzazione esplicita. Prima il worker si sarebbe fermato con `permission denied` su ogni PEC scarichi.
+
 ## 9 dicembre 2026 · PEC ed email sempre inviabili con conferma
 
 - I blocchi gestionali di PEC ed email diventano avvisi: ogni operatore con la gestione dei tributi li vede in un riquadro arancione e invia dopo una conferma esplicita, con nota facoltativa. Non serve più la deroga del super admin.

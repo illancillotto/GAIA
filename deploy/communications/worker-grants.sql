@@ -20,12 +20,16 @@ GRANT SELECT ON
     ruolo_notice_evidence, ruolo_notice_notifications, ruolo_notice_recoveries,
     ruolo_notice_import_batches, ruolo_notice_import_rows,
     ruolo_notice_generation_revision, step_documenti, step_ruolo_links,
-    ruolo_scarichi_pec_tests
+    ruolo_scarichi_notices, ruolo_scarichi_notice_positions, ruolo_scarichi_payers,
+    ruolo_scarichi_attachments, ruolo_scarichi_notice_attachments, ruolo_scarichi_pec_tests
 TO communications_worker;
 GRANT SELECT (avviso_id, payment_id) ON ruolo_cumulative_positions TO communications_worker;
 GRANT INSERT, UPDATE ON communication_accounts, communication_controls,
     communication_messages, communication_jobs, communication_attempts TO communications_worker;
 GRANT UPDATE ON ruolo_notice_generation_revision TO communications_worker;
+-- The scarichi source locks the notice with FOR SHARE, which PostgreSQL allows only with
+-- UPDATE on at least one column: id is referenced by four foreign keys, so it cannot change.
+GRANT UPDATE (id) ON ruolo_scarichi_notices TO communications_worker;
 GRANT INSERT ON communication_events, communication_receipts,
     ruolo_notice_attempts, ruolo_notice_evidence TO communications_worker;
 -- No DELETE, no DDL, no UPDATE of tax data or imported evidence.

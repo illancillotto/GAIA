@@ -436,6 +436,13 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
             with pytest.raises(sa.exc.DBAPIError) as denied, connection.begin_nested():
                 connection.exec_driver_sql("SELECT password_hash FROM application_users")
             assert denied.value.orig.sqlstate == "42501"
+            connection.exec_driver_sql("SELECT id FROM ruolo_scarichi_notices FOR SHARE")
+            assert (
+                connection.scalar(
+                    sa.text("SELECT has_column_privilege(current_user, 'ruolo_scarichi_notices', 'tax_code', 'UPDATE')")
+                )
+                is False
+            )
     finally:
         with engine.begin() as connection:
             connection.exec_driver_sql(f'DROP OWNED BY "{role}"')
