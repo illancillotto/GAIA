@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { PecStatus, ScarichiRecipient, SubjectPlan } from "@/types/ruolo-scarichi";
+import { ExtraPecsCell } from "./extra-pecs";
 import { Card, ErrorNote, ReasonButton, Table, useCommand, useResource, type Command } from "./shared";
 import type { DetailProps } from "./year-detail";
 
@@ -46,7 +47,7 @@ export function RecipientsPanel({ access, detail, revision, onChange }: DetailPr
     </ul>}
     {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} onClick={preview}>Crea/collega anagrafiche</button>}
     {plans && <SubjectsPreview plans={plans} busy={command.busy} onConfirm={confirm} onCancel={() => setPlans(null)} />}
-    {data && <Table head={["Contribuente", "PEC", "Indirizzo postale", "Allegati", "Azioni"]}>
+    {data && <Table head={["Contribuente", "PEC", "PEC aggiuntive", "Indirizzo postale", "Allegati", "Azioni"]}>
       {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} token={access.token} canApprove={access.canApprove} canManage={access.canManage} command={command} />)}
     </Table>}
   </Card>;
@@ -77,11 +78,8 @@ function RecipientRow({ row, path, token, canApprove, canManage, command }: RowP
   const province = (reason: string) => void command.run(() => sendScarichi(token, "PUT", `${path}/${row.tax_code}/province`, { province: row.suggested_province, reason }));
   return <tr>
     <td>{row.name}<br /><small>{row.tax_code}</small>{row.hold_reason && <small className="block text-amber-700">Sospeso: {row.hold_reason}</small>}</td>
-    <td><Badge status={row.pec_status} />
-      {row.pec && <small className="block">Excel: {row.pec}</small>}
-      {row.utenze_pec && <small className="block">Utenze: {row.utenze_pec}</small>}
-      {row.utenze_email && <small className="block">Email: {row.utenze_email}</small>}
-    </td>
+    <PecCell row={row} />
+    <ExtraPecsCell row={row} token={token} canApprove={canApprove} command={command} />
     <PostalCell row={row} canManage={canManage} busy={command.busy} onProvince={province} />
     <td>{row.attachments.detail} dettagli · {row.attachments.map} mappe · {row.attachments.other} altri</td>
     <td>{canApprove && row.pec_status === "different" && <div className="flex flex-wrap gap-2">
@@ -89,6 +87,14 @@ function RecipientRow({ row, path, token, canApprove, canManage, command }: RowP
       <ReasonButton label="Usa PEC Utenze" busy={command.busy} onConfirm={(reason) => decide("utenze", reason)} />
     </div>}</td>
   </tr>;
+}
+
+function PecCell({ row }: { row: ScarichiRecipient }) {
+  return <td><Badge status={row.pec_status} />
+    {row.pec && <small className="block">Excel: {row.pec}</small>}
+    {row.utenze_pec && <small className="block">Utenze: {row.utenze_pec}</small>}
+    {row.utenze_email && <small className="block">Email: {row.utenze_email}</small>}
+  </td>;
 }
 
 /** Poste needs the province: GAIA proposes the one of the address town, an editor confirms it. */

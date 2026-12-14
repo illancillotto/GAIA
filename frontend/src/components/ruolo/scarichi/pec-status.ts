@@ -30,3 +30,22 @@ export function pecStatus(notice: ScarichiNotice, row: DispatchRow | undefined):
   if (!notice.protocol_reference) return todo("Manca il protocollo", AMBER);
   return todo("Pronto", "bg-slate-100 text-slate-700");
 }
+
+/** Additional PECs still to write: none yet, or the last one failed. */
+export function extrasToWrite(row: DispatchRow | undefined): number {
+  return (row?.extras ?? []).filter((extra) => !extra.message || extra.message.state === "failed").length;
+}
+
+/** «Altre PEC: 1 di 2 consegnate · 1 da scrivere», apart from the state of the notice. */
+export function extrasSummary(row: DispatchRow | undefined): string | null {
+  const extras = row?.extras ?? [];
+  if (extras.length === 0) return null;
+  const delivered = extras.filter((extra) => extra.message?.state === "delivered").length;
+  const missing = extrasToWrite(row);
+  return `Altre PEC: ${delivered} di ${extras.length} consegnate${missing ? ` · ${missing} da scrivere` : ""}`;
+}
+
+/** The state of one message in words, written or sent. */
+export function messageLabel(state: string): string {
+  return OPEN.has(state) ? "PEC scritta, da inviare" : (SENT[state]?.[0] ?? state);
+}

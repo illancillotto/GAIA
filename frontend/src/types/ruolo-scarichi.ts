@@ -86,7 +86,17 @@ export type ScarichiRecipient = {
   /** Province of the address town from the comuni table, when missing and unambiguous. */
   suggested_province: string | null;
   attachments: Record<AttachmentKind, number>; hold_reason: string | null;
+  /** Active additional PECs of the taxpayer, valid for every year. */
+  extra_pecs: ExtraPec[];
 };
+
+/** An additional PEC (e.g. a liquidator): it receives the same notice PEC as additional evidence. */
+export type ExtraPec = {
+  id: string; tax_code: string; address: string; label: string; reference: string; reason: string; state: "active" | "revoked";
+  actor_id: number; created_at: string; revoked_by: number | null; revoked_at: string | null; revoke_reason: string | null;
+};
+/** An active additional PEC of a notice and its latest message, if any. */
+export type ExtraDispatch = { id: string; address: string; label: string; message: { id: string; state: string } | null };
 
 export type SubjectPlan = {
   tax_code: string; name: string; action: "link" | "create_company" | "create_person" | "manual";
@@ -110,7 +120,11 @@ export type NoticeDelivery = {
 /** The common PEC text, with placeholders; `saved` is false while it is only proposed. */
 export type PecMessage = { subject: string; body: string; saved: boolean };
 /** Where the sending of one final notice stands. */
-export type DispatchRow = { notice_id: string; message: { id: string; state: string } | null; poste: string | null; blocker: string | null };
+export type DispatchRow = {
+  notice_id: string; message: { id: string; state: string } | null; poste: string | null; blocker: string | null;
+  /** Additional PECs: they never change the state of the notice, which follows its main PEC. */
+  extras?: ExtraDispatch[];
+};
 export type DispatchOverview = { message_saved: boolean; items: DispatchRow[] };
 
 /** One draft proposed for the selected years: only the years the payer owes. */
