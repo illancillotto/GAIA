@@ -121,6 +121,18 @@ def register_attempt(db, message):
     return attempt
 
 
+def _evidence_json(message, receipt):
+    """The receipt, and which address it proves: the main PEC or an additional one."""
+    return {
+        "receipt_id": str(receipt.id),
+        "sha256": receipt.sha256,
+        "technical_id": receipt.correlated_id,
+        "recipient": message.recipient,
+        "purpose": message.purpose,
+        "legal_effect": "requires_review",
+    }
+
+
 def _register_evidence(db, message, receipt):
     attempt = register_attempt(db, message)
     # Append evidence without modifying any legal evaluation or imported inCASS row.
@@ -133,11 +145,6 @@ def _register_evidence(db, message, receipt):
             kind=f"{message.channel}_{receipt.kind}",
             occurred_on=receipt.occurred_at.date() if receipt.occurred_at else None,
             reference=f"communications/receipts/{receipt.id}",
-            original_json={
-                "receipt_id": str(receipt.id),
-                "sha256": receipt.sha256,
-                "technical_id": receipt.correlated_id,
-                "legal_effect": "requires_review",
-            },
+            original_json=_evidence_json(message, receipt),
         )
     )

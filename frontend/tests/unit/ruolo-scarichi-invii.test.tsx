@@ -30,7 +30,7 @@ const FILES = { items: [
 ] };
 const RECIPIENT = {
   tax_code: PAYER.tax_code, name: PAYER.name, subject_id: "s1", pec: "excel@example.test", utenze_pec: "utenze@example.test", utenze_email: "info@example.test",
-  pec_status: "different", address: "Via Finta 1", city: "Paese", cap: "00000", province: "XX", postal_ready: true, suggested_province: null, attachments: { detail: 1, map: 2, other: 0 }, hold_reason: "riesame",
+  pec_status: "different", address: "Via Finta 1", city: "Paese", cap: "00000", province: "XX", postal_ready: true, suggested_province: null, attachments: { detail: 1, map: 2, other: 0 }, hold_reason: "riesame", extra_pecs: [] as unknown[],
 };
 const RECIPIENTS = { pec_status: { different: 1, unlinked: 1 }, items: [
   RECIPIENT,
@@ -246,6 +246,47 @@ describe("recipients", () => {
     expect(within(empty).getByRole("button", { name: "Conferma (0)" })).toBeDisabled();
     fireEvent.click(within(empty).getByRole("button", { name: "Annulla" }));
     expect(within(recipients).queryByRole("region", { name: "Anteprima anagrafiche" })).toBeNull();
+  });
+});
+
+const EXTRA = {
+  id: "e1", tax_code: PAYER.tax_code, address: "liquidatore@pec.example.test", label: "Liquidatore", reference: "Nota 12/2026", reason: "Liquidazione",
+  state: "active", actor_id: 1, created_at: "2026-12-14", revoked_by: null, revoked_at: null, revoke_reason: null,
+};
+
+describe("additional PECs", () => {
+  it("adds an additional PEC with role, reference and reason, and revokes it with a reason", async () => {
+    responses["/years/2024/recipients"] = { ...RECIPIENTS, items: [
+      { ...RECIPIENT, extra_pecs: [EXTRA] },
+      { ...RECIPIENT, tax_code: "00000000022", name: "Ente Pieno", extra_pecs: [EXTRA, { ...EXTRA, id: "e2" }, { ...EXTRA, id: "e3" }] },
+    ] };
+    const { recipients } = await openInvii();
+    expect(await within(recipients).findAllByText("Rif. Nota 12/2026")).toHaveLength(4);
+    expect(within(recipients).getAllByRole("button", { name: "Aggiungi PEC" })).toHaveLength(1);
+    fireEvent.click(within(recipients).getAllByRole("button", { name: "Ritira liquidatore@pec.example.test" })[0]);
+    fireEvent.change(within(recipients).getByLabelText("Motivazione: Ritira liquidatore@pec.example.test"), { target: { value: "chiusa" } });
+    fireEvent.click(within(recipients).getByRole("button", { name: "Conferma ritira liquidatore@pec.example.test" }));
+    await sent("DELETE", "/extra-pecs/e1", { reason: "chiusa" });
+    fireEvent.click(within(recipients).getByRole("button", { name: "Aggiungi PEC" }));
+    const form = within(recipients).getByRole("form", { name: "Nuova PEC aggiuntiva per Comune Finto" });
+    fireEvent.click(within(form).getByRole("button", { name: "Annulla" }));
+    fireEvent.click(within(recipients).getByRole("button", { name: "Aggiungi PEC" }));
+    const again = within(recipients).getByRole("form", { name: "Nuova PEC aggiuntiva per Comune Finto" });
+    const values: [string, string][] = [["Indirizzo PEC", " curatore@pec.example.test "], ["Ruolo (es. Liquidatore)", "Curatore"], ["Riferimento del documento", "Sentenza 3/2026"], ["Motivo", "Fallimento"]];
+    for (const [label, value] of values) fireEvent.change(within(again).getByLabelText(label), { target: { value } });
+    fireEvent.click(within(again).getByRole("button", { name: "Salva la PEC aggiuntiva" }));
+    await sent("POST", "/recipients/80000000011/extra-pecs", { address: "curatore@pec.example.test", label: "Curatore", reference: "Sentenza 3/2026", reason: "Fallimento" });
+    await waitFor(() => expect(within(recipients).queryByRole("form")).toBeNull());
+  });
+
+  it("shows additional PECs to users who cannot approve, without commands", async () => {
+    responses["/years/2024/recipients"] = { ...RECIPIENTS, items: [{ ...RECIPIENT, extra_pecs: [EXTRA] }] };
+    render(<YearDetail access={{ token: "token", canManage: true, canApprove: false }} year={2024} revision={0} onChange={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
+    const recipients = await screen.findByRole("region", { name: "Destinatari 2024" });
+    expect(await within(recipients).findByText("Rif. Nota 12/2026")).toBeInTheDocument();
+    expect(within(recipients).queryByRole("button", { name: "Aggiungi PEC" })).toBeNull();
+    expect(within(recipients).queryByRole("button", { name: /^Ritira/ })).toBeNull();
   });
 });
 

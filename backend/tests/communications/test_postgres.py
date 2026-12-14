@@ -36,7 +36,7 @@ from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocume
 from app.modules.ruolo.notice_revision_models import NoticeGenerationRevision
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.scarichi.models import TABLES as SCARICHI_TABLES
-from app.modules.ruolo.scarichi.models import ScarichiPecTest
+from app.modules.ruolo.scarichi.models import ScarichiExtraPec, ScarichiNotice, ScarichiPecTest
 from app.modules.ruolo.services.notice_revision import DEPENDENCY_TABLES
 
 from .conftest import account_input, metadata, pdf
@@ -85,6 +85,7 @@ def postgres(tmp_path):
                 migration("20261130_1600_communication_override.py").upgrade()
                 migration("20261201_1215_notice_recipient_copies.py").upgrade()
                 migration("20261213_2300_scarichi_pec_test.py").upgrade()
+                migration("20261214_1100_scarichi_pec_poste_guard.py").upgrade()
         factory = sessionmaker(engine, autoflush=False, expire_on_commit=False)
         with factory() as db:
             batch_item = seed_batch_item(db, tmp_path, content=pdf())
@@ -437,6 +438,7 @@ def test_worker_grants_allow_rbac_without_password_or_personal_data(postgres):
                 connection.exec_driver_sql("SELECT password_hash FROM application_users")
             assert denied.value.orig.sqlstate == "42501"
             connection.exec_driver_sql("SELECT id FROM ruolo_scarichi_notices FOR SHARE")
+            connection.exec_driver_sql("SELECT address, state FROM ruolo_scarichi_extra_pecs")
             assert (
                 connection.scalar(
                     sa.text("SELECT has_column_privilege(current_user, 'ruolo_scarichi_notices', 'tax_code', 'UPDATE')")
@@ -1124,3 +1126,129 @@ def test_message_mode_is_immutable_and_the_migration_roundtrips(postgres):
             "official",
             "pdf_parts",
         )
+
+
+SCARICHI_NUMBER = "220262400001"
+
+
+def _scarichi_messages(factory, message_id):
+    """A final scarichi notice with a PEC and a courtesy email draft, and an empty Poste lot."""
+    with factory() as db:
+        base = db.get(models.CommunicationMessage, message_id)
+        notice = ScarichiNotice(
+            notice_number=SCARICHI_NUMBER, tax_code="00000000099", name="Ente Finto",
+            total=1, status="final", template_version="t", pdf=b"", sha256="0" * 64, actor_id=1,
+        )
+        lot = PosteDispatchLot(title="Scarichi", created_by=1, postal_options={})
+        db.add_all([notice, lot])
+        db.flush()
+        ids = {"notice": notice.id, "lot": lot.id}
+        for channel in ("pec", "email"):
+            message = models.CommunicationMessage(
+                source_module="scarichi", source_entity_id=notice.id, document_id=base.document_id,
+                notice_number=SCARICHI_NUMBER, channel=channel, account_id=base.account_id,
+                account_digest=base.account_digest, sender=base.sender, recipient="a@example.org",
+                subject="Synthetic", body="Synthetic", source_digest="a" * 64, created_by=1,
+                state="draft", version=1,
+            )
+            db.add(message)
+            db.flush()
+            ids[channel] = message.id
+        db.commit()
+    return ids
+
+
+def _scarichi_letter(db, ids, status):
+    db.add(
+        PosteDispatchItem(
+            lot_id=ids["lot"],
+            scarichi_notice_id=ids["notice"],
+            notice_number=SCARICHI_NUMBER,
+            shipment_name=f"GAIA {SCARICHI_NUMBER}",
+            active_key=f"GAIA {SCARICHI_NUMBER}",
+            active_source_key=f"scarichi:{SCARICHI_NUMBER}",
+            status=status,
+            recipient={},
+            artifact=pdf(),
+            artifact_sha256=sha256(pdf()),
+            artifact_size=len(pdf()),
+        )
+    )
+
+
+def _reserve(db, message_id, suffix=""):
+    message = db.get(models.CommunicationMessage, message_id)
+    message.active_key, message.state = message.notice_number + suffix, "approved"
+
+
+def _outcome(factory, action):
+    with factory() as db:
+        try:
+            action(db)
+            db.commit()
+        except sa.exc.IntegrityError as exc:
+            db.rollback()
+            return str(exc.orig).splitlines()[0]
+    return "ok"
+
+
+def test_scarichi_pec_and_registered_letter_of_the_same_notice_coexist(postgres):
+    """The office allows PEC and raccomandata for the same scarichi notice (2026-12-09)."""
+    engine, factory, (_, _, message_id) = postgres
+    ids = _scarichi_messages(factory, message_id)
+    assert _outcome(factory, lambda db: _scarichi_letter(db, ids, "draft_created")) == "ok"
+    assert _outcome(factory, lambda db: _reserve(db, ids["pec"])) == "ok"
+    with factory() as db:
+        db.execute(sa.delete(PosteDispatchItem))
+        db.commit()
+    # Approved and even delivered, the PEC does not stop a new letter.
+    update = sa.text("UPDATE communication_messages SET state = 'delivered' WHERE id = :id")
+    assert _outcome(factory, lambda db: db.execute(update, {"id": ids["pec"]})) == "ok"
+    assert _outcome(factory, lambda db: _scarichi_letter(db, ids, "address_pending")) == "ok"
+    # PEC and courtesy email still exclude each other, as for the Ruolo notices.
+    assert _outcome(factory, lambda db: _reserve(db, ids["email"])) == "Notice already reserved"
+    guard = migration("20261214_1100_scarichi_pec_poste_guard.py")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        guard.downgrade()
+    with factory() as db:
+        db.execute(sa.delete(PosteDispatchItem))
+        db.commit()
+    blocked = _outcome(factory, lambda db: _scarichi_letter(db, ids, "address_pending"))
+    assert blocked == "Notice reserved by Communications"
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        guard.upgrade()
+    assert _outcome(factory, lambda db: _scarichi_letter(db, ids, "address_pending")) == "ok"
+
+
+def test_additional_pecs_reserve_apart_and_courtesy_email_still_excludes_them(postgres):
+    _, factory, (_, _, message_id) = postgres
+    ids = _scarichi_messages(factory, message_id)
+    assert _outcome(factory, lambda db: _reserve(db, ids["email"])) == "ok"
+    blocked = _outcome(factory, lambda db: _reserve(db, ids["pec"], " Pabc"))
+    assert blocked == "Notice already reserved"
+
+
+def test_extra_pecs_migration_roundtrips_with_one_active_address_per_taxpayer(postgres):
+    engine, factory, _ = postgres
+    change = migration("20261214_1000_scarichi_extra_pecs.py")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        change.downgrade()
+        assert "ruolo_scarichi_extra_pecs" not in sa.inspect(connection).get_table_names()
+        change.upgrade()
+
+    def extra(state="active"):
+        return ScarichiExtraPec(
+            tax_code="00000000099", address="liquidatore@pec.example.org", label="Liquidatore",
+            reference="Nota", reason="Motivo", actor_id=1, state=state,
+        )
+
+    with factory() as db:
+        db.add_all([extra(), extra("revoked"), extra("revoked")])
+        db.commit()
+        db.add(extra())
+        with pytest.raises(sa.exc.IntegrityError):
+            db.commit()
+        db.rollback()
+        db.add(extra("altro"))
+        with pytest.raises(sa.exc.IntegrityError, match="ck_scarichi_extra_pec_state"):
+            db.commit()

@@ -133,6 +133,13 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
    - **Invia PEC** si attiva quando tutti i documenti sono stati mostrati e chiede una
      conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
    - **Avviso successivo** passa al prossimo avviso da inviare.
+   - **Altre PEC**: se il contribuente ha PEC aggiuntive, la finestra le elenca con il
+     loro stato. **Scrivi PEC a …** prepara un messaggio separato con lo stesso oggetto,
+     testo e PDF della PEC principale; **Torna alla PEC principale** riapre quella. La
+     conferma dell'invio nomina indirizzo e ruolo. Le PEC aggiuntive partono anche se la
+     principale manca o è da decidere (la finestra lo segnala), ma l'avviso risulta
+     notificato solo con la consegna alla PEC principale: nell'elenco il loro stato è a
+     parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere»).
    - **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
      che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
      ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
@@ -240,7 +247,12 @@ Prima di tutto, in **Gestione dati → Annualità**, nell'anno, scheda **Invii**
    crea i soggetti mancanti in Utenze solo dopo la conferma; i privati il cui
    nome non torna con il codice fiscale vanno creati a mano. Se la PEC
    dell'Excel e quella di Utenze sono diverse, un admin sceglie quale usare
-   indicando il motivo.
+   indicando il motivo. Nella colonna **PEC aggiuntive** chi ha il permesso di
+   approvazione aggiunge fino a 3 indirizzi in più (liquidatore, curatore…) con
+   **Aggiungi PEC**: indirizzo, ruolo, riferimento del documento e motivo, tutti
+   obbligatori. Valgono per tutte le annualità del contribuente e non entrano in
+   Utenze. **Ritira** chiede il motivo: le PEC già partite restano nello storico,
+   quelle scritte e non ancora partite non partono più.
 
 Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
 
@@ -264,6 +276,9 @@ inviato non si può più annullare.
 | «Chromium non disponibile» | Verifica il browser nel container backend |
 | «PEC da decidere» | Scegli la PEC in Invii → Destinatari |
 | «Contribuente senza PEC» | Usa la raccomandata |
+| «PEC aggiuntiva ritirata o non registrata per il contribuente» | La PEC aggiuntiva è stata ritirata: il messaggio non parte. Riaggiungila in Invii → Destinatari se serve |
+| «L'indirizzo è ora la PEC principale» | Usa la PEC dell'avviso: l'indirizzo non è più aggiuntivo |
+| «Al massimo 3 PEC aggiuntive attive per contribuente» | Ritira una PEC aggiuntiva prima di aggiungerne un'altra |
 | Indirizzo postale «Incompleto» | Leggi «Manca: …» in Invii → Destinatari; per la provincia usa *Usa provincia XX* o la scheda del contribuente |
 | «Classificare il contribuente come Comune, altro ente o privato» | Classificalo nel dettaglio dell'anno, scheda Riparto |
 | «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Scrivi quel testo in Prepara gli avvisi, passaggio 2 |
@@ -282,7 +297,10 @@ inviato non si può più annullare.
    `notice_text_ente` e `notice_text_privato` dell'anno; i contribuenti già privati
    diventano `privato`, i pubblici tornano da classificare).
    `20261210_1600` per il secondo indirizzo postale (cinque colonne `second_*` del
-   contribuente, vuote).
+   contribuente, vuote). `20261214_1000` per le PEC aggiuntive (nuova tabella
+   `ruolo_scarichi_extra_pecs`) e `20261214_1100` per PEC e raccomandata dello
+   stesso avviso (funzione del trigger `gaia_comm_cross_channel`); il worker
+   communications deve leggere la nuova tabella (`deploy/communications/worker-grants.sql`).
 3. Per la PEC: aggiungere `scarichi` agli `allowed_modules` dell'account PEC e
    verificare il limite di dimensione del gestore (fino a ~135 MB di messaggio).
 4. `make bootstrap-sections` per i tre permessi.

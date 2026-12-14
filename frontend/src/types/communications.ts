@@ -8,6 +8,8 @@ export type Communication = {
   attachments: Attachment[];
   /** `pdf_zip_v1`: the notice PDF, then one ZIP with every other file. */
   packaging?: string;
+  /** "pec_additional": a scarichi notice PEC to an additional address of the taxpayer. */
+  purpose?: string;
 };
 export type Account = { id: string; name: string; channel: Channel; provider: string; sender: string; paused: boolean; max_bytes: number };
 export type Candidate = {

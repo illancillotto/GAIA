@@ -8,16 +8,17 @@ import { DispatchStatus } from "@/components/communications/dispatch-status";
 import { MessageBodyEditor } from "@/components/communications/message-body-editor";
 import { submitCommand, useComposer } from "@/components/communications/use-composer";
 import type { Communication } from "@/types/communications";
-import type { ScarichiNotice } from "@/types/ruolo-scarichi";
+import type { DispatchRow, ExtraDispatch, ScarichiNotice } from "@/types/ruolo-scarichi";
 import { messagePath } from "./notice-dispatch";
 import { useDialog } from "./notice-preview";
+import { currentExtra, PecExtras, whom } from "./pec-extras";
 import { ErrorNote, euro, useCommand, type Command } from "./shared";
 import type { PecDraft } from "./use-pec-draft";
 
-type Props = { token: string; notice: ScarichiNotice; draft: PecDraft; onNext: (() => void) | null; onClose: () => void; onSent: () => void };
+type Props = { token: string; notice: ScarichiNotice; row?: DispatchRow; draft: PecDraft; onNext: (() => void) | null; onClose: () => void; onSent: () => void };
 
 /** «Scrivi PEC»: the notice and its files on the left, the message on the right, one payer at a time. */
-export function PecDialog({ token, notice, draft, onNext, onClose, onSent }: Props) {
+export function PecDialog({ token, notice, row, draft, onNext, onClose, onSent }: Props) {
   const [dirty, setDirty] = useState(false);
   const [warned, setWarned] = useState(false);
   // A text being written is never thrown away by a single click.
@@ -38,15 +39,16 @@ export function PecDialog({ token, notice, draft, onNext, onClose, onSent }: Pro
           <button type="button" className="btn-primary" autoFocus onClick={() => leave(onClose)}>Chiudi</button>
         </div>
       </header>
+      <PecExtras row={row} current={message} busy={draft.command.busy} onMain={() => leave(() => draft.open(notice, row))} onExtra={(extra) => leave(() => draft.openExtra(notice, extra))} />
       {message
-        ? <PecComposer key={`${message.id}:${message.version}`} token={token} notice={notice} message={message} draft={draft} onDirty={setDirty} onSent={onSent} />
-        : <PecStart notice={notice} draft={draft} />}
+        ? <PecComposer key={`${message.id}:${message.version}`} token={token} notice={notice} message={message} extra={currentExtra(row, message)} draft={draft} onDirty={setDirty} onSent={onSent} />
+        : <PecStart notice={notice} blocker={row?.blocker ?? null} draft={draft} />}
     </div>
   </div>;
 }
 
 /** Before the message exists: the protocol, or a new attempt after an error. */
-function PecStart({ notice, draft }: { notice: ScarichiNotice; draft: PecDraft }) {
+function PecStart({ notice, blocker, draft }: { notice: ScarichiNotice; blocker: string | null; draft: PecDraft }) {
   const { command } = draft;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -60,13 +62,14 @@ function PecStart({ notice, draft }: { notice: ScarichiNotice; draft: PecDraft }
       <label className="block text-sm">Protocollo (numero e data)<input name="reference" required maxLength={160} className="form-control w-full" /></label>
       <button type="submit" className="btn-primary" disabled={command.busy}>Registra e scrivi la PEC</button>
     </form>}
-    {notice.protocol_reference && !command.busy && <button type="button" className="btn-primary" onClick={() => draft.write(notice)}>Scrivi la PEC</button>}
+    {blocker && <p role="status" className="text-sm text-amber-800">PEC principale: {blocker}.</p>}
+    {notice.protocol_reference && !blocker && !command.busy && <button type="button" className="btn-primary" onClick={() => draft.write(notice)}>Scrivi la PEC</button>}
   </div>;
 }
 
-type ComposerProps = { token: string; notice: ScarichiNotice; message: Communication; draft: PecDraft; onDirty: (dirty: boolean) => void; onSent: () => void };
+type ComposerProps = { token: string; notice: ScarichiNotice; message: Communication; extra?: ExtraDispatch; draft: PecDraft; onDirty: (dirty: boolean) => void; onSent: () => void };
 
-function PecComposer({ token, notice, message, draft, onDirty, onSent }: ComposerProps) {
+function PecComposer({ token, notice, message, extra, draft, onDirty, onSent }: ComposerProps) {
   const composer = useComposer({ token, message, canEdit: true, onChange: draft.setMessage });
   const command = useCommand(onSent);
   const { form, editable, dirty, status } = composer;
@@ -83,7 +86,7 @@ function PecComposer({ token, notice, message, draft, onDirty, onSent }: Compose
       </fieldset>
       <ErrorNote error={status.error || command.error || draft.command.error} />
       {editable
-        ? <PecActions notice={notice} message={message} draft={draft} composer={composer} busy={busy} command={command} token={token} />
+        ? <PecActions notice={notice} message={message} extra={extra} draft={draft} composer={composer} busy={busy} command={command} token={token} />
         : <p role="status" className="text-sm"><DispatchStatus channel={message.channel} state={message.state} /> Puoi passare all&apos;avviso successivo: le ricevute arrivano da sole.</p>}
       <Link className="block text-sm underline" href={messagePath(message.id)}>Apri la pagina completa con storico e ricevute</Link>
     </aside>
@@ -97,9 +100,9 @@ function enclosed(message: Communication): string {
   return message.packaging === "pdf_zip_v1" ? `l'archivio ZIP con ${files} allegati` : `${files} allegati`;
 }
 
-type ActionsProps = { token: string; notice: ScarichiNotice; message: Communication; draft: PecDraft; composer: ReturnType<typeof useComposer>; busy: boolean; command: Command };
+type ActionsProps = { token: string; notice: ScarichiNotice; message: Communication; extra?: ExtraDispatch; draft: PecDraft; composer: ReturnType<typeof useComposer>; busy: boolean; command: Command };
 
-function PecActions({ token, notice, message, draft, composer, busy, command }: ActionsProps) {
+function PecActions({ token, notice, message, extra, draft, composer, busy, command }: ActionsProps) {
   const [asking, setAsking] = useState(false);
   const { dirty, ready, form } = composer;
   const send = () => void command.run(async () => {
@@ -109,7 +112,7 @@ function PecActions({ token, notice, message, draft, composer, busy, command }: 
     draft.setMessage(await submitCommand(token, approved, "dispatch", form));
   });
   if (asking) return <div role="group" aria-label="Conferma invio" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-    <p>La PEC con l&apos;avviso n. {notice.notice_number} e {enclosed(message)} parte subito per <strong>{message.recipient}</strong>. Dopo l&apos;invio non si può fermare.</p>
+    <p>La PEC con l&apos;avviso n. {notice.notice_number} e {enclosed(message)} parte subito per <strong>{message.recipient}</strong>{whom(message, extra)}. Dopo l&apos;invio non si può fermare.</p>
     <div className="flex gap-2">
       <button type="button" className="btn-primary" disabled={busy || !ready} onClick={send}>Sì, invia la PEC</button>
       <button type="button" className="btn-secondary" disabled={busy} onClick={() => setAsking(false)}>No, torna al testo</button>

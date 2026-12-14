@@ -17,6 +17,7 @@ Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
 | So.ge.a.or. | Mappe e dettaglio intestati a ENAC valgono per So.ge.a.or.: si assegnano a mano al suo codice fiscale (decisione del 2026-12-09) |
 | Ordine | Prima definitivo e protocollo, poi invio |
 | Importi | Gli admin inseriscono la somma da ripartire, la formula genera importi e avvisi |
+| PEC aggiuntive (14 dicembre 2026) | Fino a 3 indirizzi in più per contribuente (liquidatore, curatore…), ognuno con un proprio messaggio uguale alla PEC principale; la notifica si perfeziona con la consegna alla PEC principale. Vedi [PEC aggiuntive](#pec-aggiuntive) |
 
 ## Flusso
 
@@ -54,6 +55,7 @@ assegna al definitivo e non cambia più.
 | `ruolo_scarichi_attachments` | Mappe e dettagli: contenuto, hash, pagine, abbinamento, sostituzione |
 | `ruolo_scarichi_notice_attachments` | Allegati congelati con l'avviso definitivo |
 | `ruolo_poste_dispatch_items` | `batch_item_id` facoltativo, `scarichi_notice_id`: una sola sorgente |
+| `ruolo_scarichi_extra_pecs` | PEC aggiuntive per codice fiscale: indirizzo, ruolo, riferimento, motivo, stato `active`/`revoked` con autore, data e motivo del ritiro; una sola riga attiva per codice fiscale e indirizzo (indice unico parziale) |
 
 ## API
 
@@ -71,8 +73,11 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /years/{year}/recipients/subjects` | manage | Anteprima (`confirm: false`) e creazione dei soggetti mancanti |
 | `PUT /years/{year}/recipients/{tax_code}/province` | manage | Registra la provincia (due lettere) con motivo; la panoramica propone `suggested_province` dal comune di sede quando la tabella dei comuni dà una sola risposta |
 | `POST /years/{year}/recipients/{tax_code}/pec` | approve | Decide la PEC da usare quando Excel e Utenze differiscono |
+| `GET /recipients/{tax_code}/extra-pecs` | view | PEC aggiuntive del contribuente, attive e ritirate (`items`, `max_active` = 3) |
+| `POST /recipients/{tax_code}/extra-pecs` | approve | Registra una PEC aggiuntiva: `{address, label, reference, reason}`, tutti obbligatori; 201 |
+| `DELETE /extra-pecs/{id}` | approve | Ritira una PEC aggiuntiva: `{reason}` obbligatorio; lo storico resta |
 | `GET /notices/{id}/delivery` | view | Stato per canale di un avviso |
-| `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications` |
+| `POST /notices/{id}/pec` | approve | Crea la bozza PEC o email nel modulo `communications`; con `additional: true` e `recipient` la bozza per una PEC aggiuntiva |
 | `GET /pec/message` | view | Messaggio PEC comune (`subject`, `body`, `saved`); `saved: false` è il testo solo proposto |
 | `PUT /pec/message` | approve | Salva il messaggio: nuova versione approvata del modello `scarichi_avviso_pec`, la precedente è ritirata; le bozze già scritte non cambiano |
 | `GET /notices/{id}/pec/preview?account_id=` | approve | Anteprima della PEC: account, PEC ufficiale prevista (solo informativa), oggetto e testo con «BOZZA / NON PROTOCOLLATO» al posto di numero o protocollo mancanti, versione del modello, PDF dell'avviso, manifest dello ZIP, pesi (sorgenti, MIME misurato, limite dell'account), blocchi, `preview_fingerprint` |
@@ -83,7 +88,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /notices/{id}/pec/test` | approve | PEC di prova reale: `{account_id, recipient, expected_preview_fingerprint, idempotency_key}`; 201 con la prova accodata, la stessa chiave con la stessa richiesta restituisce la stessa prova, con richiesta diversa 409 |
 | `GET /notices/{id}/pec/tests` | approve | Prove dell'avviso, dalla più recente: data, autore, account, destinatario, stato e codice d'errore |
 | `GET /notices/{id}/pec/tests/{test_id}` | approve | Una prova con le ricevute (`receipts`, `pending`) |
-| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC non annullata, ultima raccomandata, motivo che blocca la PEC |
+| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC principale non annullata, ultima raccomandata, motivo che blocca la PEC, `extras` (PEC aggiuntive attive con l'ultimo messaggio) |
 | `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
 
@@ -190,7 +195,42 @@ account utilizzabili dall'utente per `scarichi` e i modelli approvati del modulo
 `GET /ruolo/scarichi/notices/{id}/delivery` restituisce lo stato della PEC
 (destinatario o blocco), i messaggi per canale con ultimo evento e ultima
 ricevuta, le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
-stato di notifica del Registro.
+stato di notifica del Registro. `extras` elenca le PEC aggiuntive attive con
+l'ultimo messaggio non annullato (`id`, `state`) ed `extras_missing` quante sono
+ancora da scrivere (nessun messaggio o ultimo fallito).
+
+## PEC aggiuntive
+
+Decisioni dell'ufficio del 14 dicembre 2026.
+
+| Tema | Regola |
+| --- | --- |
+| Valore | La notifica si perfeziona con la consegna alla PEC principale (Excel o decisa in Utenze); le PEC aggiuntive sono evidenze in più |
+| Stato dell'avviso | «Consegnato» dipende solo dalla PEC principale; le aggiuntive si mostrano a parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere») |
+| PEC principale mancante | Le aggiuntive partono anche se la principale manca o è «da decidere»; la finestra di scrittura lo segnala all'operatore |
+| Ambito | Salvate per codice fiscale, valgono per tutte le annualità; non entrano in Utenze |
+| Gestione | Con `ruolo.scarichi.approve`, motivo e riferimento del documento obbligatori; audit `extra_pec_add` ed `extra_pec_revoke` in `ruolo_scarichi_audit` sull'entità `payer:<CF>` |
+| Contenuto | Stesso oggetto, testo e PDF della PEC principale: la bozza parte dal testo della principale aperta, altrimenti dal messaggio comune |
+| Limite | Al massimo 3 PEC aggiuntive attive per contribuente; un indirizzo uguale a una PEC principale (Excel di qualsiasi anno o Utenze) è rifiutato |
+| Messaggi | Un messaggio PEC separato per ogni indirizzo, `purpose = "pec_additional"` (ammesso solo per `source_module = "scarichi"`); una sola comunicazione aperta per avviso e destinatario |
+| Unicità | `active_key` = `<numero avviso> P<sha256(indirizzo)[:12]>`: la PEC principale e ogni aggiuntiva si approvano e si inviano in modo indipendente |
+| Ritiro | Lo storico resta; un messaggio non ancora partito si ferma: il worker, prima dell'invio, verifica che l'indirizzo sia ancora attivo e non sia diventato la PEC principale (errore «PEC aggiuntiva ritirata o non registrata per il contribuente») |
+| Evidenze | Le ricevute vanno sul documento del Registro come per la principale; `original_json` riporta `recipient` e `purpose` |
+| Email di cortesia | Il blocco reciproco con la PEC resta quello dei ruoli: un'email di cortesia approvata ferma anche l'approvazione delle aggiuntive, un'aggiuntiva approvata non ferma l'email |
+
+### PEC e raccomandata dello stesso avviso
+
+La regola dell'ufficio ammette PEC e raccomandata per lo stesso avviso. Il
+trigger PostgreSQL `gaia_comm_cross_channel` (migrazioni 20261103_1200,
+20261130_1600, 20261201_1215) però, per gli scarichi, faceva bloccare a vicenda
+le due strade: una raccomandata non ancora spedita fermava l'approvazione della
+PEC («Notice reserved by Posta Online») e una PEC approvata, anche già
+consegnata, fermava la prenotazione della raccomandata («Notice reserved by
+Communications»). La migrazione `20261214_1100_scarichi_pec_poste_guard`
+esclude dal controllo PEC/Poste solo le righe scarichi (`source_module =
+'scarichi'` per i messaggi, `scarichi_notice_id` valorizzato per le voci Poste);
+i ruoli restano come prima. Il downgrade ripristina la funzione della
+20261201_1215.
 
 ## Raccomandate
 

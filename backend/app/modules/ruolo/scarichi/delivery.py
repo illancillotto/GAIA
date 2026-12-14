@@ -21,11 +21,12 @@ from app.modules.communications.policy import Conflict as MessageConflict
 from app.modules.communications.schemas import MessageCreate
 from app.modules.ruolo.notice_register_models import NoticeNotification
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
-from app.modules.ruolo.scarichi import pec_message, schemas
+from app.modules.ruolo.scarichi import extra_pecs, pec_message, schemas
 from app.modules.ruolo.scarichi.common import Conflict, plain
 from app.modules.ruolo.scarichi.models import ScarichiNotice
 
 MODULE = scarichi_source.MODULE
+ADDITIONAL = scarichi_source.ADDITIONAL
 CLOSED = ("cancelled", "failed")
 ACCOUNT_FIELDS = ("id", "name", "channel", "provider", "sender", "display_name", "paused", "max_bytes")
 
@@ -81,24 +82,49 @@ def _pec_state(db: Session, notice) -> dict:
         return {**found, "recipient": None, "blocker": str(exc)}
 
 
+def _extras(db: Session, notice, messages) -> list[dict]:
+    """Each active additional PEC with its latest message: evidence beside the notice PEC."""
+    sent = [row for row in messages if row.purpose == ADDITIONAL and row.state != "cancelled"]
+    items = []
+    for extra in extra_pecs.active(db, notice.tax_code):
+        own = [row for row in sent if row.recipient.strip().lower() == extra.address]
+        last = {"id": str(own[-1].id), "state": own[-1].state} if own else None
+        items.append(
+            {"id": str(extra.id), "address": extra.address, "label": extra.label, "message": last}
+        )
+    return items
+
+
+def _extra_state(db: Session, notice, messages) -> dict:
+    """The additional PECs, and how many are still to write: none yet, or the last one failed."""
+    extras = _extras(db, notice, messages)
+    missing = [row for row in extras if row["message"] is None or row["message"]["state"] == "failed"]
+    return {"extras": extras, "extras_missing": len(missing)}
+
+
+def _notification(db: Session, notice) -> str | None:
+    if notice.register_document_id is None:
+        return None
+    return db.scalar(
+        select(NoticeNotification.state).where(
+            NoticeNotification.document_id == notice.register_document_id
+        )
+    )
+
+
 def status(db: Session, notice_id: UUID) -> dict:
     notice = scarichi_source.notice(db, notice_id)
-    notification = None
-    if notice.register_document_id is not None:
-        notification = db.scalar(
-            select(NoticeNotification.state).where(
-                NoticeNotification.document_id == notice.register_document_id
-            )
-        )
-    messages = [_message(db, value) for value in _messages(db, notice.id)]
+    rows = _messages(db, notice.id)
+    messages = [_message(db, value) for value in rows]
     return {
         "notice_id": str(notice.id),
         "notice_number": notice.notice_number,
         "status": notice.status,
         "protocol_reference": notice.protocol_reference,
         "register_document_id": plain(notice.register_document_id),
-        "notification_state": notification,
+        "notification_state": _notification(db, notice),
         "pec": _pec_state(db, notice),
+        **_extra_state(db, notice, rows),
         "channels": {
             "pec": [row for row in messages if row["channel"] == "pec"],
             "email": [row for row in messages if row["channel"] == "email"],
@@ -108,8 +134,12 @@ def status(db: Session, notice_id: UUID) -> dict:
 
 
 def _outcome(db: Session, notice: ScarichiNotice) -> dict:
+    """The state of the notice follows its main PEC only; additional PECs travel apart."""
+    rows = _messages(db, notice.id)
     messages = [
-        row for row in _messages(db, notice.id) if row.channel == "pec" and row.state != "cancelled"
+        row
+        for row in rows
+        if row.channel == "pec" and row.purpose != ADDITIONAL and row.state != "cancelled"
     ]
     poste = [row["status"] for row in _poste(db, notice.id) if row["status"] != "cancelled"]
     return {
@@ -119,6 +149,7 @@ def _outcome(db: Session, notice: ScarichiNotice) -> dict:
         ),
         "poste": poste[-1] if poste else None,
         "blocker": _pec_state(db, notice)["blocker"],
+        "extras": _extras(db, notice, rows),
     }
 
 
@@ -131,13 +162,42 @@ def overview(db: Session) -> dict:
     }
 
 
-def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id: int):
-    """One open message per notice and channel; a failed or cancelled one can be redone."""
-    notice = scarichi_source.notice(db, notice_id)
+def _slot(channel: str, purpose: str, recipient: str) -> tuple:
+    """What an open message holds: its channel, and the address of an additional PEC."""
+    return channel, recipient.strip().lower() if purpose == ADDITIONAL else None
+
+
+def _purpose(body: schemas.PecInput) -> str:
+    if body.additional:
+        if body.channel != "pec" or not body.recipient:
+            raise Conflict("Per una PEC aggiuntiva indicare l'indirizzo PEC registrato")
+        return ADDITIONAL
+    return "pec_notice" if body.channel == "pec" else "courtesy"
+
+
+def _open_slot(db: Session, notice, body: schemas.PecInput, purpose: str) -> None:
+    slot = _slot(body.channel, purpose, body.recipient or "")
     rows = _messages(db, notice.id)
-    if any(row.channel == body.channel and row.state not in CLOSED for row in rows):
-        raise Conflict("Esiste già una comunicazione aperta per questo avviso e canale")
-    recipient = body.recipient or scarichi_source.default_recipient(db, notice, body.channel)
+    if any(_slot(r.channel, r.purpose, r.recipient) == slot for r in rows if r.state not in CLOSED):
+        raise Conflict("Esiste già una comunicazione aperta per questo avviso e destinatario")
+
+
+def _recipient(db: Session, notice, body: schemas.PecInput, purpose: str) -> str:
+    if purpose != ADDITIONAL:
+        return body.recipient or scarichi_source.default_recipient(db, notice, body.channel)
+    try:
+        scarichi_source.check_additional(db, notice, body.recipient)
+    except MessageConflict as exc:
+        raise Conflict(str(exc)) from exc
+    return body.recipient
+
+
+def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id: int):
+    """One open message per notice and channel, or per additional PEC; closed ones can be redone."""
+    notice = scarichi_source.notice(db, notice_id)
+    purpose = _purpose(body)
+    _open_slot(db, notice, body, purpose)
+    recipient = _recipient(db, notice, body, purpose)
     payload = MessageCreate(
         source_module=MODULE,
         source_entity_id=notice.id,
@@ -147,7 +207,7 @@ def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id:
         subject=body.subject,
         body=body.body,
         template_id=pec_message.template_id(db, body),
-        purpose="pec_notice" if body.channel == "pec" else "courtesy",
+        purpose=purpose,
     )
     value = outbox.create(db, payload, actor_id)
     return store.detail(db, value)
