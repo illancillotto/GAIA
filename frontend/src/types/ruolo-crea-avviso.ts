@@ -50,6 +50,8 @@ export type SubjectType = "person" | "company";
 
 export type SubjectCreate = {
   subject_type: SubjectType;
+  /** Person without codice fiscale: GAIA assigns a fictitious one (CODFISCASS + 6 digits). */
+  codice_provvisorio?: boolean;
   codice_fiscale?: string | null;
   partita_iva?: string | null;
   cognome?: string | null;

@@ -132,9 +132,13 @@ class SubjectOption(_Out):
 
 
 class SubjectCreate(BaseModel):
-    """A person needs cognome, nome and a valid codice fiscale; a company ragione sociale and P.IVA."""
+    """A person needs cognome, nome and a valid codice fiscale; a company ragione sociale and P.IVA.
+
+    A person without codice fiscale can ask for a provisional one (codice_provvisorio, CODFISCASS +
+    6 digits); a company keeps its mandatory P.IVA."""
 
     subject_type: SubjectType
+    codice_provvisorio: bool = False
     codice_fiscale: TaxCode | None = None
     partita_iva: VatNumber | None = None
     cognome: Short | None = None
@@ -149,6 +153,12 @@ class SubjectCreate(BaseModel):
     @model_validator(mode="after")
     def _required_by_type(self):
         fields, message = _REQUIRED_BY_TYPE[self.subject_type]
+        if self.codice_provvisorio:
+            if self.subject_type != "person":
+                raise ValueError("Il codice provvisorio è solo per le persone fisiche")
+            if self.codice_fiscale:
+                raise ValueError("Con il codice fiscale non serve il codice provvisorio")
+            fields = tuple(field for field in fields if field != "codice_fiscale")
         if not all(getattr(self, field) for field in fields):
             raise ValueError(message)
         return self

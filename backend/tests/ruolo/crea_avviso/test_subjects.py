@@ -305,3 +305,64 @@ def test_tax_key_prefers_codice_fiscale() -> None:
     assert subjects.tax_key(_option(" rssmra80a01h501u", PIVA_ACME)) == CF_ROSSI
     assert subjects.tax_key(_option("  ", PIVA_ACME)) == PIVA_ACME
     assert subjects.tax_key(_option(None, None)) is None
+
+
+# --- CF fittizio -------------------------------------------------------------------------------
+
+
+def test_fictitious_codes_are_progressive_and_never_valid(db: Session) -> None:
+    _person(db, "Neri", "Ugo", "CODFISCASS000041")
+    _person(db, "Gialli", "Ada", "codfiscass00000X")  # same shape, not a progressive
+    first = subjects.create_subject(
+        db, _person_in(codice_fiscale=None, codice_provvisorio=True), actor_id=3
+    )
+    second = subjects.create_subject(
+        db, _person_in(nome="Anna", codice_fiscale=None, codice_provvisorio=True), actor_id=3
+    )
+    assert (first.codice_fiscale, second.codice_fiscale) == ("CODFISCASS000042", "CODFISCASS000043")
+    assert subjects.tax_key(first) == "CODFISCASS000042"
+    assert not subjects._valid_tax_code(first.codice_fiscale)
+    audit = db.scalar(
+        select(AnagraficaAuditLog).where(AnagraficaAuditLog.subject_id == first.subject_id)
+    )
+    assert audit.diff_json["codice_provvisorio"] is True
+
+
+def test_first_fictitious_code(db: Session) -> None:
+    assert subjects.next_provisional_code(db) == "CODFISCASS000001"
+    assert subjects.is_provisional("codfiscass000001")
+    assert not subjects.is_provisional(None)
+    assert not subjects.is_provisional("CODFISCASS00001")
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ({"codice_provvisorio": True}, "Con il codice fiscale"),
+        (
+            {"subject_type": "company", "ragione_sociale": "Acme", "codice_provvisorio": True},
+            "persone",
+        ),
+        ({"codice_fiscale": None}, "codice fiscale"),
+    ],
+)
+def test_fictitious_code_rules(payload: dict, message: str) -> None:
+    data = {
+        "subject_type": "person",
+        "cognome": "Mura",
+        "nome": "Luigi",
+        "codice_fiscale": CF_ROSSI,
+    }
+    with pytest.raises(ValueError, match=message):
+        SubjectCreate(**{**data, **payload})
+
+
+def test_next_fictitious_code_locks_on_postgresql() -> None:
+    calls: list = []
+    session = SimpleNamespace(
+        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql")),
+        execute=calls.append,
+        scalars=lambda query: [],
+    )
+    assert subjects.next_provisional_code(session) == "CODFISCASS000001"
+    assert "pg_advisory_xact_lock" in str(calls[0])
