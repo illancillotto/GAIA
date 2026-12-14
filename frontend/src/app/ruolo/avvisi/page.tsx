@@ -10,6 +10,7 @@ import {
   ModuleWorkspaceKpiTile,
   ModuleWorkspaceNoticeCard,
 } from "@/components/layout/module-workspace-hero";
+import { AvvisoTotalCell } from "@/components/ruolo/avviso-payment-badge";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DocumentIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
@@ -21,8 +22,7 @@ import {
 } from "@/lib/ruolo-avvisi-notifications";
 import type { RuoloAvvisoListItemResponse } from "@/types/ruolo";
 
-function formatEuro(value: number | null): string {
-  if (value == null) return "—";
+function formatEuro(value: number): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
 }
 
@@ -479,10 +479,7 @@ function RuoloAvvisiPageContent() {
                         </div>
                       </div>
                       <div className="flex items-center gap-3 justify-self-start md:justify-self-end">
-                        <div className="text-right">
-                          <p className="text-xs uppercase tracking-[0.16em] text-gray-400">Totale €</p>
-                          <p className="mt-1 text-sm font-semibold text-gray-900">{formatEuro(a.importo_totale_euro)}</p>
-                        </div>
+                        <AvvisoTotalCell amount={a.importo_totale_euro} payment={a.payment} />
                         <span className="text-sm text-gray-300 transition group-hover:text-[#1D4E35]">→</span>
                       </div>
                     </button>

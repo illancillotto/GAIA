@@ -1,7 +1,7 @@
-from collections.abc import Generator
-from datetime import datetime, timezone
-from decimal import Decimal
 import sys
+from collections.abc import Generator
+from datetime import UTC, datetime
+from decimal import Decimal
 from types import ModuleType, SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -28,9 +28,8 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.main import app
 from app.models.application_user import ApplicationUser, ApplicationUserRole
-from app.models.catasto_phase1 import CatParticella
 from app.models.catasto import CatastoParcel
-from app.models.catasto_phase1 import CatImportBatch, CatUtenzaIrrigua
+from app.models.catasto_phase1 import CatImportBatch, CatParticella, CatUtenzaIrrigua
 from app.modules.ruolo import repositories as ruolo_repo
 from app.modules.ruolo.models import (
     RuoloAvviso,
@@ -38,11 +37,11 @@ from app.modules.ruolo.models import (
     RuoloParticella,
     RuoloPartita,
     RuoloTributiAvvisoStatus,
+    RuoloTributiPayment,
     RuoloTributiRegisteredMail,
 )
 from app.modules.ruolo.schemas import RuoloImportJobResponse
 from app.modules.utenze.models import AnagraficaPaymentNotice, AnagraficaPerson, AnagraficaSubject
-
 
 SQLALCHEMY_DATABASE_URL = "sqlite://"
 engine = create_engine(
@@ -100,8 +99,8 @@ def test_import_job_endpoints_serialize_uuid_ids() -> None:
         anno_tributario=2025,
         filename="storico_ruolo_2025",
         status="completed",
-        started_at=datetime(2026, 7, 28, 8, 0, tzinfo=timezone.utc),
-        finished_at=datetime(2026, 7, 28, 8, 2, 30, tzinfo=timezone.utc),
+        started_at=datetime(2026, 7, 28, 8, 0, tzinfo=UTC),
+        finished_at=datetime(2026, 7, 28, 8, 2, 30, tzinfo=UTC),
     )
     db.add(job)
     db.commit()
@@ -130,8 +129,8 @@ def test_import_job_endpoints_serialize_uuid_ids() -> None:
             anno_tributario=2026,
             filename=None,
             status="pending",
-            started_at=datetime(2026, 7, 28, 9, 0, tzinfo=timezone.utc),
-            created_at=datetime(2026, 7, 28, 9, 0, tzinfo=timezone.utc),
+            started_at=datetime(2026, 7, 28, 9, 0, tzinfo=UTC),
+            created_at=datetime(2026, 7, 28, 9, 0, tzinfo=UTC),
         )
     )
     assert pending_payload.duration_seconds is None
@@ -231,7 +230,7 @@ def test_list_avvisi_supports_unified_search_query() -> None:
             recipient_index=0,
             service="Raccomandata A/R",
             status_label="Accettata da Poste",
-            sent_at=datetime(2025, 12, 18, 9, 30, tzinfo=timezone.utc),
+            sent_at=datetime(2025, 12, 18, 9, 30, tzinfo=UTC),
             tracking_number="619608197350",
             match_status="matched",
         ),
@@ -242,7 +241,7 @@ def test_list_avvisi_supports_unified_search_query() -> None:
             recipient_index=0,
             service="Raccomandata A/R",
             status_label="Superata da invio piu recente",
-            sent_at=datetime(2025, 12, 17, 9, 30, tzinfo=timezone.utc),
+            sent_at=datetime(2025, 12, 17, 9, 30, tzinfo=UTC),
             tracking_number="OLDER",
             match_status="matched",
         ),
@@ -653,6 +652,57 @@ def test_subject_land_crops_geojson_skips_duplicates_missing_geometry_and_respec
     assert len(full_payload["geojson"]["features"]) == 2
 
 
+def test_list_avvisi_reports_payment_status_like_tributi() -> None:
+    db = TestingSessionLocal()
+    job = RuoloImportJob(anno_tributario=2025, filename="ruolo_pagamenti_2025", status="completed")
+    db.add(job)
+    db.flush()
+    avvisi = {
+        name: RuoloAvviso(
+            import_job_id=job.id,
+            codice_cnc=f"CNC-PAY-{name}",
+            anno_tributario=2025,
+            nominativo_raw=f"PAGAMENTI {name}",
+            importo_totale_euro=total,
+        )
+        for name, total in (("PAGATO", 70.0), ("PARZIALE", 50.0), ("APERTO", 30.0), ("SENZA", None))
+    }
+    db.add_all(avvisi.values())
+    db.flush()
+    paid_at = datetime(2026, 3, 2, 10, 0, tzinfo=UTC)
+    db.add_all(
+        [
+            RuoloTributiPayment(
+                avviso_id=avvisi["PAGATO"].id, amount=Decimal("70.00"), source="manual", status="valid", paid_at=paid_at
+            ),
+            RuoloTributiPayment(avviso_id=avvisi["PARZIALE"].id, amount=Decimal("20.00"), source="manual", status="valid"),
+            RuoloTributiPayment(avviso_id=avvisi["APERTO"].id, amount=Decimal("30.00"), source="manual", status="reversed"),
+        ]
+    )
+    db.commit()
+    db.close()
+
+    response = client.get("/ruolo/avvisi?q=PAGAMENTI", headers=auth_headers())
+    assert response.status_code == 200
+    payments = {item["codice_cnc"]: item["payment"] for item in response.json()["items"]}
+    assert payments["CNC-PAY-PAGATO"]["payment_status"] == "paid"
+    assert payments["CNC-PAY-PAGATO"]["saldo_amount"] == 0
+    assert payments["CNC-PAY-PAGATO"]["last_payment_at"].startswith("2026-03-02")
+    assert payments["CNC-PAY-PARZIALE"] == {
+        "payment_status": "partial",
+        "paid_amount": 20.0,
+        "saldo_amount": 30.0,
+        "last_payment_at": None,
+    }
+    assert payments["CNC-PAY-APERTO"]["payment_status"] == "unpaid"
+    assert payments["CNC-PAY-APERTO"]["saldo_amount"] == 30.0
+    assert payments["CNC-PAY-SENZA"]["payment_status"] == "to_review"
+    assert payments["CNC-PAY-SENZA"]["saldo_amount"] is None
+
+    empty_response = client.get("/ruolo/avvisi?q=NESSUNAVVISO", headers=auth_headers())
+    assert empty_response.json()["items"] == []
+
+
 def test_list_avvisi_supports_individual_filters_and_invalid_subject_id() -> None:
     db = TestingSessionLocal()
     job = RuoloImportJob(anno_tributario=2025, filename="ruolo_filters_2025", status="completed")
@@ -910,7 +960,7 @@ def test_capacitas_detail_returns_404_when_active_batch_has_no_matching_tax_code
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
@@ -947,7 +997,7 @@ def test_gaia_calculation_covers_status_edges_and_anomalous_filter() -> None:
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
@@ -1104,7 +1154,7 @@ def test_capacitas_check_compares_ruolo_and_capacitas_amounts_by_tax_code() -> N
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
@@ -1249,7 +1299,7 @@ def test_capacitas_check_comuni_normalizes_fractions_and_aliases() -> None:
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
@@ -1363,7 +1413,7 @@ def test_capacitas_check_detail_returns_calculation_breakdown_for_tax_code() -> 
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
@@ -1594,7 +1644,7 @@ def test_gaia_role_calculation_returns_expected_subject_aggregates() -> None:
         tipo="capacitas_ruolo",
         anno_campagna=2025,
         status="completed",
-        completed_at=datetime.now(timezone.utc),
+        completed_at=datetime.now(UTC),
     )
     db.add(active_batch)
     db.flush()
