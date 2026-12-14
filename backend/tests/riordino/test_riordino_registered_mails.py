@@ -147,6 +147,8 @@ def test_classification_moves_mails_out_of_anomalies_and_matching_list():
         "associated": 1,
         "anomalies": 3,
         "riordino": 0,
+        "atti_2023": 0,
+        "archivio_cartoline": 0,
     }
     response = classify(shipment_ids=["R1"])
     assert response.json() == {"updated": 2, "category": RIORDINO_CAT}
@@ -155,6 +157,8 @@ def test_classification_moves_mails_out_of_anomalies_and_matching_list():
         "associated": 1,
         "anomalies": 1,
         "riordino": 2,
+        "atti_2023": 0,
+        "archivio_cartoline": 0,
     }
 
     def names(**params):

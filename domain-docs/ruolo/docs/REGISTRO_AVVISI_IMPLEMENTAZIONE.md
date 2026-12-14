@@ -21,6 +21,11 @@ Regole:
 - Non blocca piu la classificazione della raccomandata come `riordino_fondiario`
   ne il collegamento al Riordino. Restano gli altri controlli: se la raccomandata e
   ancora associata ad avvisi va prima scollegata.
+- Le raccomandate d'archivio (`registro_atti_2023`, `nas_riordino_2024`,
+  `nas_cartoline`) non entrano nel registro: il collegamento risponde conflitto e lo
+  snapshot Poste (`notice_import_poste`) legge solo `source_system = posta_online`.
+  Le lettere degli atti 2023 sono copiate in sola lettura nella pagina Raccomandate
+  senza toccare i tentativi (`RACCOMANDATE_ARCHIVIO_NAS.md`).
 - La raccomandata e unica solo fra i tentativi attivi (indice parziale
   `uq_notice_attempt_registered_mail_active`): un tentativo annullato la libera per
   una registrazione corretta. Un nuovo documento cumulativo sulla stessa raccomandata
