@@ -58,7 +58,7 @@ dell'avviso, non nuovi automatismi contabili.
 
 Dopo il portale si stampano consecutivamente, nello stesso paragrafo:
 
-> Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212.
+> Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150214. (Fino al 14/12/2026: 0783 3150212.)
 
 > È possibile consultare il sito internet www.bonificaoristanese.it per una migliore individuazione delle proprietà assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente l’attività istituzionale dell’Ente.
 

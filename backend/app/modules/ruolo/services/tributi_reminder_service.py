@@ -614,7 +614,7 @@ body {{ margin: 0; color: #1c2633; font-family: Arial, Helvetica, sans-serif; fo
   {payment_deadline_html(payload)}
   {notice_portal_html(payload)}
   <div class="note">
-    Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212. È possibile consultare il sito internet www.bonificaoristanese.it per una migliore individuazione delle proprietà assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente l&rsquo;attività istituzionale dell&rsquo;Ente.
+    Per maggiori chiarimenti contattare l'Ente o recarsi presso la sede nei seguenti giorni: Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150214. È possibile consultare il sito internet www.bonificaoristanese.it per una migliore individuazione delle proprietà assoggettate a tributo, degli indici applicati nel calcolo, e la normativa inerente l&rsquo;attività istituzionale dell&rsquo;Ente.
   </div>
   <div class="notice-footer">
     {notice_enforcement_html(payload)}
@@ -1396,7 +1396,7 @@ def _stable_default_first_page_xml(
             _stable_yearly_summary_table_xml(field_values, yearly_rows),
             _docx_paragraph(
                 "Per maggiori chiarimenti contattare l\u2019Ente o recarsi presso la sede nei seguenti giorni: "
-                "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150212",
+                "Lunedi e giovedì 11.00 - 13.00, - tel. 0783 3150214",
                 size=16,
                 before=130,
                 after=80,
