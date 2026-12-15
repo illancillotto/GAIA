@@ -22,9 +22,11 @@ type WizardProps = {
   onSaved: () => void;
   onNext: (() => void) | null;
   onGeometry: (geometry: GeoJSON.Geometry) => void;
+  /** Apre la scheda di un'altra particella, come quelle di un accorpamento. */
+  onOpen: (particellaId: string) => void;
 };
 
-export function VerificaWizard({ token, particellaId, anno, operatore, permessi, onClose, onSaved, onNext, onGeometry }: WizardProps) {
+export function VerificaWizard({ token, particellaId, anno, operatore, permessi, onClose, onSaved, onNext, onGeometry, onOpen }: WizardProps) {
   const wizard = useVerificaWizard(token, particellaId, anno, onSaved);
   const [passo, setPasso] = useState(0);
   const geometry = wizard.dettaglio?.geometria ?? null;
@@ -46,7 +48,7 @@ export function VerificaWizard({ token, particellaId, anno, operatore, permessi,
       <Intestazione titolo={formatRiferimento(dettaglio.riferimento)} wizard={wizard} onClose={onClose} />
       <Passi passo={passo} onSelect={setPasso} />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {passo === 0 ? <StepIdentificazione dettaglio={dettaglio} /> : null}
+        {passo === 0 ? <StepIdentificazione token={token} dettaglio={dettaglio} onOpen={onOpen} /> : null}
         {passo === 1 ? <StepStorico dettaglio={dettaglio} /> : null}
         {passo === 2 ? (
           <StepRegistrazione token={token} dettaglio={dettaglio} bozza={wizard.bozza} setBozza={wizard.setBozza} operatore={operatore} disabled={!permessi.scrittura || wizard.busy} />

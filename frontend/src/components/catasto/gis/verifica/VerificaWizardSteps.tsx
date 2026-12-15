@@ -7,6 +7,7 @@ import type { VerificaBozza, VerificaDettaglio } from "@/types/verifiche";
 
 import { type DocumentoDaVedere, VerificaDocumentoModal } from "./VerificaDocumentoModal";
 
+import { VerificaAccorpamento } from "./VerificaAccorpamento";
 import { ESITO_ANNO, MOTIVAZIONI, formatEuro } from "./verifica-config";
 
 function Campo({ label, children }: { label: string; children: ReactNode }) {
@@ -22,7 +23,9 @@ function presenzaTesto(dettaglio: VerificaDettaglio): string {
   return `${ESITO_ANNO[dettaglio.presenza_anno].label} (${dettaglio.anno})`;
 }
 
-export function StepIdentificazione({ dettaglio }: { dettaglio: VerificaDettaglio }) {
+type IdentificazioneProps = { token: string; dettaglio: VerificaDettaglio; onOpen: (particellaId: string) => void };
+
+export function StepIdentificazione({ token, dettaglio, onOpen }: IdentificazioneProps) {
   const ref = dettaglio.riferimento;
   return (
     <div className="space-y-3">
@@ -38,6 +41,7 @@ export function StepIdentificazione({ dettaglio }: { dettaglio: VerificaDettagli
         <Campo label="Nel ruolo">{presenzaTesto(dettaglio)}</Campo>
         <Campo label="Utenze irrigue">{String(dettaglio.utenze)}</Campo>
       </dl>
+      <VerificaAccorpamento token={token} dettaglio={dettaglio} onOpen={onOpen} />
       <Elenco titolo="Intestatari (ultima campagna)" vuoto="Nessun intestatario registrato">
         {dettaglio.intestatari.map((item) => (
           <li key={`${item.codice_fiscale}-${item.nome}`}>{`${item.nome ?? "Nome mancante"} · ${item.codice_fiscale ?? "CF mancante"}`}</li>

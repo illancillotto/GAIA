@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -33,6 +35,8 @@ MOTIVAZIONI = (
     "necessaria_visura",
     "altra_anomalia",
 )
+
+CERTEZZE = ("visura", "probabile")
 
 
 def _in_clause(column: str, values: tuple[str, ...]) -> str:
@@ -106,5 +110,35 @@ class CatVerificaTerritorialeEvento(Base):
     modifiche: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     fotografia: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     creato_il: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CatAccorpamento(Base):
+    """Particella soppressa e particella AdE in cui è confluita; riscritta a ogni ricalcolo."""
+
+    __tablename__ = "cat_accorpamenti"
+    __table_args__ = (
+        CheckConstraint(_in_clause("certezza", CERTEZZE), name="ck_cat_accorpamento_certezza"),
+        CheckConstraint("particella_id <> assorbente_id", name="ck_cat_accorpamento_diverse"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    particella_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cat_particelle.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    assorbente_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cat_particelle.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    certezza: Mapped[str] = mapped_column(String(20), nullable=False)
+    soppressa_dal: Mapped[date | None] = mapped_column(Date, nullable=True)
+    documento_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("catasto_documents.id", ondelete="SET NULL"), nullable=True
+    )
+    # Parte della vecchia particella finita nell'assorbente: 1 quando vi è contenuta per intero.
+    quota: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    superficie_mq: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    superficie_assorbente_mq: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    calcolato_il: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

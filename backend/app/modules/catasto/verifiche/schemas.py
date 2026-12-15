@@ -36,6 +36,10 @@ class VerificaFiltri(BaseModel):
     anno: int = Field(default=ANNO_CORRENTE, ge=2000, le=2100)
     stato: Stato | None = None
     assegnataria_id: int | None = None
+    accorpamenti: bool = Field(
+        default=False,
+        description="Solo particelle che ne hanno assorbite altre e iscritte a ruolo solo in parte",
+    )
 
     @field_validator("distretto", "comune", "foglio", "particella")
     @classmethod
@@ -44,8 +48,11 @@ class VerificaFiltri(BaseModel):
 
     @property
     def ha_perimetro(self) -> bool:
-        """Le particelle senza verifica si elencano solo dentro un distretto o un comune."""
-        return bool(self.distretto or self.comune)
+        """Le particelle senza verifica si elencano solo dentro un distretto o un comune.
+
+        Gli accorpamenti da controllare sono pochi: si elencano anche su tutto il territorio.
+        """
+        return bool(self.distretto or self.comune or self.accorpamenti)
 
 
 class ElencoFiltri(VerificaFiltri):
@@ -69,6 +76,13 @@ class Riferimento(BaseModel):
     subalterno: str | None
 
 
+class AccorpamentoSintesi(BaseModel):
+    """Confronto mostrato nell'elenco degli accorpamenti da controllare."""
+
+    assorbite: int
+    superficie_mancante_mq: float
+
+
 class VerificaRiga(BaseModel):
     particella_id: UUID
     riferimento: Riferimento
@@ -80,6 +94,7 @@ class VerificaRiga(BaseModel):
     assegnataria: str | None = None
     aggiornata_il: datetime | None = None
     version: int = 0
+    accorpamento: AccorpamentoSintesi | None = None
 
 
 class VerificaElenco(BaseModel):
@@ -204,6 +219,30 @@ class PraticaApribile(BaseModel):
     etichetta: str
 
 
+class ParticellaCollegata(BaseModel):
+    """L'altra particella di un accorpamento, con la prova della soppressione quando c'è."""
+
+    particella_id: UUID
+    riferimento: Riferimento
+    certezza: Literal["visura", "probabile"]
+    soppressa_dal: date | None
+    documento_id: UUID | None
+    quota: float
+    superficie_mq: float
+    superficie_ruolo_mq: float | None
+
+
+class Accorpamento(BaseModel):
+    """Particelle assorbite e confronto tra superficie a ruolo dell'anno e superficie attuale."""
+
+    superficie_attuale_mq: float
+    superficie_ruolo_mq: float | None
+    totale_ruolo_mq: float
+    superficie_mancante_mq: float
+    da_controllare: bool
+    assorbite: list[ParticellaCollegata]
+
+
 class VerificaDettaglio(BaseModel):
     particella_id: UUID
     riferimento: Riferimento
@@ -223,5 +262,7 @@ class VerificaDettaglio(BaseModel):
     pratiche: list[Pratica]
     pratiche_apribili: list[PraticaApribile]
     geometria: dict | None
+    accorpamento: Accorpamento | None
+    confluita_in: ParticellaCollegata | None
     verifica: VerificaStato | None
     eventi: list[VerificaEvento]

@@ -25,6 +25,7 @@ export function verificaQuery(filtri: VerificaFiltri, extra: Record<string, stri
     anno: String(filtri.anno),
     stato: filtri.stato || undefined,
     assegnataria_id: filtri.assegnataria_id || undefined,
+    accorpamenti: filtri.accorpamenti ? "true" : undefined,
     ...extra,
   });
 }
