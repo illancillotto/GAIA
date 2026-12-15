@@ -376,6 +376,38 @@ class ScarichiExtraPec(Base):
     revoke_reason: Mapped[str | None] = mapped_column(Text)
 
 
+class ScarichiRecipientBox(Base):
+    """The recipient box of a taxpayer's notices written by the office, line by line.
+
+    For the cases the card cannot express (a liquidator, a body «per conoscenza»): the
+    drafts print these lines instead of the name, address, codice fiscale and PEC drawn
+    from the card. One active box per codice fiscale; a revoked row keeps the history.
+    """
+
+    __tablename__ = "ruolo_scarichi_recipient_boxes"
+    __table_args__ = (
+        CheckConstraint("state IN ('active', 'revoked')", name="ck_scarichi_recipient_box_state"),
+        Index(
+            "uq_scarichi_recipient_box_active",
+            "tax_code",
+            unique=True,
+            postgresql_where=text("state = 'active'"),
+            sqlite_where=text("state = 'active'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tax_code: Mapped[str] = mapped_column(String(16), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
+    reason: Mapped[str] = mapped_column(Text)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("application_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("application_users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoke_reason: Mapped[str | None] = mapped_column(Text)
+
+
 class ScarichiHolder(Base):
     """Who receives the notices of a taxpayer instead of them: an heir, a coobligor, a new
     holder. One active row per codice fiscale; a revoked row keeps the history.
@@ -431,6 +463,7 @@ TABLES = [
         ScarichiAudit,
         ScarichiPecTest,
         ScarichiExtraPec,
+        ScarichiRecipientBox,
         ScarichiHolder,
     )
 ]

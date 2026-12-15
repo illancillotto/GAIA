@@ -19,6 +19,7 @@ from app.modules.ruolo.scarichi import (
     holder_commands,
     pec_message,
     pec_test,
+    recipient_box_commands,
     recipients,
     schemas,
 )
@@ -122,6 +123,24 @@ def add_extra_pec(tax_code: str, body: schemas.ExtraPecInput, db: Database, user
 @router.delete("/extra-pecs/{extra_id}")
 def revoke_extra_pec(extra_id: UUID, body: schemas.ReasonInput, db: Database, user: Approver):
     return _command(db, lambda: extra_pecs.revoke(db, extra_id, body.reason, user.id))
+
+
+# The recipient box belongs to the taxpayer, for every year: no year in the path.
+@router.get("/recipients/{tax_code}/box")
+def recipient_box(tax_code: str, db: Database):
+    return recipient_box_commands.listing(db, tax_code)
+
+
+@router.put("/recipients/{tax_code}/box")
+def save_recipient_box(
+    tax_code: str, body: schemas.RecipientBoxInput, db: Database, user: Approver
+):
+    return _command(db, lambda: recipient_box_commands.save(db, tax_code, body, user.id))
+
+
+@router.delete("/recipient-boxes/{box_id}")
+def revoke_recipient_box(box_id: UUID, body: schemas.ReasonInput, db: Database, user: Approver):
+    return _command(db, lambda: recipient_box_commands.revoke(db, box_id, body.reason, user.id))
 
 
 # The holder of a taxpayer's notices is chosen in Utenze: the module is required.

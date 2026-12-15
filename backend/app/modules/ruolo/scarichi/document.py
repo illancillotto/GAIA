@@ -80,6 +80,7 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
 .recipient { font-weight: 800; font-size: 11.3pt; }
 .qualification { font-style: italic; margin-bottom: .8mm; }
 .also { margin-top: 1mm; font-size: 9pt; }
+.gap { height: 2.5mm; }
 .holder-of { margin-top: 1mm; padding-top: 1mm; border-top: 1px solid #ccd7e5; font-size: 9pt; }
 .pay-band { margin-top: 3mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .amount { background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm;
@@ -300,9 +301,10 @@ class Other:
 class Addressed:
     """A notice as it is drawn: the notice itself, with who else receives it."""
 
-    def __init__(self, notice, others):
+    def __init__(self, notice, others, box=()):
         self._notice = notice
         self.others = tuple(others)
+        self.box = tuple(box)
 
     def __getattr__(self, name: str):
         return getattr(self._notice, name)
@@ -342,7 +344,17 @@ def _addressee(notice, pages) -> tuple[str, str, list, list, str]:
     return notice.name, "", lines, details, ""
 
 
-def _cards(notice, pages) -> str:
+def _written(box) -> str:
+    """The lines written by the office: the first one is the name, a blank one a space."""
+    first, *rest = box
+    rows = "".join(f"<div>{escape(line)}</div>" if line else '<div class="gap"></div>' for line in rest)
+    return f'<div class="recipient">{escape(first)}</div>{rows}'
+
+
+def _recipient(notice, pages) -> str:
+    """The body of the «Destinatario avviso» box: the office lines, or the card data."""
+    if box := getattr(notice, "box", ()):
+        return _written(box)
     name, qualification, lines, details, owner = _addressee(notice, pages)
     liquidator, rows = _others(getattr(notice, "others", ()))
     qualification = qualification or liquidator
@@ -351,13 +363,18 @@ def _cards(notice, pages) -> str:
     extra = f'<div class="qualification">{escape(qualification)}</div>' if qualification else ""
     holder = f'<div class="holder-of">{escape(owner)}</div>' if owner else ""
     return (
+        f'<div class="recipient">{escape(name)}</div>{extra}<div>{postal}</div><div class="kv">'
+        + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
+        + f"</div>{also}{holder}"
+    )
+
+
+def _cards(notice, pages) -> str:
+    return (
         '<div class="grid-2"><div class="card"><h2>Ente creditore</h2><div class="body kv">'
         + "".join(f"<b>{label}</b><span>{value}</span>" for label, value in CREDITOR)
         + '</div></div><div class="card"><h2>Destinatario avviso</h2><div class="body">'
-        f'<div class="recipient">{escape(name)}</div>{extra}<div>{postal}</div>'
-        '<div class="kv">'
-        + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
-        + f"</div>{also}{holder}</div></div></div>"
+        + f"{_recipient(notice, pages)}</div></div></div>"
     )
 
 

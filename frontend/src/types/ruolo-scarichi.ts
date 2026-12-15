@@ -91,6 +91,14 @@ export type ScarichiRecipient = {
   category?: PayerCategory | null;
   /** Who receives the notices instead of the taxpayer, if anyone. */
   holder?: ScarichiHolder | null;
+  /** The recipient box written by the office, printed instead of the card data. */
+  recipient_box?: RecipientBox | null;
+};
+
+/** The lines the office writes for the «Destinatario avviso» box of a taxpayer's notices. */
+export type RecipientBox = {
+  id: string; tax_code: string; text: string; reason: string; state: "active" | "revoked";
+  actor_id: number; created_at: string; revoked_by: number | null; revoked_at: string | null; revoke_reason: string | null;
 };
 
 export type HolderRole = "heir" | "coobligor" | "new_holder";

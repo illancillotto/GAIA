@@ -246,6 +246,27 @@ class ExtraPecInput(Body):
     reason: Text
 
 
+def box_lines(value: str) -> str:
+    """At most 20 lines of 120 characters, trailing spaces and outer blank lines dropped."""
+    lines = [line.rstrip() for line in value.replace("\r\n", "\n").split("\n")]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines:
+        raise ValueError("Scrivi almeno una riga")
+    if len(lines) > 20 or max(len(line) for line in lines) > 120:
+        raise ValueError("Al massimo 20 righe di 120 caratteri")
+    return "\n".join(lines)
+
+
+class RecipientBoxInput(Body):
+    """The lines of the recipient box of a taxpayer, and why."""
+
+    text: Annotated[str, AfterValidator(box_lines)]
+    reason: Text
+
+
 class HolderInput(Body):
     """The Utenze subject who receives the taxpayer's notices, as what, and why."""
 
