@@ -310,6 +310,15 @@ aggiuntiva riceve lo stesso avviso e la raccomandata può andare anche al second
 («Raccomandate a»). Vale per le bozze disegnate da quel momento: per un avviso già
 definitivo serve annullarlo e rifarlo.
 
+Quando il riquadro va scritto in un modo che la scheda non sa esprimere (nome dell'ente
+diverso, «Sede legale», «E, per conoscenza», maiuscole), un approvatore usa la colonna
+**Riquadro avviso** del pannello destinatari: **Scrivi riquadro**, le righe esattamente
+come vanno stampate (la prima è il nome in grassetto, una riga vuota lascia spazio, al
+massimo 20 righe di 120 caratteri, deve comparire il codice fiscale del contribuente) e
+il motivo. Le bozze si ridisegnano subito e stampano solo quelle righe; **Ritira
+riquadro** torna ai dati della scheda. Non cambia PEC, raccomandate né elenchi; un
+avviso intestato a un erede o nuovo intestatario lo ignora.
+
 ### Modificare il destinatario di un avviso definitivo
 
 In **Avvisi**, sulla riga di un avviso definitivo, **Modifica destinatario** (permesso di

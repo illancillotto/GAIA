@@ -21,6 +21,7 @@ from app.modules.ruolo.scarichi import (
     downloads,
     extra_pecs,
     holders,
+    recipient_box,
     register,
     schemas,
 )
@@ -227,7 +228,8 @@ def others(db: Session, notice: ScarichiNotice) -> list[document.Other]:
 def _render(db: Session, notice: ScarichiNotice) -> None:
     """Every drawing reads the active holder: the final one freezes it with the notice."""
     holders.stamp(db, notice)
-    drawn = document.Addressed(notice, others(db, notice))
+    box = () if notice.recipient else recipient_box.lines(db, notice.tax_code)
+    drawn = document.Addressed(notice, others(db, notice), box)
     notice.pdf = document.render(drawn, pages(db, notice))
     notice.sha256 = sha256(notice.pdf).hexdigest()
     db.flush()

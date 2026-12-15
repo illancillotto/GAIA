@@ -6,6 +6,7 @@ import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { PecStatus, ScarichiRecipient, SubjectPlan } from "@/types/ruolo-scarichi";
 import { ExtraPecsCell } from "./extra-pecs";
 import { HolderCell } from "./holder";
+import { RecipientBoxCell } from "./recipient-box";
 import { Card, ErrorNote, ReasonButton, Table, useCommand, useResource, type Access, type Command } from "./shared";
 import type { DetailProps } from "./year-detail";
 
@@ -48,7 +49,7 @@ export function RecipientsPanel({ access, detail, revision, onChange }: DetailPr
     </ul>}
     {access.canManage && <button type="button" className="btn-secondary" disabled={command.busy} onClick={preview}>Crea/collega anagrafiche</button>}
     {plans && <SubjectsPreview plans={plans} busy={command.busy} onConfirm={confirm} onCancel={() => setPlans(null)} />}
-    {data && <Table head={["Contribuente", "PEC", "PEC aggiuntive", "Intestazione", "Indirizzo postale", "Allegati", "Azioni"]}>
+    {data && <Table head={["Contribuente", "PEC", "PEC aggiuntive", "Intestazione", "Riquadro avviso", "Indirizzo postale", "Allegati", "Azioni"]}>
       {data.items.map((row) => <RecipientRow key={row.tax_code} row={row} path={path} access={access} command={command} />)}
     </Table>}
   </Card>;
@@ -83,6 +84,7 @@ function RecipientRow({ row, path, access, command }: RowProps) {
     <PecCell row={row} />
     <ExtraPecsCell row={row} token={token} canApprove={canApprove} command={command} />
     <HolderCell row={row} access={access} command={command} />
+    <RecipientBoxCell row={row} token={token} canApprove={canApprove} command={command} />
     <PostalCell row={row} canManage={canManage} busy={command.busy} onProvince={province} />
     <td>{row.attachments.detail} dettagli · {row.attachments.map} mappe · {row.attachments.other} altri</td>
     <td>{canApprove && row.pec_status === "different" && <div className="flex flex-wrap gap-2">

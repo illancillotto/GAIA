@@ -12,7 +12,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.ruolo.scarichi import extra_pecs, holders
+from app.modules.ruolo.scarichi import extra_pecs, holders, recipient_box
 from app.modules.ruolo.scarichi.attachments import active_for
 from app.modules.ruolo.scarichi.common import Conflict, audit, change, lock_year, require
 from app.modules.ruolo.scarichi.models import ScarichiPayer
@@ -90,9 +90,17 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
         "postal_ready": postal,
         "attachments": _attachments(db, payer.tax_code),
         "hold_reason": payer.hold_reason,
-        "extra_pecs": extra_pecs.described(db, payer.tax_code),
+        **_for_every_year(db, payer.tax_code),
         "category": payer.category,
         "holder": _holder(db, payer),
+    }
+
+
+def _for_every_year(db: Session, tax_code: str) -> dict:
+    """What the office decided for the taxpayer as a whole: additional PECs, recipient box."""
+    return {
+        "extra_pecs": extra_pecs.described(db, tax_code),
+        "recipient_box": recipient_box.described(db, tax_code),
     }
 
 

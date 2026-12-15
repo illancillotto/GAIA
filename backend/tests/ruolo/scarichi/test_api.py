@@ -417,9 +417,11 @@ def test_migration_matches_the_models(engine):
     extra = load_python_file(folder, "20261214_1000_scarichi_extra_pecs.py")
     holders = load_python_file(folder, "20261214_1600_scarichi_holders.py")
     copies = load_python_file(folder, "20261214_1700_scarichi_recipient_copies.py")
+    boxes = load_python_file(folder, "20261215_1000_scarichi_recipient_boxes.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            boxes.downgrade()
             copies.downgrade()
             holders.downgrade()
             extra.downgrade()
@@ -440,6 +442,7 @@ def test_migration_matches_the_models(engine):
             extra.upgrade()
             holders.upgrade()
             copies.upgrade()
+            boxes.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]

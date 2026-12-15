@@ -37,6 +37,12 @@ aggiuntive la riga non ne indica nessuna. Le PEC aggiuntive senza secondo indiri
 non stampano nulla. Un avviso intestato a un erede o nuovo intestatario va solo a lui
 e non stampa la riga. Gli avvisi definitivi già emessi conservano il PDF congelato.
 
+Dal 15/12/2026 l'ufficio può anche scrivere per un contribuente il **riquadro
+destinatario** riga per riga (tabella `ruolo_scarichi_recipient_boxes`, migration
+`20261215_1000`): se è attivo, il riquadro stampa solo quelle righe al posto di nome,
+qualifica, indirizzo, CF, PEC e righe del secondo destinatario. La prima riga è in
+grassetto, le righe vuote lasciano spazio; il testo deve contenere il codice fiscale.
+
 | Pagina | Parte | Origine |
 | --- | --- | --- |
 | 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
