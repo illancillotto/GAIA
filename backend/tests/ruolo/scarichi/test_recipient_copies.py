@@ -355,3 +355,33 @@ def test_downgrade_is_refused_once_a_copy_exists(office, engine):
         with Operations.context(MigrationContext.configure(connection)):
             with pytest.raises(RuntimeError, match="downgrade rifiutato"):
                 migration.downgrade()
+
+
+def test_a_render_stamped_with_its_own_time_still_saves(office, monkeypatch):
+    """Chromium writes the creation time and node ids into each PDF: no two renders match."""
+    renders = iter(range(1000))
+    monkeypatch.setattr(
+        recipient_copies.document, "render", lambda *_: f"%PDF render {next(renders)}".encode()
+    )
+    original = final(office)
+    heir = subject(office)
+    first = preview(office, original, heir)
+    second = preview(office, original, heir)
+    assert first.content != second.content
+    assert first.headers["X-Notice-SHA256"] == second.headers["X-Notice-SHA256"]
+    saved = save(office, original, heir, digest=first.headers["X-Notice-SHA256"])
+    again = save(office, original, heir, digest=second.headers["X-Notice-SHA256"])
+    assert again["notice_id"] == saved["notice_id"]
+    with office.session() as db:
+        copy = db.get(ScarichiNotice, UUID(saved["notice_id"]))
+        assert copy.pdf.startswith(b"%PDF render") and copy.sha256 == sha256(copy.pdf).hexdigest()
+    stale = save(office, original, heir, 409, digest="0" * 64)
+    assert stale["detail"] == "Esiste già una copia di questo avviso per il destinatario"
+
+
+def test_changed_data_after_the_preview_refuse_the_copy(office):
+    original = final(office)
+    heir = subject(office)
+    stale = save(office, original, heir, 409, digest="0" * 64)
+    assert stale["detail"] == "Dati o PDF aggiornati: genera una nuova anteprima"
+

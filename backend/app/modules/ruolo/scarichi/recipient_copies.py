@@ -148,20 +148,33 @@ def preview(copy: RecipientCopy) -> bytes:
     return document.render(copy.notice, copy.pages)
 
 
-def _same(existing: ScarichiNotice, digest: str) -> bool:
-    return existing.status != "cancelled" and existing.sha256 == digest
+def _fingerprint(notice: ScarichiNotice, pages: list) -> str:
+    return sha256(document.html(notice, pages).encode()).hexdigest()
+
+
+def fingerprint(copy: RecipientCopy) -> str:
+    """What the operator approved: the document drawn from these data.
+
+    Chromium stamps each PDF with its creation time and its own node ids, so two renders
+    of the same copy never share a hash: the approval binds the HTML they come from.
+    """
+    return _fingerprint(copy.notice, copy.pages)
+
+
+def _same(existing: ScarichiNotice, pages: list, digest: str) -> bool:
+    return existing.status != "cancelled" and _fingerprint(existing, pages) == digest
 
 
 def save(db: Session, copy: RecipientCopy, digest: str, actor_id: int) -> ScarichiNotice:
-    """Idempotent: the same recipient with the same PDF returns the copy already saved."""
+    """Idempotent: the same recipient with the same data returns the copy already saved."""
     existing = db.get(ScarichiNotice, copy.id)
     if existing is not None:
-        if _same(existing, digest):
+        if _same(existing, copy.pages, digest):
             return existing
         raise Conflict("Esiste già una copia di questo avviso per il destinatario")
-    content = preview(copy)
-    if sha256(content).hexdigest() != digest:
+    if fingerprint(copy) != digest:
         raise Conflict("Dati o PDF aggiornati: genera una nuova anteprima")
+    content = preview(copy)
     retire_original(db, copy.source, actor_id)
     notice = _publish(db, copy, content, actor_id)
     after = {

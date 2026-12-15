@@ -306,7 +306,8 @@ approvazione e accesso a Utenze):
 1. Cerca o crea il destinatario in Utenze e scegli la qualifica; per Comuni ed enti
    spunta la conferma.
 2. **Genera anteprima** e controlla il PDF: destinatario, qualifica e «Intestatario:
-   nome – CF»; numero, importi e allegati sono quelli dell'avviso.
+   nome – CF»; numero, importi e allegati sono quelli dell'avviso. Se il contribuente è
+   registrato come «NOME eredi», la qualifica degli eredi dice «erede di NOME».
 3. **Salva copia e ritira originale**. La copia compare sotto l'originale, che diventa
    «Sostituito dalle copie»: le sue bozze PEC e raccomandata non partite vengono
    annullate, gli invii già fatti restano nello storico. Se la raccomandata
