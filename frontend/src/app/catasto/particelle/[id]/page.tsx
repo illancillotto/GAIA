@@ -2,11 +2,13 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 
+import type { ProtectedPageProps } from "@/components/app/protected-page";
 import { CatastoPage } from "@/components/catasto/catasto-page";
 import { AlertBanner } from "@/components/ui/alert-banner";
 
 import { useParticellaDetailColumns } from "./particella-detail-columns";
 import { particellaReference } from "./particella-detail-helpers";
+import { ParticellaGisSection } from "./particella-gis-section";
 import { AnomaliePanel, HistoryPanel, SubjectQuickView, UtenzePanel } from "./particella-related-sections";
 import { ConsorzioPanel, ParticellaSummaryPanel } from "./particella-summary-sections";
 import { useParticellaDetailController } from "./use-particella-detail-controller";
@@ -25,16 +27,25 @@ function EmbeddedBackButton() {
   );
 }
 
+const PARTICELLA_SECTIONS = [
+  ["catasto-consortile", "Catasto consortile"],
+  ["mappa-gis", "Mappa GIS"],
+  ["utenze", "Utenze"],
+  ["anomalie", "Anomalie"],
+  ["storico", "Storico"],
+];
+
+const PAGE_CHROME: Omit<ProtectedPageProps, "children" | "title"> = {
+  description: "Dati catastali, utenze e storico della particella.",
+  breadcrumbItems: [{ label: "Catasto", href: "/catasto" }, { label: "Particelle", href: "/catasto/particelle" }, { label: "Dettaglio" }],
+  requiredModule: "catasto",
+  hideContentHeader: true,
+};
+
 function ParticellaSectionLinks() {
-  const sections = [
-    ["catasto-consortile", "Catasto consortile"],
-    ["utenze", "Utenze"],
-    ["anomalie", "Anomalie"],
-    ["storico", "Storico"],
-  ];
   return (
     <nav aria-label="Sezioni della particella" className="flex flex-wrap gap-x-2 border-b border-stone-200">
-      {sections.map(([id, label]) => (
+      {PARTICELLA_SECTIONS.map(([id, label]) => (
         <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm font-medium text-[#1D4E35] hover:bg-[#e8f1ea] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-800">
           {label}
         </a>
@@ -59,16 +70,14 @@ export default function CatastoParticellaDetailPage() {
   return (
     <CatastoPage
       title={reference}
-      description="Dati catastali, utenze e storico della particella."
-      breadcrumbItems={[{ label: "Catasto", href: "/catasto" }, { label: "Particelle", href: "/catasto/particelle" }, { label: "Dettaglio" }]}
-      requiredModule="catasto"
-      hideContentHeader
+      {...PAGE_CHROME}
     >
       <EmbeddedBackButton />
       {controller.error ? <AlertBanner variant="danger" title="Errore caricamento">{controller.error}</AlertBanner> : null}
       <ParticellaSummaryPanel item={controller.item} isLoading={controller.isLoading} reference={reference} syncBusy={controller.syncBusy} syncMessage={controller.syncMessage} onSync={controller.syncParticella} />
       <ParticellaSectionLinks />
       <ConsorzioPanel consorzio={controller.consorzio} isLoading={controller.isLoading} columns={columns.occupancies} />
+      <ParticellaGisSection item={controller.item} />
       <UtenzePanel
         anno={controller.anno}
         capacitasLinkError={controller.capacitasLinkError}

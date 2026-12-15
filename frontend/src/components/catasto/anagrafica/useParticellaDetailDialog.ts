@@ -24,7 +24,7 @@ function formatRef(m: Pick<CatAnagraficaMatch, "foglio" | "particella" | "subalt
   return `Fg.${m.foglio} Part.${m.particella}${m.subalterno ? ` Sub.${m.subalterno}` : ""}`;
 }
 
-function extractLonLat(feature: GeoJSONFeature | null): { lon: number; lat: number } | null {
+export function extractLonLat(feature: GeoJSONFeature | null): { lon: number; lat: number } | null {
   if (!feature || !feature.properties) return null;
   const centroid = (feature.properties["centroid"] as unknown) ?? null;
   if (!centroid || typeof centroid !== "object") return null;

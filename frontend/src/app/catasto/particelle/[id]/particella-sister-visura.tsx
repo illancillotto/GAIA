@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { request } from "@/lib/api/core";
 import { getStoredAccessToken } from "@/lib/auth";
 import { formatDateTime } from "@/lib/presentation";
+
+import { ParticellaVisuraButton } from "./particella-visura-dialog";
 
 type SisterVisura = { id: string; created_at: string };
 
@@ -31,9 +32,7 @@ export function ParticellaSisterVisura({ particellaId }: { particellaId: string 
 
   return (
     <section className="w-full sm:w-auto" aria-label="Visura Sister">
-      <Link className="btn-secondary" href={`/catasto/documents/${visura.id}`}>
-        Apri visura PDF
-      </Link>
+      <ParticellaVisuraButton documentId={visura.id} title={`Visura Sister · ${formatDateTime(visura.created_at)}`} />
       <p className="mt-1 text-xs text-gray-600">Sister · {formatDateTime(visura.created_at)}</p>
     </section>
   );

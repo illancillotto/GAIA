@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   catastoUpdateAnomalia: vi.fn(),
   capacitasGetRptCertificatoLink: vi.fn(),
   searchAnagraficaSubjects: vi.fn(),
+  downloadCatastoDocumentBlob: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -34,7 +35,10 @@ vi.mock("@/lib/api/core", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/api/core")>(),
   request: mocks.visuraRequest,
 }));
-vi.mock("@/lib/api", () => ({ searchAnagraficaSubjects: mocks.searchAnagraficaSubjects }));
+vi.mock("@/lib/api", () => ({ searchAnagraficaSubjects: mocks.searchAnagraficaSubjects, downloadCatastoDocumentBlob: mocks.downloadCatastoDocumentBlob }));
+vi.mock("@/app/catasto/particelle/[id]/particella-gis-section", () => ({
+  ParticellaGisSection: ({ item: parcel }: { item: { id: string } | null }) => <article id="mappa-gis" tabIndex={-1}>Mappa GIS {parcel?.id}</article>,
+}));
 vi.mock("@/lib/api/catasto", () => ({
   capacitasGetRptCertificatoLink: mocks.capacitasGetRptCertificatoLink,
   catastoGetParticella: mocks.catastoGetParticella,
@@ -175,6 +179,9 @@ describe("CatastoParticellaDetailPage", () => {
     mocks.catastoUpdateAnomalia.mockReset().mockResolvedValue(openAnomalia);
     mocks.capacitasGetRptCertificatoLink.mockReset().mockResolvedValue({ url: "https://capacitas.test/report" });
     mocks.searchAnagraficaSubjects.mockReset().mockResolvedValue({ items: [] });
+    mocks.downloadCatastoDocumentBlob.mockReset().mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+    URL.createObjectURL = vi.fn(() => "blob:visura");
+    URL.revokeObjectURL = vi.fn();
     vi.spyOn(window, "open").mockImplementation(() => null);
   });
 
@@ -236,11 +243,18 @@ describe("CatastoParticellaDetailPage", () => {
     await waitFor(() => expect(mocks.catastoGetParticellaUtenze).toHaveBeenCalledWith("token", "parcel-1", { anno: 2025 }));
   });
 
-  test("links the available Sister PDF to the archive viewer", async () => {
+  test("opens the available Sister PDF in a dialog over the parcel", async () => {
     mocks.visuraRequest.mockResolvedValue({ id: "document-1", created_at: "2026-05-31T12:00:00Z" });
     render(<CatastoParticellaDetailPage />);
 
-    expect(await screen.findByRole("link", { name: "Apri visura PDF" })).toHaveAttribute("href", "/catasto/documents/document-1");
+    expect(await screen.findByText("Mappa GIS parcel-1")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Apri visura PDF" }));
+    const dialog = await screen.findByRole("dialog", { name: /Visura Sister/ });
+    expect(within(dialog).getByRole("link", { name: "Apri in una nuova scheda" })).toHaveAttribute("href", "/catasto/documents/document-1");
+    expect(await within(dialog).findByTitle(/Visura Sister/)).toHaveAttribute("src", "blob:visura");
+    expect(mocks.downloadCatastoDocumentBlob).toHaveBeenCalledWith("token", "document-1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Chiudi" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(mocks.visuraRequest).toHaveBeenCalledWith("/catasto/particelle/parcel-1/visura-sister", {
       headers: { Authorization: "Bearer token" },
       signal: expect.any(AbortSignal),
@@ -270,11 +284,12 @@ describe("CatastoParticellaDetailPage", () => {
 
     expect(mocks.visuraRequest.mock.calls[0][1].signal.aborted).toBe(true);
     expect(mocks.visuraRequest).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("link", { name: "Apri visura PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apri visura PDF" })).not.toBeInTheDocument();
 
     await act(async () => nextParcel.resolve({ ...item, id: "parcel-2", particella: "100" }));
     expect(await screen.findByRole("heading", { name: "Fg.14 Part.100 Sub.3" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Apri visura PDF" })).toHaveAttribute("href", "/catasto/documents/next");
+    fireEvent.click(await screen.findByRole("button", { name: "Apri visura PDF" }));
+    expect(await screen.findByRole("link", { name: "Apri in una nuova scheda" })).toHaveAttribute("href", "/catasto/documents/next");
     expect(mocks.visuraRequest.mock.calls[1][0]).toBe("/catasto/particelle/parcel-2/visura-sister");
   });
 
