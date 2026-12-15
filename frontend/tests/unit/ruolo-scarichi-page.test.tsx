@@ -371,6 +371,33 @@ describe("positions and notices", () => {
     expect(box.queryByRole("table")).toBeNull();
   });
 
+  it("filters the notices by name, tax code, number, holder and protocol", async () => {
+    responses["/notices"] = { items: [
+      { ...NOTICE, id: "n1", name: "Società Àgricola Uno", tax_code: "01108440957", notice_number: "S-2026-0001" },
+      { ...NOTICE, id: "n2", name: "Tamoil Italia", tax_code: "00698550159", notice_number: null, protocol_reference: "77/2026", recipient_name: "Rossi Mario", recipient_tax_code: "RSSMRA80A01H501Z" },
+    ] };
+    showYears();
+    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
+    const search = await screen.findByRole("searchbox", { name: "Cerca avviso" });
+    const rows = () => screen.getAllByRole("row").length - 1;
+    expect(rows()).toBe(2);
+    expect(screen.queryByText(/di 2 avvisi/)).toBeNull();
+    fireEvent.change(search, { target: { value: "societa agricola" } });
+    expect(rows()).toBe(1);
+    expect(screen.getByText("1 di 2 avvisi")).toBeInTheDocument();
+    for (const value of ["00698550159", "rossi", "rssmra80", "77/2026"]) {
+      fireEvent.change(search, { target: { value } });
+      expect(screen.getByText("Tamoil Italia")).toBeInTheDocument();
+      expect(screen.queryByText("Società Àgricola Uno")).toBeNull();
+    }
+    fireEvent.change(search, { target: { value: "s-2026-0001" } });
+    expect(screen.getByText("Società Àgricola Uno")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "nessuno" } });
+    expect(screen.getByText("0 di 2 avvisi")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "  " } });
+    expect(rows()).toBe(2);
+  });
+
   it("finalizes, records the protocol, cancels and downloads", async () => {
     showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
