@@ -25,6 +25,18 @@ La copia per destinatario di un avviso definitivo («Modifica destinatario») us
 stesso riquadro, con la grafica attuale e il layout dell'originale: vedi
 [INVII.md](INVII.md#copie-per-destinatario-degli-avvisi-definitivi).
 
+Dal 15/12/2026 un avviso al contribuente con un **secondo indirizzo** nella scheda
+stampa nel riquadro «Destinatario avviso» anche chi lo riceve a quell'indirizzo:
+- se il nome del secondo indirizzo termina con «(liquidatore)», sotto il nome della
+  società compare «in persona del liquidatore pro tempore NOME» e, dopo CF e PEC,
+  «Recapito del liquidatore: indirizzo – PEC …» (decisione dell'ufficio per Sarbit);
+- altrimenti una riga «e p.c.: NOME – indirizzo – PEC …» (es. Ministero della
+  Giustizia – DAP per la Casa Circondariale).
+La PEC è quella aggiuntiva del contribuente quando ce n'è una sola; con più PEC
+aggiuntive la riga non ne indica nessuna. Le PEC aggiuntive senza secondo indirizzo
+non stampano nulla. Un avviso intestato a un erede o nuovo intestatario va solo a lui
+e non stampa la riga. Gli avvisi definitivi già emessi conservano il PDF congelato.
+
 | Pagina | Parte | Origine |
 | --- | --- | --- |
 | 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |

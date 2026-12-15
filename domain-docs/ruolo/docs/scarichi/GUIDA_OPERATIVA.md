@@ -298,6 +298,18 @@ sempre. Un contribuente ha un solo destinatario: per cambiarlo **Ritira intestaz
 (con motivo) e intesta di nuovo. Gli avvisi già definitivi non cambiano: per loro si
 usa **Modifica destinatario**.
 
+### Liquidatore o ente coinvolto (secondo indirizzo)
+
+Chi deve ricevere lo stesso avviso insieme al contribuente (il liquidatore di una società
+in liquidazione, il Ministero per una Casa Circondariale) si inserisce nella scheda
+**Invii** come **secondo indirizzo** (con il nome nel campo nome) e, se ha una PEC, come
+**PEC aggiuntiva**. L'avviso resta uno, al contribuente, e lo nomina nel riquadro
+«Destinatario avviso»: se il nome finisce con «(liquidatore)» compare «in persona del
+liquidatore pro tempore NOME» con il suo recapito, altrimenti una riga «e p.c.». La PEC
+aggiuntiva riceve lo stesso avviso e la raccomandata può andare anche al secondo indirizzo
+(«Raccomandate a»). Vale per le bozze disegnate da quel momento: per un avviso già
+definitivo serve annullarlo e rifarlo.
+
 ### Modificare il destinatario di un avviso definitivo
 
 In **Avvisi**, sulla riga di un avviso definitivo, **Modifica destinatario** (permesso di

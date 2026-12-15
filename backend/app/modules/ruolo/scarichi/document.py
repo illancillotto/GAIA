@@ -2,6 +2,7 @@
 
 import re
 import tempfile
+from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
 from pathlib import Path
@@ -78,6 +79,7 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
 .kv b { color: #5b6b80; font-size: 8.9pt; }
 .recipient { font-weight: 800; font-size: 11.3pt; }
 .qualification { font-style: italic; margin-bottom: .8mm; }
+.also { margin-top: 1mm; font-size: 9pt; }
 .holder-of { margin-top: 1mm; padding-top: 1mm; border-top: 1px solid #ccd7e5; font-size: 9pt; }
 .pay-band { margin-top: 3mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .amount { background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm;
@@ -286,6 +288,48 @@ def _holder(notice) -> tuple[str, str, list, list, str]:
     return notice.recipient_name, notice.qualification, lines, details, owner
 
 
+@dataclass(frozen=True)
+class Other:
+    """Who else receives the notice: the second address of the payer card with its PEC."""
+
+    name: str
+    postal: str
+    pec: str | None
+
+
+class Addressed:
+    """A notice as it is drawn: the notice itself, with who else receives it."""
+
+    def __init__(self, notice, others):
+        self._notice = notice
+        self.others = tuple(others)
+
+    def __getattr__(self, name: str):
+        return getattr(self._notice, name)
+
+
+# The second address of a company in liquidation names its liquidator «NAME (liquidatore)».
+_LIQUIDATOR = re.compile(r"\s*\(liquidatore\)\s*$", re.IGNORECASE)
+
+
+def _contact(other: Other) -> str:
+    return " \u2013 ".join(filter(None, (other.postal, f"PEC {other.pec}" if other.pec else "")))
+
+
+def _others(others) -> tuple[str, list[str]]:
+    """The liquidator speaks for the company («in persona del …»); the others are «e p.c.»."""
+    qualification, rows = "", []
+    for other in others:
+        name = _LIQUIDATOR.sub("", other.name)
+        contact = _contact(other)
+        if name != other.name and not qualification:
+            qualification = f"in persona del liquidatore pro tempore {name}"
+            rows.append(f"Recapito del liquidatore: {contact}")
+        else:
+            rows.append(" \u2013 ".join(filter(None, (f"e p.c.: {name}", contact))))
+    return qualification, rows
+
+
 def _addressee(notice, pages) -> tuple[str, str, list, list, str]:
     """Name, qualification, postal lines, details and taxpayer line of the recipient box."""
     if getattr(notice, "recipient", None):
@@ -300,6 +344,9 @@ def _addressee(notice, pages) -> tuple[str, str, list, list, str]:
 
 def _cards(notice, pages) -> str:
     name, qualification, lines, details, owner = _addressee(notice, pages)
+    liquidator, rows = _others(getattr(notice, "others", ()))
+    qualification = qualification or liquidator
+    also = "".join(f'<div class="also">{escape(row)}</div>' for row in rows)
     postal = "<br>".join(escape(line) for line in lines if line)
     extra = f'<div class="qualification">{escape(qualification)}</div>' if qualification else ""
     holder = f'<div class="holder-of">{escape(owner)}</div>' if owner else ""
@@ -310,7 +357,7 @@ def _cards(notice, pages) -> str:
         f'<div class="recipient">{escape(name)}</div>{extra}<div>{postal}</div>'
         '<div class="kv">'
         + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
-        + f"</div>{holder}</div></div></div>"
+        + f"</div>{also}{holder}</div></div></div>"
     )
 
 

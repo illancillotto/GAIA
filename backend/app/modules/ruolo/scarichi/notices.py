@@ -19,6 +19,7 @@ from app.modules.ruolo.scarichi import (
     checks,
     document,
     downloads,
+    extra_pecs,
     holders,
     register,
     schemas,
@@ -204,10 +205,30 @@ def redraw(db: Session, tax_code: str) -> int:
     return _redraw(db, ScarichiNotice.tax_code == tax_code)
 
 
+def others(db: Session, notice: ScarichiNotice) -> list[document.Other]:
+    """The second address of the latest payer card, with the additional PEC when it is one.
+
+    A notice addressed to a holder goes to the holder only, as its letters do; additional
+    PECs without a second address print nothing, as before.
+    """
+    if notice.recipient:
+        return []
+    year = max(row.year for row in _positions(db, notice.id))
+    payer = db.get(ScarichiPayer, (year, notice.tax_code))
+    if not (getattr(payer, "second_address", None) or "").strip():
+        return []
+    pecs = [row.address for row in extra_pecs.active(db, notice.tax_code)]
+    town = " ".join(filter(None, (payer.second_cap, payer.second_city, payer.second_province)))
+    postal = ", ".join(filter(None, (payer.second_address, town)))
+    pec = pecs[0] if len(pecs) == 1 else None
+    return [document.Other(payer.second_name or notice.name, postal, pec)]
+
+
 def _render(db: Session, notice: ScarichiNotice) -> None:
     """Every drawing reads the active holder: the final one freezes it with the notice."""
     holders.stamp(db, notice)
-    notice.pdf = document.render(notice, pages(db, notice))
+    drawn = document.Addressed(notice, others(db, notice))
+    notice.pdf = document.render(drawn, pages(db, notice))
     notice.sha256 = sha256(notice.pdf).hexdigest()
     db.flush()
 
