@@ -183,7 +183,17 @@ describe("RegisteredMailsConsole", () => {
     expect(screen.getByText("Recuperata")).toBeInTheDocument();
     expect(screen.getAllByText("Da recuperare").length).toBeGreaterThan(0);
     expect(screen.getByText("Non applicabile")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Apri avviso" })).toHaveAttribute("href", "/ruolo/tributi?avviso=avviso-1");
+    fireEvent.click(screen.getByRole("button", { name: "Apri avviso" }));
+    const dialog = screen.getByRole("dialog", { name: "Dettaglio avviso" });
+    expect(within(dialog).getByRole("link", { name: "Apri pagina" })).toHaveAttribute("href", "/ruolo/avvisi/avviso-1");
+    expect(dialog.querySelector("iframe")).toHaveAttribute("src", "/ruolo/avvisi/avviso-1?embedded=1");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apri avviso" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Chiudi" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getAllByText("Non associato").length).toBeGreaterThan(0);
     expect(screen.getByText("Pagina 1 · 3 elementi mostrati su 30")).toBeInTheDocument();
 
