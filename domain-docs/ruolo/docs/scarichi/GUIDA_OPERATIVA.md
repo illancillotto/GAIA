@@ -151,6 +151,11 @@ Le raccomandate si preparano dalla scheda **Avvisi**.
 
 ## Avvisi
 
+Sopra la tabella, la barra di ricerca restringe l'elenco mentre scrivi: cerca nel nome e nel
+codice fiscale o partita IVA del contribuente, nel numero dell'avviso, nell'intestatario (erede o
+nuovo intestatario) e nel protocollo. Più parole devono comparire tutte; maiuscole e accenti non
+contano. Sotto la barra compare quanti avvisi restano su quelli totali.
+
 Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
 PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
 **Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
