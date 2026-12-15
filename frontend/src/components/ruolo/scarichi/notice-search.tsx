@@ -33,12 +33,18 @@ export function NoticeSearch({ value, onChange, shown, total }: { value: string;
   </div>;
 }
 
-/** The list of the notices under its search bar; the filter stays while the list reloads. */
+/** The list of the notices under its search bar; the filter stays while the list reloads.
+ * Cancelled notices stay out of the list, and of the preview's «1 di N», until asked for. */
 export function SearchableNoticeList({ items, ...list }: ComponentProps<typeof NoticeList>) {
   const [query, setQuery] = useState("");
-  const shown = filterNotices(items, query);
+  const [withCancelled, setWithCancelled] = useState(false);
+  const cancelled = items.filter((notice) => notice.status === "cancelled").length;
+  const listed = withCancelled ? items : items.filter((notice) => notice.status !== "cancelled");
+  const shown = filterNotices(listed, query);
   return <>
-    <NoticeSearch value={query} onChange={setQuery} shown={shown.length} total={items.length} />
+    <NoticeSearch value={query} onChange={setQuery} shown={shown.length} total={listed.length} />
+    {cancelled > 0 && <button type="button" className="btn-secondary" aria-pressed={withCancelled} onClick={() => setWithCancelled(!withCancelled)}>
+      {withCancelled ? `Nascondi annullati (${cancelled})` : `Mostra annullati (${cancelled})`}</button>}
     <NoticeList items={shown} {...list} />
   </>;
 }

@@ -398,6 +398,35 @@ describe("positions and notices", () => {
     expect(rows()).toBe(2);
   });
 
+  it("keeps the cancelled notices out of the list until asked for", async () => {
+    responses["/notices"] = { items: [
+      { ...NOTICE, id: "n1", name: "Attivo Uno", status: "final", notice_number: "S-1" },
+      { ...NOTICE, id: "n2", name: "Vecchio Due", status: "cancelled", cancel_reason: "rifatto" },
+    ] };
+    showYears();
+    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
+    const search = await screen.findByRole("searchbox", { name: "Cerca avviso" });
+    expect(screen.getByText("Attivo Uno")).toBeInTheDocument();
+    expect(screen.queryByText("Vecchio Due")).toBeNull();
+    fireEvent.change(search, { target: { value: "vecchio" } });
+    expect(screen.getByText("0 di 1 avvisi")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Mostra annullati (1)" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(screen.getByText("Vecchio Due")).toBeInTheDocument();
+    expect(screen.getByText("1 di 2 avvisi")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Nascondi annullati (1)" }));
+    expect(screen.queryByText("Vecchio Due")).toBeNull();
+  });
+
+  it("shows no toggle when nothing was cancelled", async () => {
+    responses["/notices"] = { items: [{ ...NOTICE, id: "n1", status: "final" }] };
+    showYears();
+    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
+    await screen.findByRole("searchbox", { name: "Cerca avviso" });
+    expect(screen.queryByRole("button", { name: /annullati/ })).toBeNull();
+  });
+
   it("finalizes, records the protocol, cancels and downloads", async () => {
     showYears();
     fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
