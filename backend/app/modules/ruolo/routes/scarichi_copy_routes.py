@@ -3,7 +3,6 @@
 The recipient is chosen in Utenze, so the module is required with the approve section.
 """
 
-from hashlib import sha256
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -37,12 +36,12 @@ def source(notice_id: UUID, db: Database):
 
 @router.post("/anteprima")
 def preview(notice_id: UUID, body: schemas.RecipientCopyInput, db: Database):
-    content = _command(
-        db, lambda: copies.preview(copies.prepare(db, copies.load_source(db, notice_id), body))
-    )
+    copy = _command(db, lambda: copies.prepare(db, copies.load_source(db, notice_id), body))
+    content = copies.preview(copy)
     headers = {
         **PRIVATE,
-        "X-Notice-SHA256": sha256(content).hexdigest(),
+        # The approval binds the data of the copy, not the bytes of this render.
+        "X-Notice-SHA256": copies.fingerprint(copy),
         "Access-Control-Expose-Headers": "X-Notice-SHA256",
     }
     return Response(content, media_type="application/pdf", headers=headers)

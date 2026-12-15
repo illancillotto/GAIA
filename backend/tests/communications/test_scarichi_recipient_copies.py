@@ -51,13 +51,15 @@ def copy(api, monkeypatch):
     """Saves a protocolled copy for an heir; returns a function doing it on demand."""
     content = pdf(2)
     monkeypatch.setattr(document, "render", lambda *_: content)
+    # The synthetic notice has no texts: the approval fingerprint needs a document anyway.
+    monkeypatch.setattr(document, "html", lambda notice, _pages: f"<p>{notice.recipient_name}</p>")
 
     def make(protocol=True):
         with api.session() as db:
             source = recipient_copies.load_source(db, api.notice_id, lock=True)
             body = SimpleNamespace(subject_id=_heir(db), role="heir", confirm_category=False)
             value = recipient_copies.prepare(db, source, body)
-            saved = recipient_copies.save(db, value, sha256(content), 1)
+            saved = recipient_copies.save(db, value, recipient_copies.fingerprint(value), 1)
             if protocol:
                 notices.set_protocol(db, saved.id, "PROT-COPIA-1", 1)
             db.commit()

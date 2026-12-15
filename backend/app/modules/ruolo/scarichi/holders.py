@@ -7,6 +7,8 @@ of the holder, with the taxpayer named as «Intestatario». The debt stays the
 taxpayer's. The final notice keeps the recipient it was finalized with.
 """
 
+import re
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,8 @@ FIELDS = (
     "id", "tax_code", "subject_id", "role", "reason", "state", "actor_id", "created_at",
     "revoked_by", "revoked_at", "revoke_reason",
 )  # fmt: skip
+# A deceased taxpayer is listed as «NAME eredi»: an heir is the heir of NAME.
+_HEIRS = re.compile(r"[\s,\-\u2013(]+eredi\)?\s*$", re.IGNORECASE)
 # The recipient columns of a notice, empty when it is addressed to the taxpayer.
 SNAPSHOT = (
     "recipient_subject_id", "recipient_role", "recipient_name", "recipient_tax_code",
@@ -53,6 +57,13 @@ def _payer(db: Session, subject_id):
     return payer
 
 
+def qualification(role: str, owner: str) -> str:
+    """«in qualità di erede di ORRU' EGISTO», not «… di ORRU' EGISTO eredi»."""
+    if role == "heir":
+        owner = _HEIRS.sub("", owner) or owner
+    return recipient_qualification(role, owner)
+
+
 def letter(db: Session, payer, qualification: str) -> dict[str, str]:
     """Poste fields of the holder; a missing province comes from the town when unique."""
     recipient = postal.qualified_recipient(payer, qualification)
@@ -71,15 +82,15 @@ def snapshot(db: Session, holder: ScarichiHolder | None, owner: str) -> dict:
 def addressed(db: Session, subject_id, role: str, owner: str) -> dict:
     """The recipient columns of a notice addressed to this Utenze subject, as ``role``."""
     payer = _payer(db, subject_id)
-    qualification = recipient_qualification(role, owner)
+    line = qualification(role, owner)
     pec = (contact_values(db, subject_id)["pec"] or "").strip().lower()
     return {
         "recipient_subject_id": subject_id,
         "recipient_role": role,
         "recipient_name": payer.name,
         "recipient_tax_code": payer.tax_code,
-        "qualification": qualification,
-        "recipient": {**letter(db, payer, qualification), "pec": pec or None},
+        "qualification": line,
+        "recipient": {**letter(db, payer, line), "pec": pec or None},
     }
 
 
@@ -98,7 +109,7 @@ def describe(db: Session, row: ScarichiHolder, owner: str = "") -> dict:
     """The holder with the contacts the channels will use: Utenze PEC and postal address."""
     payer = _payer(db, row.subject_id)
     contacts = contact_values(db, row.subject_id)
-    recipient = letter(db, payer, recipient_qualification(row.role, owner))
+    recipient = letter(db, payer, qualification(row.role, owner))
     problems = postal.recipient_problems(recipient, manual=True)
     return {
         **fields(row, *FIELDS),

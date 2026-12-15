@@ -287,3 +287,19 @@ def test_a_province_written_in_utenze_and_complete_attachments(office):
     assert row["recipient"]["city"] == "CABRAS" and row["recipient"]["province"] == "OR"
     codes = {check["code"] for check in row["review"]["checks"]}
     assert codes == {"holder"}
+
+
+@pytest.mark.parametrize(
+    ("role", "owner", "line"),
+    [
+        ("heir", "ORRU' EGISTO eredi", "in qualità di erede di ORRU' EGISTO"),
+        ("heir", "Rossi Mario (EREDI)", "in qualità di erede di Rossi Mario"),
+        ("heir", "Bianchi Anna - Eredi", "in qualità di erede di Bianchi Anna"),
+        ("heir", "Verdi Ugo \u2013 eredi", "in qualità di erede di Verdi Ugo"),
+        ("heir", "PIEREDI", "in qualità di erede di PIEREDI"),
+        ("heir", "EREDI", "in qualità di erede di EREDI"),
+        ("coobligor", "Rossi Mario eredi", "in qualità di coobbligato di Rossi Mario eredi"),
+    ],
+)
+def test_an_heir_is_the_heir_of_the_deceased_not_of_the_heirs(role, owner, line):
+    assert holders.qualification(role, owner) == line
