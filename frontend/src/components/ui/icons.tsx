@@ -331,3 +331,30 @@ export function ChevronDownIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function MailIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 6h16v12H4z" />
+      <path d="m4 7 8 6 8-6" />
+    </BaseIcon>
+  );
+}
+
+export function CalculatorIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M6 3h12v18H6z" />
+      <path d="M9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01" />
+    </BaseIcon>
+  );
+}
+
+export function ChartIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 20h16" />
+      <path d="M7 16v-5M12 16V7M17 16v-8" />
+    </BaseIcon>
+  );
+}
