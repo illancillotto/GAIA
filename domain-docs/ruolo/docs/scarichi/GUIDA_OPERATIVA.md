@@ -156,6 +156,10 @@ codice fiscale o partita IVA del contribuente, nel numero dell'avviso, nell'inte
 nuovo intestatario) e nel protocollo. Più parole devono comparire tutte; maiuscole e accenti non
 contano. Sotto la barra compare quanti avvisi restano su quelli totali.
 
+Gli avvisi annullati (le versioni rifatte) non compaiono nell'elenco né nello scorrimento
+dell'anteprima: **Mostra annullati (N)** li aggiunge per consultare lo storico, **Nascondi
+annullati** li toglie di nuovo. La ricerca vale sugli avvisi mostrati.
+
 Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
 PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
 **Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
