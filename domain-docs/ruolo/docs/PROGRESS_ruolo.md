@@ -1819,3 +1819,6 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 
 ### 2026-12-14
 - Import Poste Online: il dettaglio delle spedizioni si fermava a 50 destinatari. Il worker rilegge le pagine piene con `numrows` esplicito e segnala `truncated:<idInvio>` se il dettaglio resta parziale. La reimportazione aggiunge i destinatari mancanti senza toccare gli esistenti (identità per tracking) e le nuove righe di spedizioni tutte `riordino_fondiario` ereditano la categoria. Documentazione in `../../elaborazioni/docs/POSTE_REGISTERED_MAIL_RECOVERY.md`.
+
+### 2026-12-15
+- `/ruolo/raccomandate`: `Apri avviso` apre il dettaglio dell'avviso associato (`/ruolo/avvisi/<id>`) in una modale, come nella pagina Avvisi, con `Apri pagina` per la pagina completa in una nuova scheda. Prima il link portava a `/ruolo/tributi?avviso=<id>`, che ignorava il parametro e mostrava l'elenco tributi.

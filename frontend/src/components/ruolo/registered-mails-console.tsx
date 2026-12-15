@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,6 +13,7 @@ import type { RuoloTributiRegisteredMailListResponse, RuoloTributiRegisteredMail
 import {
   RegisteredMailArchiveBadge, RegisteredMailArchiveReference, RegisteredMailOrigin, registeredMailArchive,
 } from "./registered-mail-archive";
+import { AvvisoDetailModal } from "./avviso-detail-modal";
 import { RegisteredMailAssociationModal } from "./registered-mail-association-modal";
 import { RegisteredMailCards } from "./registered-mail-cards";
 import { isAnomaly, RegisteredMailCategoryControls } from "./registered-mail-category-action";
@@ -165,13 +165,17 @@ function RegisteredMailSummary({ response, summary }: { response: RuoloTributiRe
   );
 }
 
+function mailRecipient(mail: RuoloTributiRegisteredMailResponse): string {
+  return mail.recipient_name ?? mail.shipment_name ?? "Destinatario non letto";
+}
+
 type RegisteredMailRowProps = AssociationActionProps & { token: string | null; onChanged: () => void };
 
 function RegisteredMailRow({ canEdit, mail, onChanged, onOpen, token }: RegisteredMailRowProps) {
   return (
     <tr className={isAnomaly(mail) ? "bg-amber-50/35" : undefined}>
       <td className="max-w-[320px] px-4 py-3">
-        <p className="font-medium text-gray-900">{mail.recipient_name ?? mail.shipment_name ?? "Destinatario non letto"}</p>
+        <p className="font-medium text-gray-900">{mailRecipient(mail)}</p>
         <p className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
           {mail.recipient_address ?? "-"} {mail.recipient_city ? `· ${mail.recipient_city}` : ""}
         </p>
@@ -209,14 +213,19 @@ function RegisteredMailControls({ canEdit, mail, onChanged, onOpen, token }: Reg
 }
 
 function RegisteredMailTarget({ mail }: { mail: RuoloTributiRegisteredMailResponse }) {
+  const [open, setOpen] = useState(false);
   const archive = registeredMailArchive(mail);
   if (archive) return <RegisteredMailArchiveReference archive={archive} />;
-  return mail.avviso_id ? (
-    <Link className="font-semibold text-[#1D4E35] hover:underline" href={`/ruolo/tributi?avviso=${mail.avviso_id}`}>
-      Apri avviso
-    </Link>
-  ) : (
-    <span className="text-sm text-gray-400">Non associato</span>
+  if (!mail.avviso_id) return <span className="text-sm text-gray-400">Non associato</span>;
+  return (
+    <>
+      <button className="font-semibold text-[#1D4E35] hover:underline" type="button" onClick={() => setOpen(true)}>
+        Apri avviso
+      </button>
+      {open ? (
+        <AvvisoDetailModal avvisoId={mail.avviso_id} subtitle={mailRecipient(mail)} onClose={() => setOpen(false)} />
+      ) : null}
+    </>
   );
 }
 
