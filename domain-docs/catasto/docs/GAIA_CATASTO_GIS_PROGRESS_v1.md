@@ -5,6 +5,15 @@
 
 ## Stato generale
 
+### 15 dicembre 2026 · Particelle e distretti spostati di 76 metri: correzione pronta, non ancora rilasciata
+
+- **Difetto.** L'import shapefile del 28 aprile 2026 ha convertito le coordinate Gauss-Boaga (EPSG:3003) senza il cambio di datum: le geometrie sono finite circa 31 m a est e 69 m a sud. L'allineamento AdE di giugno ha corretto solo le particelle presenti nei dati AdE. Le altre, e i distretti, sono rimaste spostate e si sovrappongono alle vicine. Nel database locale sono 59.126 particelle e 49 distretti.
+- **Correzione.** `python -m app.scripts.fix_catasto_datum` esamina i dati senza scrivere. Un import è ammesso se le sue particelle già riallineate all'AdE, corrette allo stesso modo, coincidono con la geometria AdE entro 1 m; un distretto è ammesso se i suoi vertici corretti cadono sui confini AdE. `--apply` richiede i conteggi dell'esame e non scrive nulla se sono cambiati.
+- **Ripristino.** Le geometrie precedenti restano in `cat_particelle_history` (`correzione_datum_3003`) e in `cat_distretti_geometry_versions` (`prima_correzione_datum_3003`). `--rollback` le rimette al loro posto e non tocca quelle cambiate nel frattempo.
+- **Versioni dei distretti.** Quasi tutte le versioni correnti erano collassate vicino alle coordinate 0,0 per una doppia conversione. Dopo la correzione la versione corrente coincide con la geometria del distretto.
+- **Dopo il rilascio.** Riavviare Martin con il pulsante di aggiornamento della cache GIS. Le aree a ruolo da lontano le ricalcola lo script.
+- **Resta da fare.** Circa 9.800 particelle corrette cadono quasi per intero su particelle AdE già presenti (soprattutto Marrubiu, San Vero Milis e Arborea): vanno esaminate a parte come possibili doppioni.
+
 ### 12 dicembre 2026 · Tile più leggeri e cache di Martin più grande
 
 - **Cache.** `cache_size_mb` di Martin passa da 32 a 512 MB. Un tile delle particelle a zoom 13 pesa quasi 2 MB (circa 900 KB compresso) e la cache precedente ne teneva una ventina. Sul CED un tile a zoom 13 richiede circa 0,3-0,5 s alla prima richiesta e pochi millisecondi dalla cache.
