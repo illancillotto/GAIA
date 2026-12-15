@@ -1,6 +1,7 @@
 """Shared classified-day result for ordinary schedules and CCNL shifts."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import time
 
 from app.modules.presenze.services.operai_recognized_minutes import RecognizedOperaiMinutes
 from app.modules.presenze.services.operai_schedule_policy import OperaiDayPolicy
@@ -30,3 +31,6 @@ class DayClassification:
     shift_calendar: list[bool] | None = None
     shift_ccnl: dict | None = None
     shift_overtime_attested: bool = False
+    # Read by the employee meal-voucher rule; not part of the classified result.
+    contract_kind: str | None = field(default=None, compare=False)
+    punch_spans: tuple[tuple[time | None, time | None], ...] = field(default=(), compare=False)

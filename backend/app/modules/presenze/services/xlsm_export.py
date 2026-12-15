@@ -23,8 +23,8 @@ from app.modules.presenze.services.parser import detail_indicates_special_day, e
 from app.modules.presenze.services.schedule_engine import (
     DayClassification,
     ScheduleContext,
-    classify_daily_record,
 )
+from app.modules.presenze.services.voucher_day import classify_voucher_day as classify_daily_record
 from app.modules.presenze.services.xlsm_metadata import (
     OperaiMetadata,
     load_workbook_metadata,

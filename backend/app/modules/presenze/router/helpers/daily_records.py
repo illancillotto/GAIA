@@ -53,8 +53,8 @@ from app.modules.presenze.services.parser import (
 )
 from app.modules.presenze.services.schedule_engine import (
     build_schedule_context,
-    classify_daily_record,
 )
+from app.modules.presenze.services.voucher_day import classify_voucher_day as classify_daily_record
 
 # Keep extracted callable formatting stable for complexity-baseline matching.
 # fmt: off

@@ -379,3 +379,17 @@ def test_monthly_night_bonus_map_handles_missing_rows_and_no_records(
             "ordinary_night_bonus_rate": None,
         }
     }
+
+
+def test_monthly_night_bonus_map_skips_stored_rows_without_classification(
+    night_db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    collaborator = PresenzeCollaborator(employee_code="3", company_code="53", name="TERZO")
+    night_db.add(collaborator)
+    night_db.flush()
+    record = PresenzeDailyRecord(collaborator_id=collaborator.id, work_date=date(2026, 12, 15))
+    night_db.add(record)
+    night_db.commit()
+    monkeypatch.setattr(dr, "_build_classification_map", lambda *_args, **_kwargs: {})
+    result = dr._build_monthly_night_bonus_map(night_db, [record])
+    assert result[record.id]["monthly_night_shift_count"] == 0
