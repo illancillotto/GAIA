@@ -31,9 +31,26 @@ it("rejects missing canvas and mismatched or excessive page counts; stops dispos
   await expect(renderSnapshot(new ArrayBuffer(0), part, host, { zoom: 1, pixelBudget: 1, total: 3 }, { disposed: false })).rejects.toThrow("Numero pagine");
   document(201);
   await expect(renderSnapshot(new ArrayBuffer(0), { ...part, pages: 201 }, host, { zoom: 1, pixelBudget: 1, total: 201 }, { disposed: false })).rejects.toThrow("Numero pagine");
-  const { doc } = document();
+  const { page } = document();
   await renderSnapshot(new ArrayBuffer(0), part, host, { zoom: 1, pixelBudget: 1, total: 3 }, { disposed: true });
-  expect(doc.getPage).not.toHaveBeenCalled();
+  expect(page.render).not.toHaveBeenCalled();
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
   await expect(renderSnapshot(new ArrayBuffer(0), part, host, { zoom: 1, pixelBudget: 1, total: 3 }, { disposed: false })).rejects.toThrow("non disponibile");
+});
+it("shows every page while a shorter document opens, although pdfjs shares one page counter", async () => {
+  const { doc, page } = document(2);
+  let shared = 2;
+  doc.getPage.mockImplementation((index: number) => index > shared ? Promise.reject(new Error("Invalid page request.")) : Promise.resolve(page));
+  page.render.mockImplementation(() => { shared = 1; return { promise: Promise.resolve() }; });
+  const host = window.document.createElement("div");
+  await renderSnapshot(new ArrayBuffer(0), { ...part, pages: 2 }, host, { zoom: 1, pixelBudget: 64e6, total: 2 }, { disposed: false });
+  expect(host.querySelectorAll("canvas")).toHaveLength(2);
+});
+it("stops when the window closes between two pages", async () => {
+  const { page } = document(2);
+  const session: RenderSession = { disposed: false };
+  page.render.mockImplementation(() => { session.disposed = true; return { promise: Promise.resolve() }; });
+  const host = window.document.createElement("div");
+  await renderSnapshot(new ArrayBuffer(0), { ...part, pages: 2 }, host, { zoom: 1, pixelBudget: 64e6, total: 2 }, session);
+  expect(page.render).toHaveBeenCalledTimes(1);
 });
