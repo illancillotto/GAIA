@@ -19,7 +19,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-6"
+TEMPLATE_VERSION = "scarichi-7"
 SIGNATURE = "{firma}"
 # Printed under every signature block, with the wording of the ruolo notices.
 SIGNATURE_NOTE = (
@@ -75,6 +75,7 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
 .notice-title { margin: 3mm 0 3.5mm; padding: 2.5mm 4mm; border-radius: 2.5mm;
   background: linear-gradient(90deg, #2b5793, #3e72b3); color: white; font-weight: 800;
   text-align: center; font-size: 13.2pt; }
+.notice-title .protocol { margin-top: .8mm; font-size: 10pt; font-weight: 600; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
 .card { border: 1pt solid #ccd7e5; border-radius: 3mm; overflow: hidden; background: #fff; }
 .card h2 { margin: 0; padding: 2mm 3mm; background: #eaf0f7; color: #2b5793; font-size: 10.2pt;
@@ -277,9 +278,11 @@ def _title(notice, pages) -> str:
     number = f" N. {escape(notice.notice_number)}" if getattr(notice, "notice_number", None) else ""
     years = ", ".join(str(year.year) for year, _, _ in pages)
     label = "anno" if len(pages) == 1 else "anni"
+    reference = getattr(notice, "protocol_reference", None)
+    protocol = f'<div class="protocol">Prot. n. {escape(reference)}</div>' if reference else ""
     return (
         f'<div class="notice-title">AVVISO DI ACCERTAMENTO{number}'
-        f"<br>Concessione scarichi {label} {years}</div>"
+        f"<br>Concessione scarichi {label} {years}{protocol}</div>"
     )
 
 

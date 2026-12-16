@@ -32,7 +32,7 @@ Online. Nessun canale viene duplicato: ogni canale accetta una seconda sorgente.
    I soggetti mancanti si creano dai dati dell'Excel dopo un'anteprima. La PEC
    dell'Excel si confronta con quella di Utenze; le differenze si decidono una per una.
 3. **Definitivo.** L'avviso riceve il numero e congela gli allegati abbinati.
-4. **Protocollo.** Registrato il protocollo, l'avviso entra nel Registro avvisi
+4. **Protocollo.** Registrato il protocollo, GAIA lo stampa sull'avviso e l'avviso entra nel Registro avvisi
    (`source_system = gaia_scarichi`) con stato di notifica `nessuna_evidenza`.
 5. **Invio.** PEC (avviso più allegati, fino a 100 MB) e/o raccomandata (bozza su
    Posta Online, INVIA premuto dall'operatore). Ricevute ed esiti aggiornano il

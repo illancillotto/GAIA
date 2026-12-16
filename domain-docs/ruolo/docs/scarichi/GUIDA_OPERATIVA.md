@@ -248,7 +248,8 @@ riparto ancora valido.
 Al definitivo GAIA assegna il numero avviso (`2` + anno di emissione +
 annualità + progressivo) e congela mappe e dettaglio aree del contribuente.
 Il protocollo si assegna fuori da GAIA; registrarlo inserisce l'avviso nel
-Registro avvisi.
+Registro avvisi e lo stampa sul PDF, sotto il titolo («Prot. n. …»). Scrivi solo
+numero e data, per esempio «15801 del 16/12/2026». Un avviso già spedito non cambia.
 
 ## Invii
 

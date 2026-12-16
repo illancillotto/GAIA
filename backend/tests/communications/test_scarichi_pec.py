@@ -548,8 +548,14 @@ def test_cancelling_a_notice_waits_for_dispatched_messages(api):
             )
         )
         message.state = "submitted"
+        kept_sha = db.get(ScarichiNotice, notice.id).sha256
         db.commit()
     assert "PEC/email" in api.call("POST", f"{path}/cancel", 409, json={"reason": "x"})["detail"]
+    # What has left keeps its PDF: only the recorded protocol is corrected.
+    sent = api.call("PUT", f"{path}/protocol", json={"reference": "9/2026"})
+    with api.session() as db:
+        kept = db.get(ScarichiNotice, notice.id)
+        assert (sent["sha256"], kept.protocol_reference) == (kept_sha, "9/2026")
 
 
 def test_delivery_reports_poste_bookings_blockers_and_missing_notices(api):
