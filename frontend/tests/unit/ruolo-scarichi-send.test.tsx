@@ -102,6 +102,17 @@ describe("Invio", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("offers the test PEC to approvers, without the originals replaced by copies", async () => {
+    items = [notice("a", "Abate"), notice("b", "Bianchi", { replaced_at: "2026-12-15T10:00:00Z" })];
+    show();
+    const choice = await screen.findByLabelText("Avviso da provare");
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["Scegli un avviso", "Abate · 2024-a"]);
+    cleanup();
+    show({ ...ACCESS, canApprove: false });
+    await screen.findByText("Avvisi inviati: 0 di 2");
+    expect(screen.queryByLabelText("Avviso da provare")).toBeNull();
+  });
+
   it("does not approve twice when only the dispatch failed", async () => {
     show();
     await openFirst();

@@ -361,7 +361,8 @@ test automatici (SMTP finto).
    protocollo), scheda *Anteprima PEC*: controllare mittente, oggetto, testo,
    elenco dei file nello ZIP, pesi e che non ci siano blocchi. Scaricare lo ZIP e
    aprirlo: i PDF devono essere quelli attesi, nell'ordine della lettera.
-5. **Invio.** *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
+5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi → 5. Invio», riquadro
+   *PEC di prova per i colleghi* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
    spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
    poi «Inviata, in attesa delle ricevute».
 6. **Ricevute.** Entro pochi minuti lo storico deve passare ad «Accettata dal

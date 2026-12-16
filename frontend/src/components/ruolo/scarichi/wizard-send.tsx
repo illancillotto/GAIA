@@ -9,6 +9,7 @@ import { messagePath } from "./notice-dispatch";
 import { AllNoticesZip, NoticeZip } from "./notice-zip";
 import { PecDialog } from "./pec-dialog";
 import { extrasSummary, extrasToWrite, pecStatus } from "./pec-status";
+import { PecTestSection } from "./pec-test-section";
 import { ReviewedList } from "./reviewed-list";
 import { ErrorNote, euro, useResource, type Access } from "./shared";
 import { usePecDraft } from "./use-pec-draft";
@@ -33,6 +34,7 @@ export function SendStep({ access, notices, revision, onChange, back }: Props) {
     <ErrorNote error={error} />
     {data && !data.message_saved && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">Manca il messaggio PEC: leggilo e salvalo nel passaggio 2, scheda «Messaggio PEC».</p>}
     {!access.canApprove && <p className="text-sm text-amber-800">Per scrivere e inviare le PEC serve il permesso di approvazione sugli scarichi.</p>}
+    {access.canApprove && finals.length > 0 && <PecTestSection token={access.token} notices={finals.filter((notice) => !notice.replaced_at)} />}
     {data && <>
       <p className="text-sm font-medium">Avvisi inviati: {finals.filter((notice) => statusOf(notice).sent).length} di {finals.length}</p>
       <ReviewedList token={access.token} canApprove={access.canApprove} items={finals} head={["Contribuente", "Avviso", "Da controllare", "Totale", "Invio", ""]} row={(notice, shared, onPreview) =>
