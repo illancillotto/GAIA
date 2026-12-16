@@ -290,15 +290,15 @@ def test_notice_lifecycle_never_duplicates_a_debt(api):
     assert "Prot. n." not in final_text
     protocolled = call("PUT", f"/notices/{first}/protocol", json={"reference": "1 <del> 2026"})
     assert protocolled["template_version"] == document.version("separate")
-    band = '<div class="protocol">Prot. n. {}</div></div>'
+    foot = '<div class="protocol">Prot. n. {}</div></section>'
     protocol_text = call("GET", f"/notices/{first}/pdf").text
-    assert band.format("1 &lt;del&gt; 2026") in protocol_text
-    assert protocol_text.replace(band.format("1 &lt;del&gt; 2026"), "</div>") == final_text
+    assert foot.format("1 &lt;del&gt; 2026") in protocol_text
+    assert protocol_text.replace(foot.format("1 &lt;del&gt; 2026"), "</section>") == final_text
     same = call("PUT", f"/notices/{first}/protocol", json={"reference": "1 <del> 2026"})
     assert same["sha256"] == protocolled["sha256"]
     fixed = call("PUT", f"/notices/{first}/protocol", json={"reference": "1/2026"})
     assert fixed["sha256"] != protocolled["sha256"]
-    assert band.format("1/2026") in call("GET", f"/notices/{first}/pdf").text
+    assert foot.format("1/2026") in call("GET", f"/notices/{first}/pdf").text
     archive = call("POST", "/notices/archive", json={"ids": [first, first, drafts[1]["id"]]})
     names = sorted(ZipFile(BytesIO(archive.content)).namelist())
     assert names[0].startswith(f"scarichi_{TOWN}_Comune_Finto_2023_final_")
@@ -560,7 +560,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
     with api.session() as db:
         for notice in db.scalars(select(ScarichiNotice)):
-            notice.template_version = notice.template_version.replace("-7-", "-3-")
+            notice.template_version = notice.template_version.replace("-8-", "-3-")
             notice.pdf = b"vecchio"
         db.commit()
     api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
@@ -576,7 +576,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
             db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
         )
         actions = db.scalars(select(ScarichiAudit.action)).all()
-    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-7-separate"]
+    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-8-separate"]
     assert "refresh_drafts" in actions
 
 
