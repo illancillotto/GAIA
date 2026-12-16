@@ -25,6 +25,13 @@ La copia per destinatario di un avviso definitivo («Modifica destinatario») us
 stesso riquadro, con la grafica attuale e il layout dell'originale: vedi
 [INVII.md](INVII.md#copie-per-destinatario-degli-avvisi-definitivi).
 
+Dal 16/12/2026 (versione `scarichi-6`) sotto la firma compare, come negli avvisi del
+ruolo, «Sottoscrizione originale sostituita da firma a stampa / ex art. 3 D. Lgs. n. 39
+del 12.02.1993 - Giusta Det. DG n. 01/2022». La dicitura è fissa nel modello e accompagna
+ogni blocco `{firma}`: non va scritta nei testi dell'annualità. Vale per nuovi avvisi,
+bozze ridisegnate e nuove copie per destinatario; i definitivi già emessi conservano il
+PDF congelato.
+
 Dal 15/12/2026 un avviso al contribuente con un **secondo indirizzo** nella scheda
 stampa nel riquadro «Destinatario avviso» anche chi lo riceve a quell'indirizzo:
 - se il nome del secondo indirizzo termina con «(liquidatore)», sotto il nome della
@@ -84,7 +91,8 @@ Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}
 contribuente; `{destinatario}` e `{qualifica}` del destinatario intestatario (senza
 intestazione: il contribuente e vuoto).
 Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
-riga è la carica, le altre il nome.
+riga è la carica, le altre il nome. Sotto, GAIA aggiunge da sé la dicitura della firma
+a stampa.
 
 ## Testo dell'avviso
 

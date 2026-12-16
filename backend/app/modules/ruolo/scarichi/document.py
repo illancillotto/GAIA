@@ -19,8 +19,13 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-5"
+TEMPLATE_VERSION = "scarichi-6"
 SIGNATURE = "{firma}"
+# Printed under every signature block, with the wording of the ruolo notices.
+SIGNATURE_NOTE = (
+    "Sottoscrizione originale sostituita da firma a stampa",
+    "ex art. 3 D. Lgs. n. 39 del 12.02.1993 - Giusta Det. DG n. 01/2022",
+)
 # Institutional data of the creditor card, as in the ruolo notices; not legal wording.
 CREDITOR = (
     ("Codice fiscale", "90022600952"),
@@ -128,6 +133,7 @@ table { width: 100%; border-collapse: collapse; }
   text-transform: uppercase; }
 .signature .name { font-size: 8.4pt; font-weight: 600; margin-top: .3mm; }
 .signature .rule { width: 38mm; border-top: .7pt solid #8797ad; margin: 1mm auto .75mm; }
+.signature .note { font-size: 5.9pt; line-height: 1.05; color: #3f4b5d; }
 .annex-title { margin: 0 0 3mm; color: #2b5793; font: 800 14pt Arial, sans-serif;
   border-bottom: 1.2pt solid #2b5793; padding-bottom: 2mm; }
 .annex p { font-size: 8.5pt; }
@@ -262,7 +268,7 @@ def _paragraphs(text: str, notice, pages) -> str:
         names = "".join(f'<div class="name">{escape(line)}</div>' for line in lines[1:])
         result += (
             f'<div class="signature"><div class="title">{escape(lines[0])}</div>{names}'
-            '<div class="rule"></div></div>'
+            f'<div class="rule"></div><div class="note">{"<br>".join(SIGNATURE_NOTE)}</div></div>'
         )
     return result
 
