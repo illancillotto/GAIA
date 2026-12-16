@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -106,23 +107,32 @@ def test_visible_layers_follow_project_and_user_permissions(
         geometry_column="geometry",
         is_active=True,
     )
-    db.add(hidden)
+    personal = GisLayer(
+        workspace="catasto",
+        name="cat_dui_2026_current",
+        title="DUI",
+        source_type="postgis",
+        postgis_table="cat_dui_2026_current",
+        geometry_column="geometry",
+        is_active=True,
+    )
+    db.add_all([hidden, personal])
     db.commit()
     monkeypatch.setitem(
         sys.modules,
         "app.modules.gis.services",
         SimpleNamespace(
-            _permission_flags=lambda _db, layer_id, _user: {"can_view": layer_id == visible.id}
+            _permission_flags=lambda _db, layer_id, _user: {"can_view": layer_id != hidden.id}
         ),
     )
-    assert access._visible_layers(db, _user()) == [visible]
+    assert access.visible_layers(db, _user()) == [visible]
 
 
 def test_status_requires_active_gis_account_and_existing_database_login(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     layer = _layer(db)
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [layer])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [layer])
     active = _user()
     assert access.access_status(_Database(db, None), active) == {
         "enabled": False,
@@ -159,7 +169,7 @@ def test_provision_requires_active_user_with_gis_module(db: Session, user: Appli
 def test_provision_requires_at_least_one_visible_layer(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [])
     with pytest.raises(HTTPException, match="non ha layer GIS Desktop visibili"):
         access.provision_access(_Database(db, None), _user())
 
@@ -168,7 +178,7 @@ def test_provision_creates_read_only_role_and_one_time_password(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     layer = _layer(db)
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [layer])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [layer])
     database = _Database(db, None)
 
     result = access.provision_access(database, _user())
@@ -179,7 +189,7 @@ def test_provision_creates_read_only_role_and_one_time_password(
     assert len(str(result["password"])) >= 24
     assert result["layer_count"] == 1
     assert 'CREATE ROLE "gaia_qgis_u_42"' in sql
-    assert "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION" in sql
+    assert "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION VALID UNTIL 'infinity'" in sql
     assert 'CREATE OR REPLACE VIEW "gis_qgis".' in sql
     assert 'GRANT SELECT ON "gis_qgis".' in sql
     assert "GRANT INSERT" not in sql
@@ -189,7 +199,7 @@ def test_provision_creates_read_only_role_and_one_time_password(
 def test_provision_rotates_existing_role_without_recreating_it(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [_layer(db)])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [_layer(db)])
     database = _Database(db, True)
 
     result = access.provision_access(database, _user())
@@ -198,10 +208,20 @@ def test_provision_rotates_existing_role_without_recreating_it(
     assert not any(sql.startswith("CREATE ROLE") for sql, _ in database.statements)
 
 
+def test_access_can_expire(db: Session) -> None:
+    database = _Database(db, True)
+
+    access.expire_access_after(database, _user(), 90)
+
+    expected = (datetime.now(UTC) + timedelta(days=90)).date().isoformat()
+    assert any(f"VALID UNTIL '{expected}" in sql for sql, _ in database.statements)
+    assert database.commits == 1
+
+
 def test_provision_skips_database_grant_without_database_name(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [_layer(db)])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [_layer(db)])
     monkeypatch.setattr(
         access.settings,
         "database_url",
@@ -240,7 +260,7 @@ def test_sync_enabled_users_reconciles_only_active_database_logins(
     db.add(users[0])
     db.commit()
     monkeypatch.setattr(access, "_role_can_login", lambda *_args: True)
-    monkeypatch.setattr(access, "_visible_layers", lambda *_args: [])
+    monkeypatch.setattr(access, "visible_layers", lambda *_args: [])
     database = _Database(db, True)
 
     access.sync_enabled_users(database)

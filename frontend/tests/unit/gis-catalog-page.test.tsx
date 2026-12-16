@@ -448,7 +448,7 @@ describe("GisCatalogPage", () => {
     expect(screen.getByText("Health catalogo GIS")).toBeInTheDocument();
     expect(screen.getByText("Layer = una mappa tematica")).toBeInTheDocument();
     expect(screen.getByText("Import shapefile")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Strumenti per import e QGIS" })).toHaveAttribute("href", "/gis/strumenti");
+    expect(screen.getByRole("button", { name: "Apri in QGIS" })).toBeInTheDocument();
     expect(screen.getAllByText(/Permesso effettivo:/)).toHaveLength(2);
     expect(
       screen.getByText("Nessuna criticita rilevata sui layer visibili."),

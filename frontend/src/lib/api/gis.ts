@@ -1,4 +1,4 @@
-import { createQueryString, request, requestBlob } from "@/lib/api";
+import { createQueryString, request } from "@/lib/api";
 import type {
   GisAuditLogListResponse,
   GisCatalogAnnotation,
@@ -229,12 +229,6 @@ export async function listGisLayerFeatures(
       headers: authHeaders(token),
     },
   );
-}
-
-export async function downloadGisQgisProject(token: string): Promise<Blob> {
-  return requestBlob("/gis/qgis/project", {
-    headers: authHeaders(token),
-  });
 }
 
 export async function getGisOgcPoc(token: string): Promise<GisOgcPocResponse> {
