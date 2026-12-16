@@ -79,6 +79,9 @@ il client utilizzato.
   barra finale) escono con `Location` relativa: sul CED il TLS termina sull'Nginx
   host, quindi un URL assoluto costruito con `$scheme` sarebbe `http://` e il
   browser lo bloccherebbe da una pagina HTTPS.
+- `scripts/setup-ced-gaia-https-redirect.sh` (root, Nginx host del CED) porta
+  `http://gaia.lan` su HTTPS con un `302`; `--undo` ripristina. Restano in HTTP
+  `/api/` (connector e webhook GaTe Mobile), `/tiles/` e `/gaia-ca/`.
 - Il server TLS include le route OAuth/Data allowlisted, prima del routing
   `/api/` generale: il connector riceve il path completo, senza rewrite.
 - Il listener `8769` rimane interno a Docker. Rate limit, body 64 KiB,
