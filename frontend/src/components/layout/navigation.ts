@@ -198,6 +198,11 @@ function item(
   return { href, icon, label, ...options };
 }
 
+const gisAdminItems: NavigationItem[] = [
+  item("/gis/strumenti", RefreshIcon, "Strumenti GIS", { match: "prefix" }),
+  item("/gis/amministrazione", LockIcon, "Amministrazione GIS", { match: "prefix" }),
+];
+
 function isAdministrativeRole(role: string | undefined): boolean {
   return role === "admin" || role === "super_admin";
 }
@@ -356,10 +361,7 @@ export function getModuleSections({
           label: "Piattaforma",
           items: [
             item("/gis/catalogo", GridIcon, "Catalogo mappe", { match: "prefix" }),
-            item("/gis/strumenti", RefreshIcon, "Strumenti GIS", { match: "prefix" }),
-            ...(canManageGisAdmin
-              ? [item("/gis/amministrazione", LockIcon, "Amministrazione GIS", { match: "prefix" })]
-              : []),
+            ...(canManageGisAdmin ? gisAdminItems : []),
           ],
         },
         {

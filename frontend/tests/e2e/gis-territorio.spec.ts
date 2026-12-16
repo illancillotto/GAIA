@@ -638,5 +638,5 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await page.getByRole("button", { name: "Apri in QGIS" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("Mappe-GAIA.qgz");
-  await expect(page.getByRole("status")).toContainText("Ora fai doppio clic");
+  await expect(page.getByRole("status")).toContainText("Fai doppio clic");
 });

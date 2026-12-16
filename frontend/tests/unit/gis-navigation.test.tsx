@@ -70,7 +70,7 @@ describe("GIS platform navigation", () => {
 
     expect(screen.getByRole("button", { name: /GIS Platform/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Catalogo mappe" })).toHaveAttribute("href", "/gis/catalogo");
-    expect(screen.getByRole("link", { name: "Strumenti GIS" })).toHaveAttribute("href", "/gis/strumenti");
+    expect(screen.queryByRole("link", { name: "Strumenti GIS" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Amministrazione GIS" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "GIS Catasto" })).toHaveAttribute("href", "/catasto/gis");
   });
@@ -87,6 +87,7 @@ describe("GIS platform navigation", () => {
   test("shows GIS administration only to platform administrators", () => {
     render(<Sidebar currentUser={buildUser({ role: "admin", enabled_modules: ["gis"] })} onLogout={vi.fn()} />);
     expect(screen.getByRole("link", { name: "Amministrazione GIS" })).toHaveAttribute("href", "/gis/amministrazione");
+    expect(screen.getByRole("link", { name: "Strumenti GIS" })).toHaveAttribute("href", "/gis/strumenti");
   });
 
   test("uses the GIS alias and closes the platform switcher after selection", () => {

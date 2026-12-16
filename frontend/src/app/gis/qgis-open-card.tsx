@@ -50,16 +50,23 @@ export function QgisOpenCard({ token }: { token: string }) {
         </button>
       </div>
       {done ? (
-        <p className="mt-4 rounded-xl bg-[#edf8ef] px-4 py-3 text-sm font-semibold text-[#1D4E35]" role="status">
-          Fatto. Ora fai doppio clic su «{FILENAME}» nella cartella Download.
-        </p>
+        <div className="mt-4 rounded-xl bg-[#edf8ef] px-4 py-4 text-[#1D4E35]" role="status">
+          <p className="text-lg font-semibold">File scaricato. Ora fai così:</p>
+          <ol className="mt-3 list-decimal space-y-2 pl-6 text-base leading-6">
+            <li>Apri la cartella <strong>Download</strong> del computer.</li>
+            <li>Fai doppio clic su <strong>Mappe-GAIA</strong>. Se ce n&apos;è più di uno, scegli l&apos;ultimo scaricato.</li>
+            <li>Aspetta che si apra la mappa. Può volerci un minuto.</li>
+          </ol>
+          <p className="mt-3 text-sm leading-6">
+            Non succede nulla, o il computer chiede con quale programma aprirlo? QGIS non è installato: chiedilo all&apos;ufficio IT.
+          </p>
+        </div>
       ) : null}
       {error ? (
         <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{error}</p>
       ) : null}
       <p className="mt-4 text-xs leading-5 text-gray-500">
-        Il file è personale: non inviarlo ad altri. Vale 90 giorni e funziona solo l&apos;ultimo scaricato. Se smette di
-        funzionare, premi di nuovo il pulsante.
+        Il file è personale: non inviarlo ad altri. Se un giorno smette di funzionare, premi di nuovo il pulsante.
       </p>
     </section>
   );
