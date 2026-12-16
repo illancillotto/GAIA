@@ -120,14 +120,34 @@ formato dello scraper (`DailyRow`): orario programmato ed effettivo, riepilogo
 del giorno con le causali di `pr_rapp_riepgio` per descrizione, totali del
 cartellino, timbrature e anomalie. Le timbrature seguono il cartellino: vale il
 verso assegnato e, di due letture con lo stesso verso a meno di 5 minuti, resta
-la prima. Dei totali «CARTELLINO Gruppo Ore» sono compilati solo quelli con
-causali confermate: Teoriche (`ORETEO`), Ordinarie (`ORD`) e Straordinario
-(`STRd + STRn + STRs`, uguale al cartellino in 532 giorni su 533 a novembre).
+la prima. I totali «CARTELLINO Gruppo Ore» seguono queste formule, verificate
+su tutti i 4.111 giorni di novembre 2026 con dati, senza differenze:
+
+| Gruppo | Causali |
+|---|---|
+| Teoriche | `ORETEO` |
+| Ordinarie | `ORD` |
+| Assenza | «Assenza da Giustificare» |
+| Assenza Giustificate | le 19 causali di assenza elencate in `CARD_GROUPS` |
+| Maggior Presenza | `MPR + EXT` |
+| Straordinario | `STRd + STRn + STRs` |
+
+Maggiorazione è sempre stata zero e non viene compilata. Una causale di assenza
+mai vista a novembre non entra nei totali: il report elenca in
+`causali_senza_gruppo` i codici esclusi, da controllare a ogni nuovo mese.
+
+Le richieste vengono da `ev_rapp_eventi` (stato e fascia, in minuti) e
+`ev_eventi`; `wf_instances`, collegata con `krichiesta`, dà l'esito
+dell'approvazione. `kRappeventi` è lo stesso ID salvato dallo scraper. Una
+richiesta di più giorni compare in ciascun giorno del mese. Gli eventi `ANN` e
+`STO` sono esclusi perché nel cartellino di novembre non compaiono: va
+confermato dal confronto. Le variazioni di timbratura non sono incluse.
 
 Per i dipendenti letti anche dallo scraper il comando confronta le due
 giornate passandole nello stesso parser GAIA: minuti (teorico, ordinarie,
 assenza, giustificate, maggiorazione, maggior presenza, straordinario,
-trasferta), totali compilati, orario, riepilogo, timbrature e codici anomalia.
+trasferta), totali compilati, orario, riepilogo, timbrature, codici anomalia e
+richieste (ID e stato).
 Per ciascuno dei sette totali del cartellino cerca inoltre la somma di causali
 che lo riproduce. Nella directory privata salva
 `hr-giornaliere-sql-YYYY-MM.json` (tutte le giornate costruite, anche dei
@@ -135,14 +155,29 @@ rapporti che lo scraper non vede) e `hr-giornaliere-confronto-YYYY-MM.json`
 (conteggi e campioni delle differenze), entrambi 0600. A terminale stampa solo
 conteggi e codici causale. Non scrive nel database.
 
+### Buoni pasto degli impiegati
+
+La sezione `buoni` del report applica alle due fonti la regola in uso
+(`automatic_meal_voucher_source`, compreso il rientro del lunedì). Il contratto
+impostato in GAIA prevale; chi non è collaboratore GAIA segue la qualifica INAZ
+(I, Q). `solo_sql` elenca rapporto e giorno dei buoni che lo scraper non vede.
+Per chi non ha il buono, `avvisi` segnala senza cambiare il conteggio:
+
+- `straordinario_in_attesa`: con le richieste `STR` ancora `RIC` la giornata
+  arriverebbe a due ore, contando solo i minuti presenti in Extra orario;
+- `straordinario_approvato_non_a_cartellino`: le richieste sono già `ACC` nel
+  workflow ma i minuti sono ancora in Extra orario.
+
 La policy ComSql è quella della riconciliazione: `rapp_lavoro_ris`,
 `ris_umane`, `rapp_qualifica`, `qual`, `pr_rapp_giornortp`, `pr_rapp_riepgio`,
-`pr_causali`, `pr_orari`, `pr_rapp_timbrature`, `pr_rapp_giornortp_stato` e
-`pr_anomaliegiornata`. Collaudo:
+`pr_causali`, `pr_orari`, `pr_rapp_timbrature`, `pr_rapp_giornortp_stato`,
+`pr_anomaliegiornata`, `ev_rapp_eventi`, `ev_eventi` e `wf_instances`. Collaudo:
 
 ```bash
 cd backend
-python -m pytest -q tests/test_inaz_hr_day_rows.py \
+python -m pytest -q tests/test_inaz_hr_day_rows.py tests/test_inaz_hr_day_voucher.py \
+  --cov=app.modules.presenze.services.inaz_hr_requests \
+  --cov=app.modules.presenze.services.inaz_hr_day_voucher \
   --cov=app.modules.presenze.services.inaz_hr_day_rows \
   --cov=app.modules.presenze.services.inaz_hr_day_compare --cov-branch
 ```

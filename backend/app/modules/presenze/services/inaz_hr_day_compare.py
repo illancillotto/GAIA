@@ -10,6 +10,7 @@ import argparse
 import json
 import sys
 import tempfile
+from collections import Counter
 from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
@@ -20,11 +21,21 @@ from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecor
 
 from . import parser
 from .inaz_hr_causal_fit import fit_field, formula
-from .inaz_hr_day_rows import CARD_GROUPS, GROUP, build_rows
+from .inaz_hr_day_rows import CARD_GROUPS, GROUP, build_rows, card_groups
+from .inaz_hr_day_voucher import employee_contracts, voucher_lines, voucher_report
 from .inaz_hr_month import month_bounds, read_dataset
-from .inaz_hr_reconciliation import collaborator_row, index_inaz, link_people
+from .inaz_hr_reconciliation import collaborator_row, index_inaz, link_people, text
 
-DATASETS = ("rapporti", "giornate", "movimenti", "orari", "causali", "timbrature", "anomalie")
+DATASETS = (
+    "rapporti",
+    "giornate",
+    "movimenti",
+    "orari",
+    "causali",
+    "timbrature",
+    "anomalie",
+    "richieste",
+)
 GROUPS = (
     "Teoriche",
     "Ordinarie",
@@ -68,6 +79,22 @@ def anomaly_codes(row):
     )
 
 
+def event_requests(row):
+    """Event key and state; descriptions may name relatives and never reach the report."""
+    return sorted(
+        [r.get("kRappeventi", ""), r.get("Stato", "")]
+        for r in row.get("detail_requests") or []
+        if r.get("Kcausale") == "E"
+    )
+
+
+def ungrouped(moves, causali):
+    """Days per causale outside every card group: a new absence code would show up here."""
+    names = {text(c["codice"]): text(c["descrizione"]) for c in causali}
+    codes = Counter(code for day in moves.values() for code, quantity in day.items() if quantity)
+    return {code: days for code, days in sorted(codes.items()) if not card_groups(code, names)}
+
+
 def views():
     """One comparable value per field; empty minutes count as zero."""
     result = {
@@ -80,6 +107,7 @@ def views():
         "riepilogo": lambda row: parser.extract_detail_payload(row)["day_summary"],
         "timbrature": punches,
         "anomalie": anomaly_codes,
+        "richieste": event_requests,
     }
 
 
@@ -103,7 +131,10 @@ def fit_groups(shared, moves, scraper_rows):
 def load_scraper(db, month):
     start = date.fromisoformat(month + "-01")
     end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
-    people = [collaborator_row(person) for person in db.scalars(select(PresenzeCollaborator))]
+    people = [
+        collaborator_row(person) | {"contratto": person.contract_kind}
+        for person in db.scalars(select(PresenzeCollaborator))
+    ]
     rows = db.execute(
         select(
             PresenzeDailyRecord.collaborator_id,
@@ -115,10 +146,11 @@ def load_scraper(db, month):
 
 
 def report_month(month, inaz, people, rows):
-    sql_rows = build_rows(inaz)
+    sql_rows = build_rows(inaz, month)
     links = link_people(inaz["rapporti"], people)[0]
     scraper_rows = {(links[person], day): raw for person, day, raw in rows if person in links}
     shared = sorted(sql_rows.keys() & scraper_rows.keys())
+    moves = index_inaz(inaz)[1]
     report = {
         "month": month,
         "giorni": {
@@ -131,7 +163,11 @@ def report_month(month, inaz, people, rows):
         "campi": {
             name: tally(view, shared, sql_rows, scraper_rows) for name, view in views().items()
         },
-        "gruppi": fit_groups(shared, index_inaz(inaz)[1], scraper_rows),
+        "gruppi": fit_groups(shared, moves, scraper_rows),
+        "causali_senza_gruppo": ungrouped(moves, inaz["causali"]),
+        "buoni": voucher_report(
+            employee_contracts(inaz["rapporti"], people, links), sql_rows, scraper_rows
+        ),
     }
     return sql_rows, report
 
@@ -156,6 +192,8 @@ def summary_lines(report):
         yield f"{name} uguali {outcome['uguali']} diversi {outcome['diversi']}"
     for name, fit in report["gruppi"].items():
         yield f"gruppo {name} giorni {fit['giorni_con_valore']} = {formula(fit)}"
+    yield f"causali senza gruppo {report['causali_senza_gruppo']}"
+    yield from voucher_lines(report["buoni"])
 
 
 def comparer(month, session_factory):

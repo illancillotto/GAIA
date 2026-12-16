@@ -17,6 +17,7 @@ from app.modules.presenze.models import PresenzeCollaborator, PresenzeDailyRecor
 from app.modules.presenze.services import inaz_hr_day_compare as cmp
 from app.modules.presenze.services import inaz_hr_day_rows as rows
 from app.modules.presenze.services import inaz_hr_query_worker as worker
+from app.modules.presenze.services.inaz_hr_requests import requests_by_day
 
 ADA = uuid.UUID("00000000-0000-0000-0000-000000000001")
 BRUNO = uuid.UUID("00000000-0000-0000-0000-000000000002")
@@ -24,9 +25,12 @@ BRUNO = uuid.UUID("00000000-0000-0000-0000-000000000002")
 
 def inaz_data():
     return {
-        "rapporti": [
-            {"rapporto": "10", "matricola": "0001"},
-            {"rapporto": "11", "matricola": "0002"},
+        "rapporti": [rapporto("10", "0001", "O"), rapporto("11", "0002", "I")],
+        "richieste": [
+            request("501", "10", "STR", "RIC", "2026-11-02", dalle="1080", alle="1200"),
+            request("502", "10", "FERIE", "FRU", "2026-10-30", "2026-11-03"),
+            request("503", "10", "FERIE", "ANN", "2026-11-02"),
+            request("504", "10", "FERIE", "FRU", "x"),
         ],
         "orari": [
             {"id_orario": "1", "codice": "IMP1", "descrizione": "Impiegati"},
@@ -97,6 +101,33 @@ def inaz_data():
     }
 
 
+def rapporto(key, code, qualifica):
+    return {
+        "rapporto": key,
+        "matricola": code,
+        "periodi_qualifica": "1",
+        "qualifiche_risolte": "1",
+        "qualifica_min": qualifica,
+        "qualifica_max": qualifica,
+    }
+
+
+def request(key, person, code, state, start, end=None, **more):
+    return {
+        "id_evento": key,
+        "rapporto": person,
+        "id_tipo_evento": "7",
+        "codice": code,
+        "descrizione": "Descrizione " + code,
+        "stato": state,
+        "inizio": start,
+        "fine": end or start,
+        "dalle": "",
+        "alle": "",
+        "approvazione": "ACC",
+    } | more
+
+
 def stamp(rapporto, minute, verso, assigned, kind):
     return {
         "rapporto": rapporto,
@@ -113,8 +144,21 @@ def test_clock_formats_signed_minutes():
     assert rows.clock(-30.4) == "-00:30"
 
 
+def request_item(key, code, state, day):
+    return {
+        "Kcausale": "E",
+        "DescCausale": "Eventi",
+        "KEvento": f"{code} - Descrizione {code}",
+        "Data": day,
+        "Stato": state,
+        "kRappeventi": key,
+        "kintEvento": "7",
+        "Approvazione": "ACC",
+    }
+
+
 def test_build_rows_has_the_scraper_shape():
-    built = rows.build_rows(inaz_data())
+    built = rows.build_rows(inaz_data(), "2026-11")
     monday = built[("10", "2026-11-02")]
     assert monday == {
         "source": "inaz_sql",
@@ -133,6 +177,9 @@ def test_build_rows_has_the_scraper_shape():
         "detail_day_totals": {
             "CARTELLINO Gruppo Ore Teoriche": "06:25",
             "CARTELLINO Gruppo Ore Ordinarie": "06:25",
+            "CARTELLINO Gruppo Ore Assenza": "00:00",
+            "CARTELLINO Gruppo Ore Assenza Giustificate": "00:00",
+            "CARTELLINO Gruppo Ore Maggior Presenza": "00:15",
             "CARTELLINO Gruppo Ore Straordinario": "02:10",
         },
         "punches": [
@@ -151,13 +198,34 @@ def test_build_rows_has_the_scraper_shape():
             {"anomaliagiornata": "OREM", "dalle": "00:00", "alle": "00:00"},
             {"anomaliagiornata": "TMBU", "dalle": "10:00", "alle": "00:00"},
         ],
+        "detail_requests": [
+            request_item("501", "STR", "RIC", "02/11/2026") | {"Dalle": "18:00", "Alle": "20:00"},
+            request_item("502", "FERIE", "FRU", "02/11/2026"),
+        ],
     }
     tuesday = built[("10", "2026-11-03")]
     assert tuesday["schedule_code"] is None
     assert tuesday["detail_programmed_schedule"] == "RIP"
     assert tuesday["detail_effective_schedule"] is None
     assert tuesday["detail_day_summary"] == {}
+    assert tuesday["detail_requests"] == [request_item("502", "FERIE", "FRU", "03/11/2026")]
     assert tuesday["punches"] == [] and tuesday["detail_anomalies"] == []
+
+
+def test_card_totals_group_causali_by_code_and_description():
+    names = {"MAL": "Malattia", "ASS": "Assenza da Giustificare", "*GG": "Giorno Lavorato"}
+    moves = {"MAL": 60, "ASS": 30, "*GG": 60, "MPR": 5, "EXT": 10, "STRd": 20, "STRn": 40}
+    totals = rows.card_totals(moves, names)
+    assert totals[rows.GROUP + "Assenza Giustificate"] == "01:00"
+    assert totals[rows.GROUP + "Assenza"] == "00:30"
+    assert totals[rows.GROUP + "Maggior Presenza"] == "00:15"
+    assert totals[rows.GROUP + "Straordinario"] == "01:00"
+    assert rows.card_groups("*GG", names) == []
+
+
+def test_requests_stay_inside_the_month():
+    data = [request("1", "10", "FERIE", "FRU", "2026-11-29", "2026-12-02")]
+    assert [key[1] for key in requests_by_day(data, "2026-11")] == ["2026-11-29", "2026-11-30"]
 
 
 def test_pairs_keep_lone_exits_and_open_entries():
@@ -211,6 +279,11 @@ def scraper_monday():
         "detail_anomalies": [
             {"anomaliagiornata": "OREM-Ore mancanti"},
             {"anomaliagiornata": "TMBU-Manca uscita"},
+        ],
+        "detail_requests": [
+            {"Kcausale": "E", "KEvento": "FERIE - X", "Stato": "FRU", "kRappeventi": "502"},
+            {"Kcausale": "E", "KEvento": "STR - X", "Stato": "RIC", "kRappeventi": "501"},
+            {"Kcausale": "T", "KEvento": "Inserimento", "Stato": "ACC", "kRappeventi": "9"},
         ],
     }
 
@@ -285,6 +358,9 @@ def test_report_compares_fields_and_fits_card_groups(monkeypatch):
         "diversi": 1,
         "campione": [{"rapporto": "10", "giorno": "2026-11-03", "sql": "RIP", "scraper": "SAB"}],
     }
+    assert fields["richieste"]["uguali"] == 1
+    assert report["causali_senza_gruppo"] == {}
+    assert report["buoni"]["impiegati"] == 1
     groups = report["gruppi"]
     assert set(groups) == set(cmp.GROUPS)
     assert cmp.formula(groups["Maggior Presenza"]) == "EXT 1.0"
@@ -294,6 +370,8 @@ def test_report_compares_fields_and_fits_card_groups(monkeypatch):
     assert "giorni SQL 3 scraper 3 entrambi 2 solo SQL 1 solo scraper 1" in lines
     assert "orario uguali 1 diversi 1" in lines
     assert "gruppo Assenza giorni 0 = nessuna causale" in lines
+    assert "causali senza gruppo {}" in lines
+    assert "buoni solo SQL 0" in lines
 
 
 def test_collect_saves_private_files(tmp_path, monkeypatch, capsys):

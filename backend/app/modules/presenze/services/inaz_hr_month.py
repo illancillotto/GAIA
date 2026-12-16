@@ -32,6 +32,7 @@ CATALOGS = {
     "contatori": "id_riga rapporto contatore tipo causale giorno quantita unita",
     "conti": "id_contatore codice descrizione",
 }
+DAY_ROWS = {"richieste": "id_evento rapporto id_tipo_evento codice descrizione stato inizio fine dalle alle approvazione"}
 GROUPS = {
     "I": "impiegati",
     "Q": "impiegati",
@@ -56,10 +57,9 @@ def month_bounds(month):
 
 
 async def read_dataset(service, dataset, bounds):
-    columns = (COLUMNS | CATALOGS)[dataset].split()
+    columns = (COLUMNS | CATALOGS | DAY_ROWS)[dataset].split()
     template = (SQL / f"{dataset}.sql").read_text()
-    last = 0
-    values = []
+    last, values = 0, []
     while True:
         plan = service.preview({"sql": template.format(**bounds, ultimo=last)})
         result = await service.execute(plan["plan_id"], "select")
