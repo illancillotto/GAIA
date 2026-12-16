@@ -447,7 +447,7 @@ describe("GisCatalogPage", () => {
     expect(screen.getAllByText("Non configurato").length).toBeGreaterThan(0);
     expect(screen.getByText("Health catalogo GIS")).toBeInTheDocument();
     expect(screen.getByText("Layer = una mappa tematica")).toBeInTheDocument();
-    expect(screen.getByText("Import shapefile")).toBeInTheDocument();
+    expect(screen.getByText("Mappe in QGIS")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apri in QGIS" })).toBeInTheDocument();
     expect(screen.getAllByText(/Permesso effettivo:/)).toHaveLength(2);
     expect(

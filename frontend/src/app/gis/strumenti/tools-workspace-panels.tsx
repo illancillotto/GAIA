@@ -18,7 +18,7 @@ export function GisToolsSessionStatus() {
 export function GisToolsHero() {
   return (
     <section className="rounded-[30px] border border-[#b9cdbd] bg-[linear-gradient(135deg,_#173020,_#6b5b32)] p-5 text-white shadow-xl sm:p-7">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d6e8bd]">Area operatori</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d6e8bd]">Solo amministratori</p>
       <h2 className="mt-2 text-3xl font-semibold">Import e strumenti GIS</h2>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-[#edf4e7]">Qui trovi soltanto attività tecniche. Per consultare una mappa torna al catalogo semplice.</p>
       <Link className="mt-5 inline-flex font-semibold underline underline-offset-4" href="/gis/catalogo">Torna al catalogo</Link>

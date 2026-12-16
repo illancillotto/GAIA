@@ -31,7 +31,7 @@ describe("GisQgisTools", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apri in QGIS" }));
 
     expect(screen.getByRole("button", { name: "Preparo il file..." })).toBeDisabled();
-    expect(await screen.findByRole("status")).toHaveTextContent("doppio clic su «Mappe-GAIA.qgz»");
+    expect(await screen.findByRole("status")).toHaveTextContent("Fai doppio clic su Mappe-GAIA");
     expect(mocks.createGisReadyQgisProject).toHaveBeenCalledWith("token");
     expect(createObjectURL).toHaveBeenCalledWith(blob);
     expect(click).toHaveBeenCalledOnce();

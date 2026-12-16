@@ -11,8 +11,10 @@ come dato vivo.
 
 ## Apri in QGIS (percorso normale per gli utenti)
 
-`POST /gis/qgis/ready-project`, pulsante **Apri in QGIS** in `/gis/catalogo` e
-`/gis/strumenti`, restituisce `Mappe-GAIA.qgz`: doppio clic, nessuna configurazione.
+`POST /gis/qgis/ready-project`, pulsante **Apri in QGIS** in cima a `/gis/catalogo`
+(e in `/gis/strumenti` per gli amministratori), restituisce `Mappe-GAIA.qgz`:
+doppio clic, nessuna configurazione. `/gis/strumenti` è riservato ad admin e
+super admin: gli altri utenti non lo vedono nel menu e vengono portati al catalogo.
 
 - Crea o ruota il ruolo personale `gaia_qgis_u_<user_id>` e ne scrive la password
   **nel file**. È una scelta esplicita del 2026-12-16: semplicità d'uso in cambio
