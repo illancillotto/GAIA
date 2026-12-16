@@ -19,7 +19,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-8"
+TEMPLATE_VERSION = "scarichi-9"
 SIGNATURE = "{firma}"
 # Printed under every signature block, with the wording of the ruolo notices.
 SIGNATURE_NOTE = (
@@ -143,7 +143,7 @@ table { width: 100%; border-collapse: collapse; }
 .annex .n { text-align: right; white-space: nowrap; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
 .rev { position: absolute; bottom: 4mm; left: 13mm; font-size: 7.5pt; color: #5b6b80; }
-.protocol { position: absolute; bottom: 4mm; right: 18mm; font-size: 10pt; font-weight: 700; }
+.protocol { position: absolute; bottom: 4mm; right: 18mm; font-size: 7.5pt; color: #5b6b80; }
 .draft { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 70pt;
   color: rgba(190, 30, 30, .16); transform: rotate(-30deg); }
 """
