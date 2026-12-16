@@ -560,7 +560,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
     with api.session() as db:
         for notice in db.scalars(select(ScarichiNotice)):
-            notice.template_version = notice.template_version.replace("-8-", "-3-")
+            notice.template_version = notice.template_version.replace("-9-", "-3-")
             notice.pdf = b"vecchio"
         db.commit()
     api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
@@ -576,7 +576,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
             db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
         )
         actions = db.scalars(select(ScarichiAudit.action)).all()
-    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-8-separate"]
+    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-9-separate"]
     assert "refresh_drafts" in actions
 
 
