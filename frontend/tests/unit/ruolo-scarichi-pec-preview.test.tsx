@@ -165,6 +165,26 @@ describe("PEC di prova", () => {
     expect(await screen.findByText("Inviata, in attesa delle ricevute")).toBeInTheDocument();
   });
 
+  it("sends to an address written by hand where the server allows it", async () => {
+    api.sendScarichi.mockResolvedValue(TEST);
+    options = { ...OPTIONS, free_recipient: true };
+    await openPec();
+    fireEvent.click(screen.getByRole("button", { name: "Invia una PEC di prova" }));
+    const dialog = screen.getByRole("dialog", { name: "PEC di prova" });
+    expect(within(dialog).queryByLabelText(/Indirizzo del collega/)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Destinatario di prova"), { target: { value: "altro" } });
+    fireEvent.click(within(dialog).getByLabelText("Ho capito che parte una PEC reale di prova"));
+    expect(within(dialog).getByRole("button", { name: "Invia la PEC di prova" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Indirizzo del collega/), { target: { value: " collega@pec.example.org " } });
+    await act(async () => { fireEvent.submit(dialog); });
+    expect(api.sendScarichi.mock.calls[0][3]).toMatchObject({ recipient: "collega@pec.example.org" });
+    cleanup();
+    options = { ...OPTIONS, recipients: [], free_recipient: true };
+    await openPec();
+    fireEvent.click(screen.getByRole("button", { name: "Invia una PEC di prova" }));
+    expect(screen.getByLabelText(/Indirizzo del collega/)).toBeInTheDocument();
+  });
+
   it("shows a refused test and can be cancelled", async () => {
     api.sendScarichi.mockRejectedValueOnce(new Error("Anteprima non più attuale"));
     preview = { ...PREVIEW, package: null };

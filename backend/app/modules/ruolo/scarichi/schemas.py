@@ -293,7 +293,7 @@ class RecipientCopyApproval(RecipientCopyInput):
 
 
 class PecTestInput(Body):
-    """A real test PEC of the previewed message, to one allowlisted address."""
+    """A real test PEC of the previewed message, to one address that is no taxpayer's."""
 
     account_id: UUID
     recipient: Annotated[str, AfterValidator(address)]

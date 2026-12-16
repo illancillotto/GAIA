@@ -361,6 +361,10 @@ test automatici (SMTP finto).
    protocollo), scheda *Anteprima PEC*: controllare mittente, oggetto, testo,
    elenco dei file nello ZIP, pesi e che non ci siano blocchi. Scaricare lo ZIP e
    aprirlo: i PDF devono essere quelli attesi, nell'ordine della lettera.
+   Con `SCARICHI_PEC_TEST_FREE_RECIPIENT=true` (default `false`, su entrambi i servizi)
+   chi approva può anche scrivere un indirizzo a mano. Backend e worker rifiutano le
+   PEC dei contribuenti scarichi: Excel di ogni anno, Utenze dei soggetti collegati,
+   PEC aggiuntive attive e contatti dell'avviso.
 5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi → 5. Invio», riquadro
    *PEC di prova per i colleghi* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
    spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
@@ -385,5 +389,5 @@ test automatici (SMTP finto).
   e l'account non è attivo per il modulo.
 - GAIA non preme mai INVIA su Posta Online.
 - Un avviso senza protocollo non è inviabile.
-- Le PEC di prova partono solo con `SCARICHI_PEC_TEST_ENABLED=true` e verso un indirizzo di `SCARICHI_PEC_TEST_RECIPIENTS`; restano spente per default.
+- Le PEC di prova partono solo con `SCARICHI_PEC_TEST_ENABLED=true` e verso un indirizzo di `SCARICHI_PEC_TEST_RECIPIENTS` o, con `SCARICHI_PEC_TEST_FREE_RECIPIENT=true`, scritto a mano e non di un contribuente; restano spente per default.
 - I documenti originali restano fuori dal repository; i test usano dati inventati.
