@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import UtenzeSubjectDetailPage from "@/app/utenze/[id]/page";
 import type { AnagraficaDocument, AnagraficaSubjectDetail, AnagraficaSubjectNasImportStatus, AnprSubjectStatus, CurrentUser } from "@/types/api";
 
+// Comportamento a servizio attivo: la sospensione è coperta da sister-suspended-requests.test.tsx.
+vi.mock("@/lib/sister-service", () => ({ SISTER_REQUESTS_SUSPENDED: false }));
+
 const api = vi.hoisted(() => ({
   subjectId: "subject-1",
   router: { push: vi.fn(), replace: vi.fn() },

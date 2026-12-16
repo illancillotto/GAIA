@@ -7,6 +7,9 @@ import { ParcelControlTable } from "@/components/ruolo/parcel-control-table";
 import { ParcelControlWorkspace } from "@/components/ruolo/parcel-control-workspace";
 import type { ControlCase, ControlRow } from "@/types/parcel-control";
 
+// Comportamento a servizio attivo: la sospensione è coperta da sister-suspended-requests.test.tsx.
+vi.mock("@/lib/sister-service", () => ({ SISTER_REQUESTS_SUSPENDED: false }));
+
 const mocks = vi.hoisted(() => ({ params: new URLSearchParams(), push: vi.fn(), request: vi.fn(),
   token: "token" as string | null, user: { role: "super_admin" } as { role: string } | null, keys: [] as string[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }), useSearchParams: () => mocks.params }));

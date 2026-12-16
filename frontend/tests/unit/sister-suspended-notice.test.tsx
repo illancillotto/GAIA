@@ -21,7 +21,7 @@ describe("avviso di servizio sospeso", () => {
   ] as const)("compare sopra la vista %s", (view, content) => {
     render(<SisterWorkspace initialView={view} />);
     const notice = screen.getByText("Servizio sospeso");
-    expect(screen.getByText(/Non inviare nuove richieste/)).toBeInTheDocument();
+    expect(screen.getByText(/Per ora non si possono inviare nuove richieste/)).toBeInTheDocument();
     expect(notice.compareDocumentPosition(screen.getByText(content)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

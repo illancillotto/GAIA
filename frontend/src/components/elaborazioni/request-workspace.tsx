@@ -10,6 +10,8 @@ import { ElaborazioneHero, ElaborazioneMiniStat, ElaborazioneNoticeCard, Elabora
 import { BatchCredentialSelector } from "@/components/elaborazioni/batch-credential-selector";
 import { ContinuousCatastoSyncPanel } from "@/components/elaborazioni/continuous-catasto-sync-panel";
 import { RecentBatchesPanel } from "@/components/elaborazioni/recent-batches-panel";
+import { BatchUploadActions, SingleRequestSubmit } from "@/components/elaborazioni/request-workspace-submit";
+import { SisterSuspendedNotice } from "@/components/elaborazioni/sister-suspended";
 import { ElaborazioneStatusBadge } from "@/components/elaborazioni/status-badge";
 import { DocumentIcon, FolderIcon, LockIcon, RefreshIcon, SearchIcon } from "@/components/ui/icons";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth";
 import { formatDateTime } from "@/lib/presentation";
+import { SISTER_REQUESTS_SUSPENDED } from "@/lib/sister-service";
 import type {
   CatastoBatch,
   CatastoComune,
@@ -560,14 +563,7 @@ export function ElaborazioneRequestWorkspace({
                 </label>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button className="btn-primary" disabled={singleBusy || (singleSearchMode === "immobile" && comuni.length === 0)} type="submit">
-                  {singleBusy ? "Avvio in corso..." : singleSearchMode === "soggetto" ? "Avvia ricerca soggetto" : "Avvia visura singola"}
-                </button>
-                <p className="text-xs text-gray-400">
-                  La richiesta crea un batch da una sola riga e parte subito se le credenziali runtime sono presenti.
-                </p>
-              </div>
+              <SingleRequestSubmit busy={singleBusy} searchMode={singleSearchMode} comuniCount={comuni.length} />
             </div>
           </form>
 
@@ -666,15 +662,7 @@ export function ElaborazioneRequestWorkspace({
                 disabled={batchBusy || Boolean(draftBatch)}
                 selectionRef={batchCredentialIds}
               />
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <button className="btn-primary" disabled={batchBusy || !file} onClick={() => void handleUploadBatch()} type="button">
-                  {batchBusy ? "Validazione..." : "Carica e valida"}
-                </button>
-                <a className="btn-secondary" download href="/catasto-template.csv">
-                  Scarica template CSV
-                </a>
-                <span className="text-xs text-gray-400">Il batch resta `pending` finché non confermi l’avvio.</span>
-              </div>
+              <BatchUploadActions busy={batchBusy} hasFile={file !== null} onUpload={() => void handleUploadBatch()} />
             </div>
           </article>
 
@@ -713,7 +701,7 @@ export function ElaborazioneRequestWorkspace({
                 title={draftBatch.name ?? draftBatch.id}
                 description={`${draftBatch.total_items} righe importate${draftBatch.skipped_items > 0 ? ` · ${draftBatch.skipped_items} record saltati` : ""}`}
                 actions={
-                  <button className="btn-primary" disabled={batchBusy} onClick={() => void handleStartBatch()} type="button">
+                  <button className="btn-primary" disabled={SISTER_REQUESTS_SUSPENDED || batchBusy} onClick={() => void handleStartBatch()} type="button">
                     Avvia batch
                   </button>
                 }
@@ -777,6 +765,7 @@ export function ElaborazioneRequestWorkspace({
       description="Punto di ingresso operativo per visure singole e batch catasto."
       breadcrumb="Elaborazioni / Massive Catasto"
     >
+      <SisterSuspendedNotice />
       {content}
     </ProtectedPage>
   );

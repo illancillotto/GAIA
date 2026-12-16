@@ -446,8 +446,8 @@ describe("GisCatalogPage", () => {
     expect(screen.getByText("martin")).toBeInTheDocument();
     expect(screen.getAllByText("Non configurato").length).toBeGreaterThan(0);
     expect(screen.getByText("Health catalogo GIS")).toBeInTheDocument();
-    expect(screen.getByText("Layer = una mappa tematica")).toBeInTheDocument();
-    expect(screen.getByText("Mappe in QGIS")).toBeInTheDocument();
+    expect(screen.getByText(/^Layer vuol dire mappa/)).toBeInTheDocument();
+    expect(screen.getByText("Usa QGIS senza paura")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apri in QGIS" })).toBeInTheDocument();
     expect(screen.getAllByText(/Permesso effettivo:/)).toHaveLength(2);
     expect(

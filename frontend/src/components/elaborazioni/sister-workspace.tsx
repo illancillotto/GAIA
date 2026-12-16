@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useAppShellContext } from "@/components/layout/app-shell-context";
 import { ElaborazioneNoticeCard } from "@/components/elaborazioni/module-chrome";
 import { ElaborazioneRequestWorkspace } from "@/components/elaborazioni/request-workspace";
+import { SisterSuspendedNotice } from "@/components/elaborazioni/sister-suspended";
 import { RecentBatchesOpenProvider } from "@/components/elaborazioni/recent-batches-open-context";
 import { SisterPortalHealthWorkspace } from "@/components/elaborazioni/sister-portal-health-workspace";
 import { ElaborazioneWorkspaceModal } from "@/components/elaborazioni/workspace-modal";
@@ -67,11 +68,7 @@ export function SisterWorkspace({ initialView = "operations" }: { initialView?: 
 
   return (
     <div className="space-y-6">
-      <ElaborazioneNoticeCard
-        title="Servizio sospeso"
-        description="Le visure automatiche sono ferme perché il portale SISTER ha cambiato il modo di accedere. Non inviare nuove richieste: resterebbero in attesa. Le visure già scaricate si possono consultare come sempre."
-        tone="warning"
-      />
+      <SisterSuspendedNotice />
       <SisterTabs activeView={activeView} portalHealthAllowed={portalHealthAllowed} />
 
       {initialView === "health" && !portalHealthAllowed ? (

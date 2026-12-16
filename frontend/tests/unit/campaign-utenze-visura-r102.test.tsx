@@ -12,6 +12,9 @@ import type {
   ElaborazioneBatchDetail,
 } from "@/types/api";
 
+// Comportamento a servizio attivo: la sospensione è coperta da sister-suspended-requests.test.tsx.
+vi.mock("@/lib/sister-service", () => ({ SISTER_REQUESTS_SUSPENDED: false }));
+
 const api = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn() },
   getStoredAccessToken: vi.fn(), clearStoredAccessToken: vi.fn(),
