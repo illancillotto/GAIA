@@ -365,8 +365,8 @@ test automatici (SMTP finto).
    chi approva può anche scrivere un indirizzo a mano. Backend e worker rifiutano le
    PEC dei contribuenti scarichi: Excel di ogni anno, Utenze dei soggetti collegati,
    PEC aggiuntive attive e contatti dell'avviso.
-5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi → 5. Invio», riquadro
-   *PEC di prova per i colleghi* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
+5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi → 5. Invio», pulsante
+   *PEC di prova a un collega* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
    spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
    poi «Inviata, in attesa delle ricevute».
 6. **Ricevute.** Entro pochi minuti lo storico deve passare ad «Accettata dal

@@ -103,6 +103,10 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 riparti già approvati e porta all'invio degli avvisi in cinque passaggi; si va
 avanti solo quando il passaggio è completo e si può sempre tornare indietro.
 
+La scheda si apre dove c'è lavoro da fare: su **Bozze** se ce ne sono da confermare, su
+**Invio** se gli avvisi sono già tutti confermati, altrimenti dal primo passaggio. I
+passaggi precedenti restano raggiungibili dai pulsanti in alto.
+
 1. **Anni**: si scelgono le annualità con riparto approvato (le altre non sono
    selezionabili). Ogni contribuente riceve un solo avviso con tutti gli anni che
    deve; gli importi vengono dal riparto e qui non si cambiano.
@@ -144,8 +148,8 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
      che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
      ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
 
-   Per far controllare la PEC ai colleghi c'è il riquadro **PEC di prova per i colleghi**,
-   sopra l'elenco: si sceglie un avviso, si legge l'anteprima e si manda la prova a un
+   Per far controllare la PEC ai colleghi c'è il pulsante **PEC di prova a un collega**,
+   sopra l'elenco: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
    indirizzo dell'elenco o, con «Altro indirizzo», a uno scritto a mano (le PEC dei
    contribuenti vengono rifiutate). L'oggetto inizia per «[TEST GAIA – NON È UNA
    NOTIFICA]», il contribuente non riceve nulla e l'avviso resta da inviare. Serve il
