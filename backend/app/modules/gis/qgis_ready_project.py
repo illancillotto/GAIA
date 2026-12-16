@@ -30,11 +30,8 @@ VALID_DAYS = 90
 DISTRICT_EXTENT = (8.37, 39.62, 8.81, 40.08)
 INITIAL_VIEW = (932600, 4812100, 980300, 4876400)
 
-BASEMAP_ID = "gaia_sfondo_openstreetmap"
-BASEMAP_TITLE = "Sfondo OpenStreetMap"
-BASEMAP_SOURCE = (
-    "type=xyz&zmin=0&zmax=19&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png"
-)
+BASEMAP_GROUP_TITLE = "Sfondo (scegline uno)"
+XYZ_SOURCE = "type=xyz&zmin=0&zmax=19&url="
 
 # QGIS scarta un CRS descritto dal solo authid: serve anche proj4.
 WEB_MERCATOR = "EPSG:3857"
@@ -69,6 +66,29 @@ LAYER_STYLES = {
     RUOLO_PARCELS_LAYER: LayerStyle("190,95,20,255", min_scale=50_000, fill="245,160,60,255"),
 }
 GEOMETRY_ORDER = {"Point": 0, "Line": 1, "Polygon": 2, "UnknownGeometry": 3}
+
+
+@dataclass(frozen=True)
+class Basemap:
+    id: str
+    title: str
+    source: str
+
+
+# Il primo è quello acceso all'apertura. Sono gli stessi sfondi della mappa di GAIA.
+BASEMAPS = (
+    Basemap(
+        "gaia_sfondo_openstreetmap",
+        "Mappa (OpenStreetMap)",
+        f"{XYZ_SOURCE}https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png",
+    ),
+    Basemap(
+        "gaia_sfondo_satellite",
+        "Satellite (Esri)",
+        f"{XYZ_SOURCE}https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery"
+        "/MapServer/tile/%7Bz%7D/%7By%7D/%7Bx%7D",
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -205,23 +225,34 @@ def _append_vector_layer(parent: ET.Element, entry: MapEntry) -> None:
         append_field_labels(map_layer)
 
 
-def _append_basemap(tree: ET.Element, project_layers: ET.Element) -> None:
-    ET.SubElement(
+def _append_basemaps(tree: ET.Element, project_layers: ET.Element) -> None:
+    # Gruppo esclusivo: accendere uno sfondo spegne l'altro.
+    attributes = {"mutually-exclusive": "1", "mutually-exclusive-child": "0"}
+    group = ET.SubElement(
         tree,
-        "layer-tree-layer",
-        id=BASEMAP_ID,
-        name=BASEMAP_TITLE,
-        source=BASEMAP_SOURCE,
-        providerKey="wms",
+        "layer-tree-group",
+        attributes,
+        name=BASEMAP_GROUP_TITLE,
         checked="Qt::Checked",
-        expanded="0",
+        expanded="1",
     )
-    map_layer = ET.SubElement(project_layers, "maplayer", type="raster")
-    ET.SubElement(map_layer, "id").text = BASEMAP_ID
-    ET.SubElement(map_layer, "datasource").text = BASEMAP_SOURCE
-    ET.SubElement(map_layer, "layername").text = BASEMAP_TITLE
-    _append_crs(ET.SubElement(map_layer, "srs"), WEB_MERCATOR)
-    ET.SubElement(map_layer, "provider").text = "wms"
+    for basemap in BASEMAPS:
+        ET.SubElement(
+            group,
+            "layer-tree-layer",
+            id=basemap.id,
+            name=basemap.title,
+            source=basemap.source,
+            providerKey="wms",
+            checked="Qt::Checked" if basemap is BASEMAPS[0] else "Qt::Unchecked",
+            expanded="0",
+        )
+        map_layer = ET.SubElement(project_layers, "maplayer", type="raster")
+        ET.SubElement(map_layer, "id").text = basemap.id
+        ET.SubElement(map_layer, "datasource").text = basemap.source
+        ET.SubElement(map_layer, "layername").text = basemap.title
+        _append_crs(ET.SubElement(map_layer, "srs"), WEB_MERCATOR)
+        ET.SubElement(map_layer, "provider").text = "wms"
 
 
 def build_xml(layers: list[GisLayer], username: str, password: str) -> bytes:
@@ -253,7 +284,7 @@ def build_xml(layers: list[GisLayer], username: str, password: str) -> bytes:
         for entry in entries:
             _append_tree_entry(branch, entry)
             _append_vector_layer(project_layers, entry)
-    _append_basemap(tree, project_layers)
+    _append_basemaps(tree, project_layers)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 

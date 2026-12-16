@@ -31,6 +31,9 @@ super admin: gli altri utenti non lo vedono nel menu e vengono portati al catalo
   da QGIS Server, proxy OGC, SQL di governance ed esportazioni shapefile. Mostra solo le
   righe di ruolo collegate a una particella corrente (97% nel 2025, 92% nel 2022).
   Aggiungere un anno richiede una nuova migrazione della vista e `RUOLO_YEARS`.
+- Sfondi: OpenStreetMap (acceso all'apertura) e satellite Esri World Imagery, gli stessi
+  della mappa web, in un gruppo esclusivo. Il PC deve raggiungere
+  `tile.openstreetmap.org` e `services.arcgisonline.com`.
 - File perso o condiviso: `Disabilita QGIS Desktop` in `/gaia/users` lo blocca.
 - Ogni file creato è registrato in audit (`qgis.ready_project_created`), senza password.
 - Se PostgreSQL ha `ssl=off` i dati viaggiano in chiaro: usare solo in LAN o VPN.
