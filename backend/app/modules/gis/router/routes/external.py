@@ -10,7 +10,7 @@ from app.api.deps import require_active_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
-from app.modules.gis import external_proxy, services
+from app.modules.gis import external_proxy, qgis_ready_project, services
 from app.modules.gis.interrogazione import models as interrogazione_models
 from app.modules.gis.interrogazione import service as interrogazione_service
 from app.modules.gis.schemas import (
@@ -120,3 +120,20 @@ def download_qgis_project(
         },
     )
 # fmt: on
+
+
+@router.post("/qgis/ready-project")
+def create_ready_qgis_project(
+    current_user: Annotated[ApplicationUser, Depends(require_active_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    project = qgis_ready_project.create_ready_project(db, current_user)
+    return Response(
+        content=project.content,
+        media_type="application/vnd.qgis.qgisproject+zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{qgis_ready_project.READY_FILENAME}"',
+            "X-GIS-QGIS-Layer-Count": str(project.layer_count),
+            "Cache-Control": "no-store",
+        },
+    )

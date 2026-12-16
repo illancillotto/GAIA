@@ -33,6 +33,7 @@ import type {
   GisCatalogLayerFilters,
 } from "@/types/gis";
 
+import { QgisOpenCard } from "../qgis-open-card";
 import {
   CatalogLayerSummary,
   CatalogSearchControls,
@@ -761,12 +762,6 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                 Permesso = cosa puoi fare
               </span>
             </div>
-            <Link
-              className="mt-6 inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15"
-              href="/gis/strumenti"
-            >
-              Strumenti per import e QGIS
-            </Link>
           </div>
           <div className="rounded-[30px] border border-white/15 bg-[#f8f5dc]/95 p-5 text-[#17231d] shadow-[0_18px_44px_rgba(0,0,0,0.18)]">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#6a7340]">
@@ -805,6 +800,8 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
           </div>
         </div>
       </section>
+
+      <QgisOpenCard token={token} />
 
       {actionNotice ? (
         <section

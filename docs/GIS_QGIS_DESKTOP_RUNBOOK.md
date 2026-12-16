@@ -9,6 +9,30 @@ QGIS Desktop e un client tecnico. La sorgente ufficiale resta PostGIS; gli
 shapefile NAS sono solo export/backup versionati e non devono essere modificati
 come dato vivo.
 
+## Apri in QGIS (percorso normale per gli utenti)
+
+`POST /gis/qgis/ready-project`, pulsante **Apri in QGIS** in `/gis/catalogo` e
+`/gis/strumenti`, restituisce `Mappe-GAIA.qgz`: doppio clic, nessuna configurazione.
+
+- Crea o ruota il ruolo personale `gaia_qgis_u_<user_id>` e ne scrive la password
+  **nel file**. È una scelta esplicita del 2026-12-16: semplicità d'uso in cambio
+  di un file da trattare come riservato.
+- La password scade dopo 90 giorni (`VALID UNTIL`). Ogni pressione la ruota: vale
+  solo l'ultimo file, anche per chi usa una connessione QGIS configurata a mano.
+- Il ruolo legge solo le view `gis_qgis` dei layer PostGIS visibili all'utente.
+  `cat_dui_2026_current` è sempre esclusa dall'accesso Desktop perché contiene
+  codice fiscale, intestatario e telefono.
+- File perso o condiviso: `Disabilita QGIS Desktop` in `/gaia/users` lo blocca.
+- Ogni file creato è registrato in audit (`qgis.ready_project_created`), senza password.
+- Se PostgreSQL ha `ssl=off` i dati viaggiano in chiaro: usare solo in LAN o VPN.
+- I layer RAS/AdE non sono inclusi. `authcfg=gaia_oauth`, usato da
+  `GET /gis/qgis/project`, non è configurabile in QGIS: gli ID di autenticazione
+  devono avere esattamente 7 caratteri alfanumerici.
+- QGIS 3.40 può chiudersi (1-3% delle prove) caricando più layer PostGIS in
+  parallelo, anche con progetti salvati da QGIS stesso: riaprire il file.
+
+Il resto del documento descrive il percorso manuale per i tecnici.
+
 ## Ruoli Database
 
 La piattaforma GIS genera una policy SQL da:
@@ -73,8 +97,8 @@ e QGIS richiede le credenziali personali dell'utente `gaia_qgis_u_*` quando nece
 GET /gis/qgis/project
 ```
 
-La UI espone lo stesso download nella scheda `QGIS Desktop in un colpo` di
-`/gis/catalogo`, dentro la sezione richiudibile `Strumenti per utenti esperti`.
+La UI non espone più questo download: usa `Apri in QGIS`. L'endpoint resta per i
+tecnici.
 
 L'archivio `.qgz` contiene:
 

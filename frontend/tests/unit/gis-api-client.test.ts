@@ -1,3 +1,4 @@
+import { createGisReadyQgisProject } from "@/lib/api/gis-qgis";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -6,7 +7,6 @@ import {
   createGisCatalogLayer,
   createGisShapefileImportChangeRequests,
   createGisShapefileImport,
-  downloadGisQgisProject,
   getGisCatalogDashboard,
   getGisCatalogLayer,
   getGisQgisGovernance,
@@ -326,12 +326,13 @@ describe("GIS platform api client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await downloadGisQgisProject("token");
+    const response = await createGisReadyQgisProject("token");
 
     await expect(response.text()).resolves.toBe("qgz");
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/gis/qgis/project",
+      "/api/gis/qgis/ready-project",
       expect.objectContaining({
+        method: "POST",
         headers: expect.objectContaining({ Authorization: "Bearer token" }),
       }),
     );

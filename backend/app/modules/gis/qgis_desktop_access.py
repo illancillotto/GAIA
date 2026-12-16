@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -15,6 +16,13 @@ from app.modules.gis.qgis_governance import QGIS_SCHEMA, qgis_view_name
 from app.modules.gis.qgis_project import is_project_layer
 
 ROLE_PREFIX = "gaia_qgis_u_"
+# Contiene codice fiscale, intestatario e telefono: resta consultabile solo in GAIA.
+PERSONAL_DATA_TABLES = frozenset({"cat_dui_2026_current"})
+# NULL: ruolo assente. False: disabilitato o con password scaduta.
+ACTIVE_LOGIN_SQL = (
+    "SELECT rolcanlogin AND COALESCE(rolvaliduntil > now(), true) "
+    "FROM pg_roles WHERE rolname = :role"
+)
 
 
 def _is_postgresql(db: Session) -> bool:
@@ -35,12 +43,12 @@ def role_name(user: ApplicationUser) -> str:
 
 def _role_can_login(db: Session, username: str) -> bool | None:
     return db.execute(
-        text("SELECT rolcanlogin FROM pg_roles WHERE rolname = :role"),
+        text(ACTIVE_LOGIN_SQL),
         {"role": username},
     ).scalar_one_or_none()
 
 
-def _visible_layers(db: Session, user: ApplicationUser) -> list[GisLayer]:
+def visible_layers(db: Session, user: ApplicationUser) -> list[GisLayer]:
     from app.modules.gis.services import _permission_flags
 
     layers = db.scalars(
@@ -51,7 +59,9 @@ def _visible_layers(db: Session, user: ApplicationUser) -> list[GisLayer]:
     return [
         layer
         for layer in layers
-        if is_project_layer(layer) and _permission_flags(db, layer.id, user)["can_view"]
+        if is_project_layer(layer)
+        and (layer.postgis_table or layer.name) not in PERSONAL_DATA_TABLES
+        and _permission_flags(db, layer.id, user)["can_view"]
     ]
 
 
@@ -85,12 +95,19 @@ def access_status(db: Session, user: ApplicationUser) -> dict[str, Any]:
     if not _is_postgresql(db):
         return {"enabled": False, "username": username, "layer_count": 0}
     role_can_login = _role_can_login(db, username)
-    layers = _visible_layers(db, user) if user.module_gis and user.is_active else []
+    layers = visible_layers(db, user) if user.module_gis and user.is_active else []
     return {
         "enabled": bool(role_can_login and user.module_gis and user.is_active),
         "username": username,
         "layer_count": len(layers) if role_can_login else 0,
     }
+
+
+def expire_access_after(db: Session, user: ApplicationUser, days: int) -> None:
+    """Fa scadere la password corrente; provision_access la rinnova senza scadenza."""
+    valid_until = _quote_literal((datetime.now(UTC) + timedelta(days=days)).isoformat())
+    db.execute(text(f"ALTER ROLE {_quote_identifier(role_name(user))} VALID UNTIL {valid_until}"))
+    db.commit()
 
 
 def provision_access(db: Session, user: ApplicationUser) -> dict[str, Any]:
@@ -104,7 +121,7 @@ def provision_access(db: Session, user: ApplicationUser) -> dict[str, Any]:
             status_code=status.HTTP_409_CONFLICT,
             detail="Abilitare prima l'account e il modulo GIS in GAIA.",
         )
-    layers = _visible_layers(db, user)
+    layers = visible_layers(db, user)
     if not layers:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -119,7 +136,7 @@ def provision_access(db: Session, user: ApplicationUser) -> dict[str, Any]:
     db.execute(
         text(
             f"ALTER ROLE {role} WITH LOGIN PASSWORD {_quote_literal(password)} "
-            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION"
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION VALID UNTIL 'infinity'"
         )
     )
     database = make_url(settings.database_url).database
@@ -164,4 +181,4 @@ def sync_enabled_users(db: Session) -> None:
     for user in users:
         username = role_name(user)
         if _role_can_login(db, username):
-            _reconcile_layer_grants(db, user, _visible_layers(db, user))
+            _reconcile_layer_grants(db, user, visible_layers(db, user))
