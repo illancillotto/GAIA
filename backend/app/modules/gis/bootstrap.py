@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUserRole
 from app.modules.gis.models import GisLayer, GisLayerPermission
+from app.modules.gis.qgis_ruolo import RUOLO_PARCELS_LAYER
 from app.modules.gis.schemas import GisAccessLevel
 from app.modules.gis.services import ACCESS_LEVEL_FLAGS
 
@@ -17,6 +18,7 @@ RIORDINO_WORKSPACE = "riordino"
 RIORDINO_DOMAIN_MODULE = "riordino"
 NETWORK_WORKSPACE = "rete"
 NETWORK_DOMAIN_MODULE = "network"
+RUOLO_WORKSPACE = "ruolo"
 
 
 CATASTO_GIS_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
@@ -115,6 +117,21 @@ NETWORK_GIS_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "geometry_type": "MULTILINESTRING",
         "primary_use": "irrigation_network_operations",
         "role_permissions": ((ApplicationUserRole.OPERATOR, GisAccessLevel.editor),),
+    },
+)
+
+
+# Nome e codice fiscale: nessun permesso di ruolo e nessuna pubblicazione condivisa
+# (QGIS Server, OGC, shapefile). Si apre solo con «Apri in QGIS» e un permesso personale.
+RUOLO_GIS_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
+    {
+        "name": RUOLO_PARCELS_LAYER,
+        "title": "Particelle a ruolo",
+        "description": (
+            "Particelle a ruolo 2022-2025 con intestatario, codice fiscale e importi. "
+            "Contiene dati personali: si apre in QGIS con un permesso personale."
+        ),
+        "personal_permission_only": True,
     },
 )
 
@@ -267,6 +284,29 @@ def _apply_network_layer_definition(layer: GisLayer, definition: dict[str, Any])
     layer.is_active = True
 
 
+def _apply_ruolo_layer_definition(layer: GisLayer, definition: dict[str, Any]) -> None:
+    layer.title = str(definition["title"])
+    layer.description = str(definition["description"])
+    layer.domain_module = RUOLO_WORKSPACE
+    layer.source_type = "postgis"
+    layer.official_source = "ruolo"
+    layer.postgis_schema = "public"
+    layer.postgis_table = str(definition["name"])
+    layer.geometry_column = "geometry"
+    layer.geometry_type = "MULTIPOLYGON"
+    layer.srid = 4326
+    layer.feature_id_column = "id"
+    layer.metadata_json = {
+        "catalog_seed": "ruolo_personal_data",
+        "read_only": True,
+        "personal_data": True,
+        "qgis": {"mode": "not_published", "editable": False, "ready_project": True},
+        "tiles": {"published": False, "reason": "personal_data"},
+        "export": {"shapefile": False, "reason": "personal_data"},
+    }
+    layer.is_active = True
+
+
 def _ensure_role_permission(db: Session, layer: GisLayer, role: ApplicationUserRole, access_level: GisAccessLevel) -> None:
     permission = db.scalar(
         select(GisLayerPermission).where(
@@ -292,6 +332,15 @@ def _ensure_role_permission(db: Session, layer: GisLayer, role: ApplicationUserR
     permission.can_manage = flags["can_manage"]
 
 
+def _default_role_permissions(
+    definition: dict[str, Any],
+) -> tuple[tuple[ApplicationUserRole, GisAccessLevel], ...]:
+    if definition.get("personal_permission_only"):
+        return ()
+    viewer = (ApplicationUserRole.VIEWER, GisAccessLevel.viewer)
+    return (viewer, *definition.get("role_permissions", ()))
+
+
 def _ensure_layer_catalog(
     db: Session,
     *,
@@ -313,8 +362,7 @@ def _ensure_layer_catalog(
             db.flush()
             created += 1
         apply_definition(layer, definition)
-        _ensure_role_permission(db, layer, ApplicationUserRole.VIEWER, GisAccessLevel.viewer)
-        for role, access_level in definition.get("role_permissions", ()):
+        for role, access_level in _default_role_permissions(definition):
             _ensure_role_permission(db, layer, role, access_level)
 
     db.commit()
@@ -348,9 +396,22 @@ def ensure_network_gis_catalog(db: Session) -> int:
     )
 
 
-def ensure_gis_platform_catalog(db: Session) -> dict[str, int]:
+def ensure_ruolo_gis_catalog(db: Session) -> int:
+    return _ensure_layer_catalog(
+        db,
+        workspace=RUOLO_WORKSPACE,
+        definitions=RUOLO_GIS_LAYER_DEFINITIONS,
+        apply_definition=_apply_ruolo_layer_definition,
+    )
+
+
+def _ensure_shared_catalogs(db: Session) -> dict[str, int]:
     return {
         CATASTO_WORKSPACE: ensure_catasto_gis_catalog(db),
         RIORDINO_WORKSPACE: ensure_riordino_gis_catalog(db),
         NETWORK_WORKSPACE: ensure_network_gis_catalog(db),
     }
+
+
+def ensure_gis_platform_catalog(db: Session) -> dict[str, int]:
+    return _ensure_shared_catalogs(db) | {RUOLO_WORKSPACE: ensure_ruolo_gis_catalog(db)}

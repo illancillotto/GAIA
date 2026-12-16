@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.models.application_user import ApplicationUser
 from app.modules.gis.models import GisLayer
 from app.modules.gis.qgis_governance import QGIS_SCHEMA, qgis_view_name
-from app.modules.gis.qgis_project import is_project_layer
+from app.modules.gis.qgis_project import is_ready_project_layer
 
 ROLE_PREFIX = "gaia_qgis_u_"
 # Contiene codice fiscale, intestatario e telefono: resta consultabile solo in GAIA.
@@ -59,7 +59,7 @@ def visible_layers(db: Session, user: ApplicationUser) -> list[GisLayer]:
     return [
         layer
         for layer in layers
-        if is_project_layer(layer)
+        if is_ready_project_layer(layer)
         and (layer.postgis_table or layer.name) not in PERSONAL_DATA_TABLES
         and _permission_flags(db, layer.id, user)["can_view"]
     ]

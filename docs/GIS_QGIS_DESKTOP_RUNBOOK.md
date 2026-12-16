@@ -24,6 +24,13 @@ super admin: gli altri utenti non lo vedono nel menu e vengono portati al catalo
 - Il ruolo legge solo le view `gis_qgis` dei layer PostGIS visibili all'utente.
   `cat_dui_2026_current` è sempre esclusa dall'accesso Desktop perché contiene
   codice fiscale, intestatario e telefono.
+- `ruolo_particelle_mappa` («Particelle a ruolo», 2022-2025) contiene invece, per scelta
+  esplicita del 2026-12-16, nominativo, codice fiscale e importi. Nasce senza permessi:
+  oltre agli amministratori la vede solo chi riceve un permesso personale. È marcata
+  `qgis.mode=not_published` + `ready_project=true`: entra nel file pronto ma resta fuori
+  da QGIS Server, proxy OGC, SQL di governance ed esportazioni shapefile. Mostra solo le
+  righe di ruolo collegate a una particella corrente (97% nel 2025, 92% nel 2022).
+  Aggiungere un anno richiede una nuova migrazione della vista e `RUOLO_YEARS`.
 - File perso o condiviso: `Disabilita QGIS Desktop` in `/gaia/users` lo blocca.
 - Ogni file creato è registrato in audit (`qgis.ready_project_created`), senza password.
 - Se PostgreSQL ha `ssl=off` i dati viaggiano in chiaro: usare solo in LAN o VPN.
