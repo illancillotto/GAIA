@@ -146,7 +146,8 @@ avanti solo quando il passaggio è completo e si può sempre tornare indietro.
 
    Per far controllare la PEC ai colleghi c'è il riquadro **PEC di prova per i colleghi**,
    sopra l'elenco: si sceglie un avviso, si legge l'anteprima e si manda la prova a un
-   indirizzo autorizzato sul server. L'oggetto inizia per «[TEST GAIA – NON È UNA
+   indirizzo dell'elenco o, con «Altro indirizzo», a uno scritto a mano (le PEC dei
+   contribuenti vengono rifiutate). L'oggetto inizia per «[TEST GAIA – NON È UNA
    NOTIFICA]», il contribuente non riceve nulla e l'avviso resta da inviare. Serve il
    permesso di approvazione.
 

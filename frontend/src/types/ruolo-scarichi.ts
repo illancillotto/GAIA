@@ -206,7 +206,7 @@ export type PecPreview = {
   primary: PecPreviewFile; files: PecPreviewFile[]; package: PecPackage | null;
   sizes: { sources: number; mime: number | null; max_bytes: number }; blocks: string[]; preview_fingerprint: string;
 };
-export type PecTestOptions = { enabled: boolean; reason: string | null; recipients: string[]; accounts: PecAccount[] };
+export type PecTestOptions = { enabled: boolean; reason: string | null; recipients: string[]; free_recipient?: boolean; accounts: PecAccount[] };
 export type PecTestReceipt = { id: string; kind: string; created_at: string; occurred_at: string | null; reason: string | null };
 /** A real test PEC, never a notification: its state comes from the worker and the receipts. */
 export type PecTest = {

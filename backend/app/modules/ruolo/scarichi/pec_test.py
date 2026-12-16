@@ -1,4 +1,4 @@
-"""Preview of the PEC of a notice and real test PECs to allowlisted addresses only.
+"""Preview of the PEC of a notice and real test PECs, never to a taxpayer.
 
 The preview builds the same message the official PEC would carry: the notice PDF,
 then one ZIP with its files, the approved text and the chosen account. A test PEC
@@ -167,7 +167,7 @@ def _rendered(db: Session, notice: ScarichiNotice) -> tuple:
 
 
 def _blocks(template, sizes: dict) -> list[str]:
-    """What stops a test. The official recipient is only shown: the test goes to the allowlist."""
+    """What stops a test. The official recipient is only shown: the test goes elsewhere."""
     found = []
     if template is None:
         found.append("Messaggio PEC non salvato: la prova non parte con il testo proposto")
@@ -292,6 +292,7 @@ def options(db: Session, actor_id: int) -> dict:
         "enabled": reason is None,
         "reason": reason,
         "recipients": scarichi_test_source.recipients() if reason is None else [],
+        "free_recipient": reason is None and scarichi_test_source.free_recipient(),
         "accounts": [
             {name: plain(getattr(account, name)) for name in ACCOUNT_FIELDS}
             for account in accounts
@@ -315,13 +316,10 @@ def _marked(message: CommunicationMessage) -> None:
     message.body = rich_template.PREFIX + json.dumps(blocks, ensure_ascii=False)
 
 
-def _recipient(value: str) -> str:
-    if scarichi_test_source.disabled_reason():
-        raise Conflict(scarichi_test_source.disabled_reason())
-    recipient = value.strip().lower()
-    if recipient not in scarichi_test_source.recipients():
-        raise Conflict("Destinatario non previsto per le PEC di prova")
-    return recipient
+def _recipient(db: Session, notice: ScarichiNotice, value: str) -> str:
+    if reason := scarichi_test_source.refusal(db, notice, value):
+        raise Conflict(reason)
+    return value.strip().lower()
 
 
 def _existing(db: Session, body, request: str) -> ScarichiPecTest | None:
@@ -366,7 +364,7 @@ def _queue(db: Session, message: CommunicationMessage, parts, test: ScarichiPecT
 
 def send(db: Session, notice_id: UUID, body, actor_id: int) -> dict:
     """A real test PEC of the notice as previewed; the same key returns the same test."""
-    recipient = _recipient(body.recipient)
+    recipient = _recipient(db, _notice(db, notice_id), body.recipient)
     request = digest([notice_id, body.account_id, recipient, body.expected_preview_fingerprint])
     scarichi_source.lock(db, notice_id)
     if found := _existing(db, body, request):

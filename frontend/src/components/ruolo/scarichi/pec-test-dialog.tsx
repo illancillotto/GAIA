@@ -16,9 +16,13 @@ function newKey(): string {
   return `prova-${crypto.randomUUID()}`;
 }
 
-/** A real PEC to one address of the server's list: same message, marked as a test, never a notification. */
+const OTHER = "altro";
+
+/** A real PEC to an address of the server's list, or to one written here: same message, marked as a test, never a notification. */
 export function PecTestDialog({ token, preview, options, onCancel, onSent }: Props) {
-  const [recipient, setRecipient] = useState(options.recipients[0] ?? "");
+  const [choice, setChoice] = useState(options.recipients[0] ?? (options.free_recipient ? OTHER : ""));
+  const [written, setWritten] = useState("");
+  const recipient = choice === OTHER ? written.trim() : choice;
   const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,10 +46,15 @@ export function PecTestDialog({ token, preview, options, onCancel, onSent }: Pro
   return <form role="dialog" aria-label="PEC di prova" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" onSubmit={submit}>
     <p role="note" className="font-semibold text-amber-900">Attenzione: è una PEC reale. Parte davvero dall&apos;account {preview.account.sender} verso l&apos;indirizzo di prova scelto, con l&apos;oggetto che inizia per «[TEST GAIA – NON È UNA NOTIFICA]». Non arriva al contribuente, non è una notifica e non cambia l&apos;avviso.</p>
     <label className="block">Destinatario di prova
-      <select className="form-control mt-1 w-full" required value={recipient} onChange={(event) => setRecipient(event.target.value)}>
+      <select className="form-control mt-1 w-full" required value={choice} onChange={(event) => setChoice(event.target.value)}>
         {options.recipients.map((address) => <option key={address} value={address}>{address}</option>)}
+        {options.free_recipient && <option value={OTHER}>Altro indirizzo (scrivilo a mano)</option>}
       </select>
     </label>
+    {choice === OTHER && <label className="block">Indirizzo del collega
+      <input type="email" required maxLength={254} placeholder="nome@esempio.it" className="form-control mt-1 w-full" value={written} onChange={(event) => setWritten(event.target.value)} />
+      <small className="block text-slate-600">PEC o email normale. Le PEC dei contribuenti vengono rifiutate.</small>
+    </label>}
     <ul className="list-disc pl-5">
       <li>Oggetto: [TEST GAIA – NON È UNA NOTIFICA] {preview.subject}</li>
       <li>Avviso {preview.primary.filename}{files > 0 ? ` e ZIP con ${files} allegati` : ", senza ZIP"}</li>

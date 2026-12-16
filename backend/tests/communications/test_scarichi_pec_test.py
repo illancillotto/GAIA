@@ -26,6 +26,7 @@ from app.modules.ruolo.scarichi.common import Conflict as PackageConflict
 from app.modules.ruolo.scarichi.models import (
     ScarichiAttachment,
     ScarichiAudit,
+    ScarichiExtraPec,
     ScarichiNotice,
     ScarichiNoticeAttachment,
     ScarichiPayer,
@@ -347,9 +348,47 @@ def test_test_pec_is_refused_unless_enabled_allowlisted_current_and_approved(api
         )
 
 
-def _queued_test(api, path=None):
+def test_a_written_address_is_accepted_unless_it_belongs_to_a_taxpayer(api, monkeypatch):
+    _env(
+        monkeypatch, SCARICHI_PEC_TEST_ENABLED="true", SCARICHI_PEC_TEST_FREE_RECIPIENT="true"
+    )
+    _save_message(api)
+    value = api.call("GET", f"{api.notice_path}/pec/test-options")
+    assert (value["enabled"], value["recipients"], value["free_recipient"]) == (True, [], True)
+    with api.session() as db:
+        db.add(
+            ScarichiExtraPec(
+                id=uuid4(), tax_code="ALTRO", address="aggiuntiva@pec.example.org", label="x",
+                reference="x", state="active", reason="x", actor_id=SCARICHI_ONLY,
+            )
+        )  # fmt: skip
+        db.commit()
+    preview = _preview(api)
+    for address in (base.PEC.upper(), "aggiuntiva@pec.example.org"):
+        refused = _send(api, preview, 409, recipient=address)
+        assert "indirizzo di un contribuente" in refused["detail"]
+    assert _send(api, preview, recipient="Collega@pec.example.org")["recipient"] == (
+        "collega@pec.example.org"
+    )
+
+
+def test_worker_refuses_a_written_address_that_became_a_taxpayers(api, monkeypatch):
+    _env(
+        monkeypatch, SCARICHI_PEC_TEST_ENABLED="true", SCARICHI_PEC_TEST_FREE_RECIPIENT="true"
+    )
+    _save_message(api)
+    message_id, identity = _queued_test(api, recipient="collega@pec.example.org")
+    with api.session() as db:
+        db.scalars(select(ScarichiPayer)).first().pec = "collega@pec.example.org"
+        db.commit()
+    smtp = FakeSMTP()
+    run_job_safely(api, identity, monkeypatch, smtp)
+    _assert_failed(api, message_id, identity, "scarichi_test_not_allowed", smtp)
+
+
+def _queued_test(api, path=None, **changes):
     preview = _preview(api, path)
-    created = _send(api, preview, path=path)
+    created = _send(api, preview, path=path, **changes)
     with api.session() as db:
         test = db.get(ScarichiPecTest, UUID(created["id"]))
         return test.message_id, _job(db, test.id).id
