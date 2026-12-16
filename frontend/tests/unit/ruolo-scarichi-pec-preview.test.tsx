@@ -255,6 +255,7 @@ describe("sezione PEC di prova", () => {
   it("loads nothing until a notice is chosen, then offers its test", async () => {
     const copy = { ...NOTICE, id: "n2", notice_number: "2024-2", recipient_name: "Erede (prova)" };
     render(<PecTestSection token="t" notices={[NOTICE, copy]} />);
+    fireEvent.click(screen.getByRole("button", { name: "PEC di prova a un collega" }));
     const section = screen.getByRole("region", { name: "PEC di prova" });
     expect(api.readScarichi).not.toHaveBeenCalled();
     const choice = within(section).getByLabelText("Avviso da provare");
@@ -266,5 +267,7 @@ describe("sezione PEC di prova", () => {
     expect(api.sendScarichi).not.toHaveBeenCalled();
     fireEvent.change(choice, { target: { value: "" } });
     expect(within(section).queryByRole("button", { name: "Invia una PEC di prova" })).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Chiudi la prova" }));
+    expect(screen.queryByRole("region", { name: "PEC di prova" })).toBeNull();
   });
 });
