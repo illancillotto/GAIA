@@ -274,15 +274,19 @@ def _paragraphs(text: str, notice, pages) -> str:
     return result
 
 
+def _protocol(notice) -> str:
+    """Recorded after the notice is final, so drafts and new finals have none."""
+    reference = getattr(notice, "protocol_reference", None)
+    return f'<div class="protocol">Prot. n. {escape(reference)}</div>' if reference else ""
+
+
 def _title(notice, pages) -> str:
     number = f" N. {escape(notice.notice_number)}" if getattr(notice, "notice_number", None) else ""
     years = ", ".join(str(year.year) for year, _, _ in pages)
     label = "anno" if len(pages) == 1 else "anni"
-    reference = getattr(notice, "protocol_reference", None)
-    protocol = f'<div class="protocol">Prot. n. {escape(reference)}</div>' if reference else ""
     return (
         f'<div class="notice-title">AVVISO DI ACCERTAMENTO{number}'
-        f"<br>Concessione scarichi {label} {years}{protocol}</div>"
+        f"<br>Concessione scarichi {label} {years}{_protocol(notice)}</div>"
     )
 
 

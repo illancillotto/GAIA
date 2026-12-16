@@ -375,6 +375,8 @@ def _departed(db: Session, notice: ScarichiNotice) -> bool:
 
 def _print_protocol(db: Session, notice: ScarichiNotice, reference: str) -> None:
     """The PDF shows the protocol; one that has left stays as it was sent."""
+    if notice.protocol_reference == reference:
+        return
     departed = _departed(db, notice)
     notice.protocol_reference = reference
     if not departed:
@@ -385,8 +387,7 @@ def _print_protocol(db: Session, notice: ScarichiNotice, reference: str) -> None
 def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) -> dict:
     """Records a protocol number assigned elsewhere and enters the Notice Register.
 
-    The protocol is printed on the notice, which keeps number, recipient and files.
-    It can be corrected later; the Register entry is created only once.
+    It is printed on the PDF and can be corrected; the Register entry is created only once.
     """
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
     positions = _positions(db, notice_id)
@@ -396,8 +397,7 @@ def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) ->
     if notice.status != "final":
         raise Conflict("Il protocollo si registra solo su un avviso definitivo")
     before = fields(notice, "protocol_reference", "sha256")
-    if notice.protocol_reference != reference:
-        _print_protocol(db, notice, reference)
+    _print_protocol(db, notice, reference)
     register.register(db, notice, positions, actor_id)
     audit(
         db,
