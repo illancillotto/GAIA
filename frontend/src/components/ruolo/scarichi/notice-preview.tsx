@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { readScarichiPdf } from "@/lib/ruolo-scarichi-api";
 import type { NoticeReview, ScarichiNotice } from "@/types/ruolo-scarichi";
+import { NoticeHolder } from "./holder";
 import { CheckList } from "./notice-checks";
 import { PecPreview } from "./pec-preview";
 import { ErrorNote, euro, message, statusLabel } from "./shared";
@@ -94,12 +95,16 @@ function NoticeFacts({ notice, pdf }: { notice: ScarichiNotice; pdf: ReturnType<
     </div>
     <aside aria-label="Informazioni sul contribuente" className="space-y-4 p-4 lg:w-96 lg:overflow-auto">
       <section className="space-y-2"><h3 className="text-sm font-semibold">Da controllare</h3><CheckList notice={notice} /></section>
+      {notice.recipient_name && <section className="space-y-1 text-sm"><h3 className="font-semibold">Destinatario intestatario</h3>
+        <NoticeHolder name={notice.recipient_name} qualification={notice.qualification} />
+        <p>CF {notice.recipient_tax_code} · PEC in Utenze: {notice.review?.recipient_pec ?? "nessuna"}</p>
+      </section>}
       {notice.review && <PayerFacts review={notice.review} />}
       <section className="space-y-1 text-sm"><h3 className="font-semibold">Importi</h3>
         {notice.positions.map((row) => <p key={row.year} className="flex justify-between"><span>{row.year}</span><span>{euro(row.amount)}</span></p>)}
         <p className="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Totale</span><span>{euro(notice.total)}</span></p>
       </section>
-      <p className="text-xs text-slate-500">Dove si corregge: in Gestione dati → Annualità → {notice.positions.at(-1)?.year}, PEC, provincia e allegati nella scheda Invii, indirizzo e sospensioni nella scheda Contribuenti. La classe si sceglie in Riparto, il testo in Prepara gli avvisi. Serve il permesso di approvazione.</p>
+      <p className="text-xs text-slate-500">Dove si corregge: in Gestione dati → Annualità → {notice.positions.at(-1)?.year}, PEC, provincia, intestazione e allegati nella scheda Invii, indirizzo e sospensioni nella scheda Contribuenti. La classe si sceglie in Riparto, il testo in Prepara gli avvisi. Serve il permesso di approvazione.</p>
     </aside>
   </div>;
 }

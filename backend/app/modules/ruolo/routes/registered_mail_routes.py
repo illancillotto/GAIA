@@ -43,11 +43,8 @@ def _associable_mail(mail_id: uuid.UUID, db: Session = Depends(get_db)) -> Ruolo
     mail = registered_mail_association.get_registered_mail(db, mail_id)
     if mail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Raccomandata non trovata")
-    if registered_mail_category.is_riordino(mail):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Raccomandata classificata come Riordino fondiario: togliere prima la categoria",
-        )
+    if blocked := registered_mail_category.association_block(mail):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=blocked)
     return mail
 
 

@@ -21,6 +21,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
     NoticeRecovery,
+    active_attempt,
 )
 from app.modules.ruolo.services.incass_notice_match import cnc_notice_prefix
 from app.modules.ruolo.services.notice_import_events import ACT_FILE, CARD_FILE
@@ -134,7 +135,7 @@ def _dispatches(db: Session, ids: list[UUID]) -> dict:
     attempt = NoticeAttempt
     query = (
         select(attempt.document_id, func.count(), func.max(attempt.sent_at))
-        .where(attempt.document_id.in_(ids))
+        .where(attempt.document_id.in_(ids), active_attempt())
         .group_by(attempt.document_id)
     )
     return {document_id: (count, sent_at) for document_id, count, sent_at in db.execute(query)}

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.ruolo.models import RuoloAvviso, RuoloTributiRegisteredMail
 from app.modules.ruolo.notice_register_api_schemas import DocumentSummary
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticePosition, active_attempt
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson
 
 
@@ -22,7 +22,7 @@ def _names_by_document(db: Session, documents: list[DocumentSummary]) -> tuple[d
     recipients = (
         select(NoticeAttempt.document_id, mail.recipient_name)
         .join(mail, mail.id == NoticeAttempt.registered_mail_id)
-        .where(NoticeAttempt.document_id.in_(ids), mail.recipient_name != "")
+        .where(NoticeAttempt.document_id.in_(ids), active_attempt(), mail.recipient_name != "")
         .order_by(NoticeAttempt.sent_at, NoticeAttempt.id)
     )
     return dict(db.execute(holders).tuples().all()), dict(db.execute(recipients).tuples().all())

@@ -45,7 +45,7 @@ export function TextsStep({ access, years, source, onSaved, nav }: { access: Acc
     <h2 className="text-lg font-semibold">{pec ? "Il messaggio PEC che accompagna l'avviso" : "Il testo della pagina «Comunicazioni per il Contribuente»"}</h2>
     {!pec && <p className="text-sm text-slate-600">
       Cambia solo il testo: prima pagina, tabelle e firma restano come sono. Ogni riga è un paragrafo; un titolo breve all&apos;inizio
-      della riga chiuso dal punto (es. «Natura del tributo.») viene stampato in grassetto. Al posto di <code>{"{nome}"}</code>, <code>{"{anni}"}</code> e <code>{"{totale}"}</code> GAIA scrive i dati del contribuente.
+      della riga chiuso dal punto (es. «Natura del tributo.») viene stampato in grassetto. Al posto di <code>{"{nome}"}</code>, <code>{"{anni}"}</code> e <code>{"{totale}"}</code> GAIA scrive i dati del contribuente; <code>{"{destinatario}"}</code> e <code>{"{qualifica}"}</code> nominano l&apos;erede, il coobbligato o il nuovo intestatario a cui l&apos;avviso è intestato.
     </p>}
     <div role="tablist" aria-label="Testi per destinatario" className="flex flex-wrap gap-2">
       {[...TABS.map((item) => item.label), "Messaggio PEC"].map((label, index) => <button key={label} type="button" role="tab" aria-selected={index === tab} className={index === tab ? "btn-primary" : "btn-secondary"} onClick={() => setTab(index)}>{label}</button>)}

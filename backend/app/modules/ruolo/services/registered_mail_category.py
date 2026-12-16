@@ -1,7 +1,9 @@
 """Classify registered mails that are not tax reminders, such as Riordino fondiario mailings.
 
 A classified mail leaves the anomaly queue, is skipped by the automatic matcher on
-re-import and cannot be associated to avvisi until the category is removed.
+re-import and cannot be associated to avvisi until the category is removed. A
+recipient added by a re-import inherits the category when every mail already
+stored for its shipment carries it.
 """
 
 import uuid
@@ -9,17 +11,23 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, true
+from sqlalchemy import ColumnElement, String, and_, cast, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.modules.riordino.models.registered_mail_link import RiordinoRegisteredMailLink
 from app.modules.ruolo.enums import RuoloTributiRegisteredMailMatchStatus
 from app.modules.ruolo.models import RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt
+from app.modules.ruolo.notice_register_models import NoticeAttempt, active_attempt
+from app.modules.ruolo.services import registered_mail_archive as archive
 from app.modules.ruolo.services.registered_mail_association import associated_avviso_ids
 
 RIORDINO_CATEGORY = "riordino_fondiario"
 CATEGORIES = frozenset({RIORDINO_CATEGORY})
+SUMMARY_CATEGORIES = {
+    "riordino": RIORDINO_CATEGORY,
+    "atti_2023": archive.ATTI_CATEGORY,
+    "archivio_cartoline": archive.CARTOLINE_CATEGORY,
+}
 MAX_MAILS = 5000
 MATCHED = RuoloTributiRegisteredMailMatchStatus.MATCHED.value
 
@@ -36,9 +44,51 @@ def is_riordino(mail: RuoloTributiRegisteredMail | None) -> bool:
     return mail is not None and mail.category == RIORDINO_CATEGORY
 
 
+def association_block(mail: RuoloTributiRegisteredMail) -> str | None:
+    """Why a mail cannot be associated to avvisi or to the register; None when it can."""
+    if archive.is_archive(mail):
+        return "Raccomandata d'archivio: non si associa ad avvisi né al registro"
+    if is_riordino(mail):
+        return "Raccomandata classificata come Riordino fondiario: togliere prima la categoria"
+    return None
+
+
+def search_filter(q: str) -> ColumnElement:
+    """Free text on the list; archive rows are also searched on act, tax code and files."""
+    mail = RuoloTributiRegisteredMail
+    term = f"%{q.strip()}%"
+    columns = (
+        mail.source_shipment_id,
+        mail.tracking_number,
+        mail.recipient_name,
+        mail.recipient_address,
+        mail.shipment_name,
+    )
+    archived = and_(
+        mail.source_system.in_(archive.SOURCES), cast(mail.raw_payload_json, String).ilike(term)
+    )
+    return or_(*(func.coalesce(column, "").ilike(term) for column in columns), archived)
+
+
 def keeps_associations(existing: RuoloTributiRegisteredMail | None, preserve: bool) -> bool:
     """Re-imports never re-run the matcher on a classified mail."""
     return preserve or is_riordino(existing)
+
+
+def inherited_category(siblings: list[RuoloTributiRegisteredMail]) -> str | None:
+    """Category shared by all the mails already stored for one shipment."""
+    if siblings and all(is_riordino(mail) for mail in siblings):
+        return RIORDINO_CATEGORY
+    return None
+
+
+def inherit(mail: RuoloTributiRegisteredMail, category: str | None, shipment_id: str) -> None:
+    if category is None:
+        return
+    mail.category = category
+    mail.category_reason = f"Ereditata dalle raccomandate della spedizione {shipment_id}"
+    mail.category_updated_by = None
+    mail.category_updated_at = datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -46,7 +96,7 @@ class RegisteredMailScope:
     """List filters on category; usable as a FastAPI query dependency."""
 
     anomalies_only: bool = False
-    category: Literal["tributi", "riordino_fondiario"] | None = None
+    category: Literal["tributi", "riordino_fondiario", "atti_2023", "archivio_cartoline"] | None = None
 
 
 def scope_filter(scope: RegisteredMailScope | None) -> ColumnElement:
@@ -71,19 +121,24 @@ def summary_counts(db: Session) -> dict[str, int]:
     associated = and_(
         mail.avviso_id.is_not(None), mail.match_status == MATCHED, mail.anomaly_key.is_(None)
     )
-    total, matched, classified = db.execute(
-        select(
-            func.count(mail.id),
-            func.count(mail.id).filter(associated),
-            func.count(mail.id).filter(mail.category.is_not(None)),
-        )
+    total, matched = db.execute(
+        select(func.count(mail.id), func.count(mail.id).filter(associated))
     ).one()
+    categories = _category_counts(db)
     return {
         "total": total,
         "associated": matched,
-        "anomalies": total - matched - classified,
-        "riordino": classified,
+        "anomalies": total - matched - sum(categories.values()),
+        **categories,
     }
+
+
+def _category_counts(db: Session) -> dict[str, int]:
+    """Every category is a summary key: their sum is what leaves the anomaly queue."""
+    mail = RuoloTributiRegisteredMail
+    query = select(mail.category, func.count(mail.id)).where(mail.category.is_not(None))
+    counts = dict(db.execute(query.group_by(mail.category)).tuples().all())
+    return {key: counts.get(category, 0) for key, category in SUMMARY_CATEGORIES.items()}
 
 
 def _select_mails(
@@ -113,6 +168,11 @@ def _select_mails(
 
 
 def _conflicts(db: Session, mails: list[RuoloTributiRegisteredMail], category: str | None):
+    archived = {str(mail.id): "raccomandata d'archivio" for mail in mails if archive.is_archive(mail)}
+    return archived or _link_conflicts(db, mails, category)
+
+
+def _link_conflicts(db: Session, mails: list[RuoloTributiRegisteredMail], category: str | None):
     ids = [mail.id for mail in mails]
     if category is None:
         linked = set(
@@ -126,7 +186,7 @@ def _conflicts(db: Session, mails: list[RuoloTributiRegisteredMail], category: s
     attempts = set(
         db.scalars(
             select(NoticeAttempt.registered_mail_id).where(
-                NoticeAttempt.registered_mail_id.in_(ids)
+                NoticeAttempt.registered_mail_id.in_(ids), active_attempt()
             )
         )
     )

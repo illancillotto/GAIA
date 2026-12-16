@@ -16,6 +16,40 @@ Dal 14/12/2026 (versione `scarichi-4`) il telefono della nota per chiarimenti è
 disegnati da quel momento (nuovi avvisi e bozze ridisegnate); gli avvisi
 definitivi già emessi conservano il PDF congelato.
 
+Dal 14/12/2026 (versione `scarichi-5`) un avviso intestato a un erede, coobbligato o
+nuovo intestatario stampa nel riquadro «Destinatario avviso» il destinatario, la
+riga della qualifica («in qualità di erede di …»), il suo indirizzo con CAP - città
+e provincia, il suo CF e la sua PEC, poi «Intestatario: nome – CF» del contribuente.
+Vedi [INVII.md](INVII.md#intestazione-della-bozza-eredi-coobbligati-nuovo-intestatario).
+La copia per destinatario di un avviso definitivo («Modifica destinatario») usa lo
+stesso riquadro, con la grafica attuale e il layout dell'originale: vedi
+[INVII.md](INVII.md#copie-per-destinatario-degli-avvisi-definitivi).
+
+Dal 16/12/2026 (versione `scarichi-6`) sotto la firma compare, come negli avvisi del
+ruolo, «Sottoscrizione originale sostituita da firma a stampa / ex art. 3 D. Lgs. n. 39
+del 12.02.1993 - Giusta Det. DG n. 01/2022». La dicitura è fissa nel modello e accompagna
+ogni blocco `{firma}`: non va scritta nei testi dell'annualità. Vale per nuovi avvisi,
+bozze ridisegnate e nuove copie per destinatario; i definitivi già emessi conservano il
+PDF congelato.
+
+Dal 15/12/2026 un avviso al contribuente con un **secondo indirizzo** nella scheda
+stampa nel riquadro «Destinatario avviso» anche chi lo riceve a quell'indirizzo:
+- se il nome del secondo indirizzo termina con «(liquidatore)», sotto il nome della
+  società compare «in persona del liquidatore pro tempore NOME» e, dopo CF e PEC,
+  «Recapito del liquidatore: indirizzo – PEC …» (decisione dell'ufficio per Sarbit);
+- altrimenti una riga «e p.c.: NOME – indirizzo – PEC …» (es. Ministero della
+  Giustizia – DAP per la Casa Circondariale).
+La PEC è quella aggiuntiva del contribuente quando ce n'è una sola; con più PEC
+aggiuntive la riga non ne indica nessuna. Le PEC aggiuntive senza secondo indirizzo
+non stampano nulla. Un avviso intestato a un erede o nuovo intestatario va solo a lui
+e non stampa la riga. Gli avvisi definitivi già emessi conservano il PDF congelato.
+
+Dal 15/12/2026 l'ufficio può anche scrivere per un contribuente il **riquadro
+destinatario** riga per riga (tabella `ruolo_scarichi_recipient_boxes`, migration
+`20261215_1000`): se è attivo, il riquadro stampa solo quelle righe al posto di nome,
+qualifica, indirizzo, CF, PEC e righe del secondo destinatario. La prima riga è in
+grassetto, le righe vuote lasciano spazio; il testo deve contenere il codice fiscale.
+
 | Pagina | Parte | Origine |
 | --- | --- | --- |
 | 1 | Intestazione con loghi e DPGRS | Intestazione comune degli avvisi GAIA |
@@ -53,9 +87,12 @@ qualunque sia il suo anno più recente.
 Il primo paragrafo del campo «Modalità di pagamento» deve quindi contenere le
 istruzioni di pagamento (oggi: bonifico, IBAN e causale).
 
-Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}`.
+Segnaposto: `{nome}`, `{codice_fiscale}`, `{anni}`, `{totale}`, `{numero_avviso}` del
+contribuente; `{destinatario}` e `{qualifica}` del destinatario intestatario (senza
+intestazione: il contribuente e vuoto).
 Una riga con `{firma}` separa il blocco della firma, stampato a destra: la prima
-riga è la carica, le altre il nome.
+riga è la carica, le altre il nome. Sotto, GAIA aggiunge da sé la dicitura della firma
+a stampa.
 
 ## Testo dell'avviso
 

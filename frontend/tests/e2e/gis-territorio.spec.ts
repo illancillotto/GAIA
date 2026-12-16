@@ -627,16 +627,16 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await page.route("**/api/gis/exports**", (route) => json(route, { items: [], total: 0 }));
   await page.route("**/api/gis/imports**", (route) => json(route, { items: [], total: 0 }));
   await page.route("**/api/gis/ogc/poc", (route) => json(route, { recommended_server: "qgis-server", publishable_layer_count: 1 }));
-  await page.route("**/api/gis/qgis/project", (route) => route.fulfill({
+  await page.route("**/api/gis/qgis/ready-project", (route) => route.fulfill({
     status: 200,
     contentType: "application/zip",
-    headers: { "Content-Disposition": "attachment; filename=gaia-gis-platform.qgz" },
+    headers: { "Content-Disposition": "attachment; filename=Mappe-GAIA.qgz" },
     body: Buffer.from("PK mocked qgis project"),
   }));
   await page.goto("/gis/strumenti");
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Scarica progetto QGIS" }).click();
+  await page.getByRole("button", { name: "Apri in QGIS" }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe("gaia-gis-platform.qgz");
-  await expect(page.getByRole("status")).toContainText("Progetto QGIS scaricato.");
+  expect(download.suggestedFilename()).toBe("Mappe-GAIA.qgz");
+  await expect(page.getByRole("status")).toContainText("Fai doppio clic");
 });

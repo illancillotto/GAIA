@@ -88,6 +88,27 @@ export type ScarichiRecipient = {
   attachments: Record<AttachmentKind, number>; hold_reason: string | null;
   /** Active additional PECs of the taxpayer, valid for every year. */
   extra_pecs: ExtraPec[];
+  category?: PayerCategory | null;
+  /** Who receives the notices instead of the taxpayer, if anyone. */
+  holder?: ScarichiHolder | null;
+  /** The recipient box written by the office, printed instead of the card data. */
+  recipient_box?: RecipientBox | null;
+};
+
+/** The lines the office writes for the «Destinatario avviso» box of a taxpayer's notices. */
+export type RecipientBox = {
+  id: string; tax_code: string; text: string; reason: string; state: "active" | "revoked";
+  actor_id: number; created_at: string; revoked_by: number | null; revoked_at: string | null; revoke_reason: string | null;
+};
+
+export type HolderRole = "heir" | "coobligor" | "new_holder";
+
+/** An heir, coobligor or new holder from Utenze: the drafts of the taxpayer are addressed to them. */
+export type ScarichiHolder = {
+  id: string; tax_code: string; subject_id: string; role: HolderRole; reason: string; state: "active" | "revoked";
+  actor_id: number; created_at: string; revoked_by: number | null; revoked_at: string | null; revoke_reason: string | null;
+  name: string; recipient_tax_code: string; pec: string | null; email: string | null; address: string;
+  postal_problems: string[]; reachable: boolean;
 };
 
 /** An additional PEC (e.g. a liquidator): it receives the same notice PEC as additional evidence. */
@@ -142,6 +163,8 @@ export type NoticeCheck = { code: string; level: "high" | "medium" | "info"; lab
 export type NoticeReview = {
   category: PayerCategory | null; subject_id: string | null; pec: string | null; utenze_pec: string | null; utenze_email: string | null;
   address: string | null; checks: NoticeCheck[];
+  /** Utenze PEC of the holder of a notice addressed to one. */
+  recipient_pec?: string | null;
 };
 
 export type ScarichiNotice = {
@@ -150,6 +173,20 @@ export type ScarichiNotice = {
   attachments?: ScarichiAttachment[];
   /** Only in the list of the notices. */
   review?: NoticeReview;
+  /** The holder printed on the notice instead of the taxpayer, if any. */
+  recipient_name?: string | null; recipient_tax_code?: string | null; recipient_role?: HolderRole | null; qualification?: string | null;
+  /** A recipient copy of a final original («Modifica destinatario»): same number, own recipient. */
+  copy_of_id?: string | null;
+  /** The original replaced by its copies: it no longer leaves on any channel. */
+  replaced_at?: string | null;
+  copies?: ScarichiNoticeCopy[];
+};
+
+export type ScarichiNoticeCopy = { id: string; recipient_name: string; recipient_tax_code: string; recipient_role: HolderRole; status: string };
+/** The final original as «Modifica destinatario» shows it. */
+export type ScarichiCopySource = {
+  notice_id: string; number: string; name: string; tax_code: string; category: string | null; replaced_at: string | null;
+  copies: ScarichiNoticeCopy[];
 };
 
 export type AuditRow = { id: number; action: string; entity: string; before: unknown; after: unknown; reason: string | null; actor_id: number; created_at: string };

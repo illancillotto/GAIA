@@ -1,11 +1,2 @@
-const roles = {
-  heir: "Erede",
-  coobligor: "Coobbligato",
-  new_holder: "Nuovo intestatario",
-};
-
-export type NoticeRole = keyof typeof roles;
-
-export function NoticeRoleOptions() {
-  return <>{Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>;
-}
+// Moved to components/ruolo/notice-recipient: shared by the solleciti and the scarichi copies.
+export * from "@/components/ruolo/notice-recipient/notice-role-options";

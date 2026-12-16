@@ -5,6 +5,11 @@ exactly as approved. The PEC address is the taxpayer's address of the latest
 annuality; a different active PEC in Utenze must be decided before sending.
 Additional PECs of the taxpayer (purpose "pec_additional") receive the same
 message, each as its own message, and may leave even when the main PEC cannot.
+A notice addressed to a holder (heir, coobligor, new holder) is sent to the
+holder's PEC in Utenze; the additional PECs of the taxpayer still receive it.
+A recipient copy of a final notice goes to its recipient's PEC in Utenze, under its
+own reservation; it carries no additional PEC. The original replaced by its copies
+no longer leaves.
 """
 
 import re
@@ -20,6 +25,8 @@ from app.modules.ruolo.scarichi.models import (
     ScarichiPayer,
 )
 from app.modules.ruolo.scarichi.register import SOURCE_SYSTEM
+from app.modules.ruolo.services.poste_dispatch_scarichi import require_original_removed
+from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict
 from app.modules.utenze.services.electronic_contacts import contact_values
 
 from .notice_attachment_name import component
@@ -58,6 +65,19 @@ def _same(left, right):
 
 
 def contacts(db, value):
+    """The contacts the channels use: the holder's, or the taxpayer's for its own notice."""
+    found = _holder_contacts if value.recipient_subject_id else _taxpayer_contacts
+    return found(db, value)
+
+
+def _holder_contacts(db, value):
+    """A notice addressed to a holder goes to the holder's Utenze PEC only."""
+    utenze = contact_values(db, value.recipient_subject_id)
+    pec = (utenze["pec"] or "").strip().lower()
+    return {"pec": pec, "utenze_pec": utenze["pec"], "utenze_email": utenze["email"]}
+
+
+def _taxpayer_contacts(db, value):
     """PEC of the latest annuality and the active Utenze contacts of the same payer."""
     rows = positions(db, value)
     payer = db.get(ScarichiPayer, (rows[-1].year, value.tax_code)) if rows else None
@@ -86,11 +106,23 @@ def default_recipient(db, value, channel):
     return found["utenze_email"]
 
 
-def _document(db, value):
+def _sendable(db, value):
+    """A final notice still in force: not replaced by its recipient copies and, for a
+    copy, with no letter of the original still waiting on Posta Online."""
     if value.status == "cancelled":
         raise Conflict("Avviso annullato")
     if value.status != "final":
         raise Conflict("Avviso non definitivo")
+    if value.replaced_at is not None:
+        raise Conflict("Avviso sostituito dalle copie per destinatario: inviare le copie")
+    try:
+        require_original_removed(db, value)
+    except DispatchConflict as exc:
+        raise Conflict(str(exc)) from exc
+
+
+def _document(db, value):
+    _sendable(db, value)
     if not value.protocol_reference or value.register_document_id is None:
         raise Conflict("Avviso senza protocollo: registrare prima il protocollo")
     document = db.scalar(
@@ -151,7 +183,12 @@ def inspect_message(db, message):
 
 
 def check_additional(db, value, recipient):
-    """Still active, and not the main PEC: a revoked address stops a message not yet sent."""
+    """Still active, and not the main PEC: a revoked address stops a message not yet sent.
+
+    The additional PECs stay with the original notice: a recipient copy has none.
+    """
+    if value.copy_of_id is not None:
+        raise Conflict("Le PEC aggiuntive restano sull'avviso originale, non sulle copie")
     address = recipient.strip().lower()
     if address not in extra_pecs.addresses(db, value.tax_code):
         raise Conflict("PEC aggiuntiva ritirata o non registrata per il contribuente")
@@ -174,8 +211,13 @@ def check_delivery(db, value, message):
     return check_recipient(db, value, message)
 
 
-def delivery_key(message):
-    """The notice number for the main PEC; one key per address for the additional ones."""
+def delivery_key(db, message):
+    """The notice number for the main PEC; one key per address for the additional ones;
+    one key per recipient for a recipient copy, beside the original's."""
+    copy = notice(db, message.source_entity_id)
+    if copy.copy_of_id is not None:
+        identity = str(copy.recipient_subject_id).encode()
+        return f"{message.notice_number} E{sha256(identity)[:12]}"
     if message.purpose != ADDITIONAL:
         return message.notice_number
     address = message.recipient.strip().lower().encode()
@@ -215,11 +257,20 @@ def _amount(value):
     return text.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def template_variables(db, value):
-    years = [str(row.year) for row in positions(db, value)]
+def _names(value):
+    """{nome} is the taxpayer; {destinatario} and {qualifica} the holder, if any."""
     return {
         "nome": value.name,
         "codice_fiscale": value.tax_code,
+        "destinatario": value.recipient_name or value.name,
+        "qualifica": value.qualification or "",
+    }
+
+
+def template_variables(db, value):
+    years = [str(row.year) for row in positions(db, value)]
+    return {
+        **_names(value),
         "numero_avviso": value.notice_number or "",
         "anni": ", ".join(years),
         "totale": _amount(value),

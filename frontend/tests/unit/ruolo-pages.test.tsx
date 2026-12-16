@@ -54,6 +54,7 @@ vi.mock("@/lib/ruolo-api", () => ({
   getRuoloParticelleSummary: mocks.getRuoloParticelleSummary,
   listImportJobs: mocks.listImportJobs,
   getAvviso: mocks.getAvviso,
+  getTributiAvviso: vi.fn().mockRejectedValue(new Error("403 Forbidden")),
   listAvvisi: mocks.listAvvisi,
   listRuoloParticelle: mocks.listRuoloParticelle,
   formatRuoloCapacitasCheckStatus: (status: string) => ({

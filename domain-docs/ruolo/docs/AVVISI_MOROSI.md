@@ -31,6 +31,11 @@ importare gli atti, non a calcolare quanto e dovuto oggi.
 La pagina parte dal 2018. Gli anni 2011-2017 sono quasi tutti cartelle (ultimo
 invio `CAR` in inCASS) e si vedono cambiando il filtro.
 
+La ricerca funziona come in Avvisi: parte da sola 350 ms dopo l'ultima modifica,
+con almeno 3 caratteri nel testo e anni di 4 cifre; Reset torna ai filtri
+iniziali. Il clic su un contribuente apre la scheda in una modal senza perdere
+ricerca e pagina; "Apri pagina" porta alla pagina `/ruolo/morosi/{soggetto}`.
+
 ## Collegamento Con Gli Atti
 
 Un atto riguarda un avviso solo se ne riporta il numero inCASS (prime 14 cifre:

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.ruolo.notice_import_models import NoticeImportBatch, NoticeImportRow
 from app.modules.ruolo.notice_import_schemas import ReviewDecision
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, active_attempt
 from app.modules.ruolo.services.notice_import import require_batch, row_summary
 from app.modules.ruolo.services.notice_import_events import (
     EVENT_SOURCES,
@@ -41,7 +41,9 @@ def _open_row(db: Session, batch: NoticeImportBatch, row_id: UUID, fingerprint: 
 
 def _card_attempt(db: Session, document: NoticeDocument, tracking: str | None):
     """The letter of this act with the same code, whatever check digit was typed."""
-    attempts = db.scalars(select(NoticeAttempt).where(NoticeAttempt.document_id == document.id))
+    attempts = db.scalars(
+        select(NoticeAttempt).where(NoticeAttempt.document_id == document.id, active_attempt())
+    )
     same = [item.id for item in attempts if tracking and _same_letter(item, tracking)]
     return same[0] if len(same) == 1 else None
 

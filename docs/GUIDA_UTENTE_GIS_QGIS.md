@@ -1,7 +1,7 @@
 # Guida utente GIS e QGIS
 
 **GAIA · Consorzio di Bonifica dell'Oristanese**<br>
-Versione 1.1 · 27 novembre 2026
+Versione 1.2 · 16 dicembre 2026
 
 Questa guida accompagna l'operatore nella consultazione delle mappe GAIA e
 nell'apertura del progetto QGIS. Le funzioni di amministrazione, import e
@@ -9,7 +9,7 @@ pubblicazione sono riservate agli utenti tecnici.
 
 ## 1. Prima di iniziare
 
-Servono un account GAIA attivo, il modulo **GIS** abilitato e un browser aggiornato. Per QGIS serve anche la configurazione personale autorizzata dal responsabile IT. Non condividere password, token GAIA o il database delle credenziali QGIS.
+Servono un account GAIA attivo, il modulo **GIS** abilitato e un browser aggiornato. Non condividere password né il file QGIS personale.
 
 ![Accesso GAIA](assets/gis-guida-utente/00-gaia-login.png)
 
@@ -65,22 +65,38 @@ Nel pannello degli strati territoriali puoi attivare o disattivare i layer RAS, 
 
 L'interrogazione puntuale parte con un'azione esplicita sulla mappa. GAIA separa i risultati del Catasto, delle fonti ufficiali esterne e delle sorgenti territoriali.
 
-## 6. Scaricare il progetto QGIS
+## 6. Aprire le mappe in QGIS
 
-Gli utenti tecnici aprono **GIS Platform → Strumenti GIS** e selezionano **Scarica progetto QGIS**.
+Serve solo che QGIS sia installato sul PC. Se non c'è, chiedilo all'ufficio IT.
 
-![Strumenti GIS e download QGIS](assets/gis-guida-utente/05-gaia-qgis-download.png)
+1. In GAIA apri **GIS Platform → Catalogo mappe**.
+2. Premi **Apri in QGIS**, in alto nella pagina.
+3. Apri la cartella **Download** e fai doppio clic su **Mappe-GAIA**. Se ce n'è più di uno, scegli l'ultimo scaricato.
+4. Aspetta che si apra la mappa.
 
-Il download produce `gaia-gis-platform.qgz`. Il progetto include solo layer attivi e visibili all'utente, oltre ai layer territoriali autorizzati. Non contiene password o token.
+Non devi inserire password né configurare altro. La mappa si apre sul comprensorio; avvicinati con la rotella per vedere particelle e punti di consegna.
 
-## 7. Aprire il progetto in QGIS
+### Passare al satellite
 
-1. Avvia QGIS Desktop.
-2. Apri `gaia-gis-platform.qgz` con **Progetto → Apri**.
-3. Quando richiesto, inserisci le credenziali personali PostgreSQL assegnate dall'amministratore.
-4. Per i layer territoriali configura in QGIS l'autenticazione `gaia_oauth` con la tua credenziale GAIA personale.
-5. Controlla il pannello **Layer**: i gruppi corrispondono ai workspace GAIA.
-6. Verifica che i layer Catasto risultino in sola lettura.
+In fondo all'elenco a sinistra, sotto **Sfondo**, metti la spunta su **Satellite (Esri)**: la mappa stradale si spegne da sola. Per tornare indietro metti la spunta su **Mappa (OpenStreetMap)**. Le foto servono per orientarsi: non indicano la data e non sostituiscono i confini catastali.
+
+### Vedere le particelle a ruolo
+
+Solo per chi è abilitato: la mappa contiene nomi e codici fiscali.
+
+1. Avvicinati con la rotella finché le particelle a ruolo diventano **arancioni**.
+2. Nell'elenco a sinistra fai clic su **Ruolo 2025**.
+3. Premi il pulsante con la **i** in alto (**Informazioni elementi**) e fai clic su una particella: leggi cognome e nome, codice fiscale, coltura e importi.
+
+Per un altro anno metti la spunta su **Ruolo 2024**, **2023** o **2022** e toglila dal 2025. Se una particella ha più intestatari, li trovi tutti nell'elenco. Alcune righe del ruolo non sono collegate a una particella e non si vedono sulla mappa: una particella bianca non è una prova che non sia a ruolo.
+
+## 7. Tre cose da sapere
+
+- **Il file è personale.** Contiene il tuo accesso in sola lettura: non inviarlo e non copiarlo in cartelle condivise.
+- **Vale 90 giorni e funziona solo l'ultimo scaricato.** Se QGIS chiede una password, chiudi e premi di nuovo **Apri in QGIS** in GAIA.
+- **Non puoi rovinare nulla.** Le mappe sono in sola lettura.
+
+Le mappe RAS e AdE e la mappa DUI si consultano in GAIA, non nel file. Se QGIS si chiude da solo durante l'apertura, riapri il file.
 
 ![Progetto QGIS aperto](assets/gis-guida-utente/09-qgis-mappa.png)
 
@@ -111,13 +127,13 @@ Chiedi all'amministratore di abilitare il modulo GIS sul tuo account.
 Controlla il banner di health, la connessione di rete e il permesso effettivo della scheda. Non cambiare URL remoti nel progetto QGIS.
 
 **QGIS chiede una password**<br>
-Usa la credenziale personale assegnata. La password non è nel progetto e non deve essere condivisa.
+Il file è scaduto oppure ne hai scaricato uno più recente. Premi di nuovo **Apri in QGIS** in GAIA e usa il nuovo file.
 
 **Un layer esterno è `unreachable`**<br>
 Riprova più tardi e segnala la sorgente indicata. Continua a usare i risultati GAIA disponibili.
 
-**Il progetto QGIS non apre i layer territoriali**<br>
-Verifica `gaia_oauth`, raggiungibilità HTTPS di GAIA e accesso al modulo GIS.
+**«Non hai ancora mappe da aprire in QGIS»**<br>
+Chiedi all'ufficio IT di abilitarti alle mappe.
 
 **Una condotta non appare**<br>
 Verifica che il dato sia stato approvato e pubblicato. I file NAS non sono automaticamente dati ufficiali GAIA.

@@ -5,7 +5,13 @@ from uuid import UUID
 
 from sqlalchemy import or_, select
 
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, NoticePosition
+from app.modules.ruolo.notice_register_models import (
+    NoticeAttempt,
+    NoticeDocument,
+    NoticePosition,
+    active_attempt,
+    mailed_attempt,
+)
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.notice_eligibility import NoticeEligibility
 
@@ -85,9 +91,7 @@ def _postal_attempts(db, item, number):
     rows = db.execute(
         select(NoticeAttempt.id, NoticeAttempt.channel, NoticeDocument.document_number)
         .join(NoticeDocument, NoticeDocument.id == NoticeAttempt.document_id)
-        .where(
-            NoticeAttempt.document_id.in_(positions), NoticeAttempt.registered_mail_id.is_not(None)
-        )
+        .where(NoticeAttempt.document_id.in_(positions), mailed_attempt())
     )
     result = set()
     for row in rows:
@@ -120,7 +124,7 @@ def delivery_eligibility(db, item, document, request):
             db.scalars(
                 select(NoticeAttempt.id).where(
                     NoticeAttempt.document_id == document.id,
-                    NoticeAttempt.source_system == "gaia_communications",
+                    active_attempt(NoticeAttempt.source_system == "gaia_communications"),
                     NoticeAttempt.channel != request.channel,
                     NoticeAttempt.source_key.in_([str(identity) for identity in other]),
                 )

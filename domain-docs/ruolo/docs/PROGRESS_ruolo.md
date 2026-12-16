@@ -1,5 +1,43 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Raccomandate d'archivio dal NAS — 14 dicembre 2026
+
+- `/ruolo/raccomandate` elenca in un'unica lista le raccomandate Posta Online e quelle
+  d'archivio: lettere degli Atti 2023 dal registro, ricevute Riordino 2024 assenti in
+  GAIA e cartoline scansionate con numeri sconosciuti a GAIA. Ogni riga d'archivio mostra
+  origine, procedura, atto, codice fiscale, notifica e file d'archivio.
+- «Solo anomalie» è spento all'apertura; filtro Categoria con Atti 2023 e Solo cartolina;
+  riepilogo con i conteggi `atti_2023` e `archivio_cartoline`; la ricerca trova anche
+  atto, codice fiscale e procedura.
+- Le righe d'archivio non hanno avviso, non si associano, non cambiano categoria, non
+  entrano in anomalie, abbinamento, recupero spese né registro avvisi. Nessun
+  collegamento per nome. Import idempotente con
+  `app.scripts.import_registered_mail_archive` (prova a vuoto senza `--apply`); nessuna
+  migrazione. Dettagli in `RACCOMANDATE_ARCHIVIO_NAS.md`.
+
+## Avvisi: stato di pagamento, PEC e raccomandata — 14 dicembre 2026
+
+- In `/ruolo/avvisi` ogni avviso mostra, sotto il totale, se è pagato, pagato in parte,
+  non pagato o da verificare, con il residuo quando resta da pagare. Lo stato è calcolato
+  come nel registro Tributi (pagamenti validi rispetto al totale dell'avviso): la lista
+  `GET /ruolo/avvisi` espone il blocco `payment`.
+- Il dettaglio dell'avviso (anche nella modal) ha la sezione **Notifica e pagamento**: PEC
+  del destinatario, stato, ricevute di accettazione e consegna, ricevute archiviate, e per
+  ogni raccomandata servizio, stato, data di invio, codice di tracciatura, destinatario,
+  indirizzo e costo. I dati vengono da `GET /ruolo/tributi/avvisi/{id}` e richiedono la
+  sezione `ruolo.tributi.view`; senza permesso la sezione lo dice.
+- Finché la sync Capacitas è ferma, i pagamenti successivi all'ultima sincronizzazione
+  non compaiono. Nessuna migrazione, nessuna tabella nuova.
+
+## Annullo spedizioni errate nel Registro avvisi — 14 dicembre 2026
+
+- Un tentativo di spedizione registrato per errore si annulla senza cancellarlo:
+  data, autore e motivazione, audit e versione del documento. Non conta piu come
+  spedizione e non blocca la classificazione Riordino della raccomandata.
+- Pulsante nella scheda «invii», endpoint `.../invii/{id}/annulla` e comando
+  `app.scripts.cancel_notice_attempts` con prova e conferma per l'annullo in blocco.
+  Migration `20261214_1500`. Regole in `REGISTRO_AVVISI_IMPLEMENTAZIONE.md`.
+
 ## Avvisi morosi — 11 dicembre 2026
 
 - Nuova pagina `/ruolo/morosi`: contribuenti con avvisi ordinari scaduti e non pagati,
@@ -1687,7 +1725,7 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 ### 2026-07-24
 - Predisposta la console read-only `Raccomandate Poste Online` per controllare matching e anomalie degli invii importati da Poste; la route frontend operativa corrente e `/ruolo/raccomandate`.
 - Aggiunto in sidebar Ruolo il link diretto `Raccomandate` verso `/ruolo/raccomandate`.
-- La console usa `GET /ruolo/tributi/raccomandate` con filtri su ricerca libera, `match_status`, `recovery_status`, `anomalies_only` e paginazione; la vista iniziale mostra solo le anomalie operative.
+- La console usa `GET /ruolo/tributi/raccomandate` con filtri su ricerca libera, `match_status`, `recovery_status`, `anomalies_only` e paginazione; dal 14/12/2026 la vista iniziale mostra tutte le raccomandate («Solo anomalie» spento).
 - Confermata la semantica di matching: Poste Online non espone identificativi GAIA di avviso/utenza, quindi l'associazione resta backend-only e indiziaria; il frontend mostra score, motivo, stato recupero e link all'avviso quando il backend ha prodotto un match.
 - Il perimetro frontend modificato e coperto con test unitari dedicati e coverage 100% su `registered-mails-console.tsx` e `ruolo-api.ts`.
 - Validata in locale la sync Poste Online con job limitato (`max_pages=1`, `max_details=1`, senza contatti): login headless, archivio e dettaglio sono stati letti correttamente; corretto il fallback di persistenza troncando i campi Poste indicizzati ai limiti DB e preservando il raw payload completo.
@@ -1778,3 +1816,9 @@ superati dal ciclo del 2026-10-28 descritto in apertura.
 
 ### 2026-12-10
 - La revisione dei PDF (ripartizione tributi, credenziali) è bloccata solo dalla raccomandata dello stesso documento, cioè lo stesso sollecito GAIA o lo stesso numero di avviso. Prima bastava che una delle annualità fosse stata raccomandata con un altro avviso, e un cumulativo non ancora spedito non si poteva correggere.
+
+### 2026-12-14
+- Import Poste Online: il dettaglio delle spedizioni si fermava a 50 destinatari. Il worker rilegge le pagine piene con `numrows` esplicito e segnala `truncated:<idInvio>` se il dettaglio resta parziale. La reimportazione aggiunge i destinatari mancanti senza toccare gli esistenti (identità per tracking) e le nuove righe di spedizioni tutte `riordino_fondiario` ereditano la categoria. Documentazione in `../../elaborazioni/docs/POSTE_REGISTERED_MAIL_RECOVERY.md`.
+
+### 2026-12-15
+- `/ruolo/raccomandate`: `Apri avviso` apre il dettaglio dell'avviso associato (`/ruolo/avvisi/<id>`) in una modale, come nella pagina Avvisi, con `Apri pagina` per la pagina completa in una nuova scheda. Prima il link portava a `/ruolo/tributi?avviso=<id>`, che ignorava il parametro e mostrava l'elenco tributi.

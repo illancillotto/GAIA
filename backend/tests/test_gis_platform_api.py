@@ -35,6 +35,7 @@ from app.modules.gis.bootstrap import (
     CATASTO_GIS_LAYER_DEFINITIONS,
     NETWORK_GIS_LAYER_DEFINITIONS,
     RIORDINO_GIS_LAYER_DEFINITIONS,
+    RUOLO_GIS_LAYER_DEFINITIONS,
     ensure_catasto_gis_catalog,
     ensure_gis_platform_catalog,
     ensure_network_gis_catalog,
@@ -916,6 +917,7 @@ def test_gis_platform_bootstrap_registers_riordino_registry_and_network_controll
         "catasto": len(CATASTO_GIS_LAYER_DEFINITIONS),
         "riordino": len(RIORDINO_GIS_LAYER_DEFINITIONS),
         "rete": len(NETWORK_GIS_LAYER_DEFINITIONS),
+        "ruolo": len(RUOLO_GIS_LAYER_DEFINITIONS),
     }
     admin_headers = auth_headers("gis-admin")
     viewer_headers = auth_headers("gis-viewer")
@@ -998,7 +1000,45 @@ def test_gis_platform_bootstrap_registers_riordino_registry_and_network_controll
     assert blocked_export.json()["detail"] == "GIS shapefile export requires a PostGIS geometry layer"
 
 
-def test_catalog_dashboard_reports_ok_for_seeded_platform_catalog() -> None:
+def test_ruolo_parcels_layer_stays_out_of_shared_channels() -> None:
+    from app.modules.gis import qgis_desktop_access, qgis_server_bootstrap
+
+    seed_gis_platform_catalog()
+    admin_headers = auth_headers("gis-admin")
+    admin_layers = client.get("/gis/layers?workspace=ruolo", headers=admin_headers).json()
+    layer = admin_layers["items"][0]
+
+    assert client.get("/gis/layers?workspace=ruolo", headers=auth_headers("gis-viewer")).json()["total"] == 0
+    assert client.get("/gis/layers?workspace=ruolo", headers=auth_headers("gis-editor")).json()["total"] == 0
+    export = client.post(
+        f"/gis/layers/{layer['id']}/export-shapefile", headers=admin_headers, json={"version_label": "x"}
+    )
+    assert export.status_code == 422
+    governance = client.get("/gis/qgis/governance", headers=admin_headers).json()
+    assert "ruolo_particelle_mappa" not in governance["sql"]
+    db = TestingSessionLocal()
+    try:
+        assert "ruolo" not in {item.workspace for item in qgis_server_bootstrap._publishable_layers(db)}
+        viewer = db.query(ApplicationUser).filter_by(username="gis-viewer").one()
+        admin = db.query(ApplicationUser).filter_by(username="gis-admin").one()
+        assert "ruolo" not in {item.workspace for item in qgis_desktop_access.visible_layers(db, viewer)}
+        assert "ruolo" in {item.workspace for item in qgis_desktop_access.visible_layers(db, admin)}
+        db.add(
+            GisLayerPermission(
+                layer_id=UUID(layer["id"]),
+                principal_type="user",
+                principal_key=str(viewer.id),
+                user_id=viewer.id,
+                can_view=True,
+            )
+        )
+        db.commit()
+        assert "ruolo" in {item.workspace for item in qgis_desktop_access.visible_layers(db, viewer)}
+    finally:
+        db.close()
+
+
+def test_catalog_dashboard_reports_only_missing_ruolo_permission_for_seeded_catalog() -> None:
     seed_gis_platform_catalog()
     admin_headers = auth_headers("gis-admin")
 
@@ -1006,21 +1046,25 @@ def test_catalog_dashboard_reports_ok_for_seeded_platform_catalog() -> None:
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["health_status"] == "ok"
-    assert payload["total_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(RIORDINO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS)
+    assert payload["health_status"] == "warning"
+    assert payload["total_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(RIORDINO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + len(RUOLO_GIS_LAYER_DEFINITIONS)
     assert payload["active_layers"] == payload["total_layers"]
     assert payload["inactive_layers"] == 0
-    assert payload["workspace_count"] == 3
-    assert payload["source_type_counts"] == {"domain_registry": 1, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS)}
-    assert payload["official_source_counts"] == {"network": 1, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS), "riordino": 1}
+    assert payload["workspace_count"] == 4
+    assert payload["source_type_counts"] == {"domain_registry": 1, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + len(RUOLO_GIS_LAYER_DEFINITIONS)}
+    assert payload["official_source_counts"] == {"network": 1, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS), "riordino": 1, "ruolo": 1}
     assert payload["qgis_publishable_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS)
     assert payload["exportable_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS)
-    assert payload["issues"] == []
+    # La mappa con i dati personali nasce senza permessi: li assegna un amministratore.
+    assert [(item["layer_name"], item["code"]) for item in payload["issues"]] == [
+        ("ruolo_particelle_mappa", "no_view_permission")
+    ]
     assert payload["latest_exports"] == []
     assert {item["workspace"]: item["health_status"] for item in payload["workspaces"]} == {
         "catasto": "ok",
         "rete": "ok",
         "riordino": "ok",
+        "ruolo": "warning",
     }
 
 
@@ -1055,8 +1099,8 @@ def test_catalog_dashboard_reports_health_issues_and_respects_visibility() -> No
     assert admin_response.status_code == 200
     admin_payload = admin_response.json()
     assert admin_payload["health_status"] == "critical"
-    assert admin_payload["total_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(RIORDINO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + 3
-    assert admin_payload["source_type_counts"] == {"domain_registry": 2, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + 2}
+    assert admin_payload["total_layers"] == len(CATASTO_GIS_LAYER_DEFINITIONS) + len(RIORDINO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + 4
+    assert admin_payload["source_type_counts"] == {"domain_registry": 2, "postgis": len(CATASTO_GIS_LAYER_DEFINITIONS) + len(NETWORK_GIS_LAYER_DEFINITIONS) + 3}
     assert {
         "no_view_permission",
         "postgis_table_missing",

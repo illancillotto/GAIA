@@ -33,6 +33,7 @@ import type {
   GisCatalogLayerFilters,
 } from "@/types/gis";
 
+import { QgisOpenCard } from "../qgis-open-card";
 import {
   CatalogLayerSummary,
   CatalogSearchControls,
@@ -258,16 +259,11 @@ const catalogGuides = [
   },
   {
     eyebrow: "02",
-    title: "Import shapefile",
-    body: "Chi riceve dati geografici da fornitori o rilievi puo caricarli qui in sicurezza: GAIA li controlla prima e nulla viene sovrascritto in automatico.",
+    title: "Mappe in QGIS",
+    body: "Premi «Apri in QGIS» in alto e fai doppio clic sul file scaricato: trovi tutte le mappe a cui hai accesso, senza configurare nulla.",
   },
   {
     eyebrow: "03",
-    title: "QGIS Desktop",
-    body: "I tecnici che usano il programma QGIS possono scaricare un progetto gia pronto con tutte le mappe a cui hanno accesso.",
-  },
-  {
-    eyebrow: "04",
     title: "Note e richieste",
     body: "Su ogni mappa puoi lasciare note o proporre correzioni: una persona autorizzata le rivede e decide se applicarle. Nulla cambia senza approvazione.",
   },
@@ -285,9 +281,9 @@ const catalogTaskCards = [
     body: "Dalle schede layer puoi aprire note e richieste di modifica. Le note non cambiano i dati; le correzioni passano da approvazione.",
   },
   {
-    eyebrow: "Tecnici GIS",
-    title: "Import e QGIS restano separati",
-    body: "Shapefile, staging, progetto QGIS e POC OGC sono raccolti negli strumenti avanzati per non confondere la consultazione ordinaria.",
+    eyebrow: "Con QGIS",
+    title: "Apri le mappe sul computer",
+    body: "Il pulsante «Apri in QGIS» scarica un file pronto. Le mappe si possono guardare ma non modificare, quindi non puoi fare danni.",
   },
 ];
 
@@ -734,6 +730,8 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
 
   return (
     <div className="space-y-6">
+      <QgisOpenCard token={token} />
+
       <section className="relative overflow-hidden rounded-[36px] border border-[#b7c9b3] bg-[#132018] text-white shadow-[0_26px_80px_rgba(25,48,32,0.26)]">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_12%,rgba(205,231,182,0.26),transparent_32%),radial-gradient(circle_at_88%_6%,rgba(122,173,151,0.32),transparent_28%),linear-gradient(135deg,#132018_0%,#243a27_48%,#6b5b32_100%)]" />
         <div className="absolute -bottom-20 right-10 h-52 w-52 rounded-full border border-white/15 bg-white/10 blur-sm" />
@@ -761,12 +759,6 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                 Permesso = cosa puoi fare
               </span>
             </div>
-            <Link
-              className="mt-6 inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15"
-              href="/gis/strumenti"
-            >
-              Strumenti per import e QGIS
-            </Link>
           </div>
           <div className="rounded-[30px] border border-white/15 bg-[#f8f5dc]/95 p-5 text-[#17231d] shadow-[0_18px_44px_rgba(0,0,0,0.18)]">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#6a7340]">

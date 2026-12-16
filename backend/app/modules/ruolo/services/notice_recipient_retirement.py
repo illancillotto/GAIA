@@ -34,7 +34,11 @@ def retire_originals(db, number, actor_id):
 
 
 def _retire_postal(db, number, actor_id):
-    rows = db.scalars(original_poste_drafts(number).with_for_update()).all()
+    cancel_postal(db, db.scalars(original_poste_drafts(number).with_for_update()).all(), actor_id)
+
+
+def cancel_postal(db, rows, actor_id):
+    """Unsent Poste items of an original: cancelled here, or deleted on the portal."""
     lots = {_cancel_postal_draft(db, row, actor_id) for row in rows}
     for lot_id in sorted(lots - {None}):
         poste_dispatch.request_job(db, lot_id, "delete", actor_id=actor_id)
@@ -53,12 +57,14 @@ def _cancel_postal_draft(db, row, actor_id):
 
 
 def _retire_digital(db, ids, actor_id):
+    cancel_digital(db, (CommunicationMessage.source_entity_id.in_(ids),), actor_id)
+
+
+def cancel_digital(db, conditions, actor_id):
+    """Messages not yet with the provider are cancelled with their jobs; any other refuses."""
     messages = db.scalars(
         select(CommunicationMessage)
-        .where(
-            CommunicationMessage.source_entity_id.in_(ids),
-            CommunicationMessage.state.in_(PENDING | {"sending", "uncertain"}),
-        )
+        .where(*conditions, CommunicationMessage.state.in_(PENDING | {"sending", "uncertain"}))
         .with_for_update(nowait=True)
     )
     for message in messages:

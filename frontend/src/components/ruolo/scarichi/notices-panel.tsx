@@ -3,7 +3,7 @@
 import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
 import { DispatchBar, useDispatch } from "./notice-dispatch";
-import { NoticeList } from "./notice-list";
+import { SearchableNoticeList } from "./notice-search";
 import { Card, ErrorNote, useCommand, useResource, type Access, type Command } from "./shared";
 
 const ARCHIVE_LIMIT = 300;
@@ -19,7 +19,7 @@ export function NoticesPanel({ access, revision, onChange }: { access: Access; r
     <p className="text-sm text-slate-600">«Definitivo» assegna il numero e congela documento e allegati. Il protocollo si registra qui dopo averlo ottenuto: GAIA non invia nulla.</p>
     <NoticeTools access={access} command={command} active={active} />
     {access.canApprove && <DispatchBar dispatch={dispatch} busy={command.busy} />}
-    {data && <NoticeList items={items} access={access} revision={revision} command={command} dispatch={access.canApprove ? dispatch : null} />}
+    {data && <SearchableNoticeList items={items} access={access} revision={revision} command={command} dispatch={access.canApprove ? dispatch : null} />}
   </Card>;
 }
 

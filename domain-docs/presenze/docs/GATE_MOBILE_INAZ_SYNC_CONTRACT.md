@@ -332,6 +332,20 @@ non puo raddoppiare per la stessa giornata. L'audit resta persistito nella
 giornaliera GAIA. Trasporti, mapping identita e scope esistenti restano applicabili.
 
 
+## Buono pasto impiegati allineato a GATE — 2026-12-14
+
+`meal_voucher_automatic` segue per gli impiegati (`contract_kind` impiegato, non
+turnisti) la stessa regola di GATE: ore ordinarie maggiori di zero e almeno 2:00 di
+straordinario riconosciuto sul cartellino INAZ («CARTELLINO Gruppo Ore
+Straordinario»), non le ore extra calcolate da GAIA. Il lunedì dal 31/10 al 31/05
+vale anche il rientro: 2:00 di maggior presenza sul cartellino, oppure orario
+`RIENTRO IMP` con almeno 2:00 timbrate dopo la pausa pranzo (prima uscita dalle
+13:00); senza pausa timbrata servono 8:25 di ordinarie sul cartellino. Operai e
+turnisti invariati. Implementazione: `services/employee_meal_voucher.py`; la
+classificazione dei chiamanti (`services/voucher_day.py`) porta contratto e
+timbrature in ordine di orario, come le riceve GATE.
+
+
 ## Buono pasto manuale da GATE — 2026-10-01
 
 `patch_daily_record` accetta il booleano esplicito `meal_voucher_manual` in entrambi

@@ -5,7 +5,12 @@ from uuid import UUID
 from sqlalchemy import String, cast, func, or_, select
 
 from app.modules.ruolo.models import RuoloTributiReminderBatchItem
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
+from app.modules.ruolo.notice_register_models import (
+    NoticeAttempt,
+    NoticeDocument,
+    active_attempt,
+    mailed_attempt,
+)
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.services.notice_recipient_pending import source_poste_pending
 from app.modules.utenze.services.electronic_contacts import contact_values
@@ -75,11 +80,11 @@ def reviewed_attempts(db, item, document, request):
     old_attempts = select(NoticeAttempt.id).where(
         NoticeAttempt.document_id.in_(_related_documents(item, siblings)),
         NoticeAttempt.document_id != document.id,
-        NoticeAttempt.sent_at.is_not(None),
+        active_attempt(NoticeAttempt.sent_at.is_not(None)),
     )
     own_postal = select(NoticeAttempt.id).where(
         NoticeAttempt.document_id == document.id,
-        NoticeAttempt.registered_mail_id.is_not(None),
+        mailed_attempt(),
         NoticeAttempt.channel.in_(("raccomandata", "posta")),
         NoticeAttempt.sent_at.is_not(None),
     )

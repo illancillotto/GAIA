@@ -7,6 +7,75 @@ tracking e ricevute avviato nel novembre 2026 è descritto in
 la UI, non certifica consegna dalla sola accettazione e non sostituisce il
 recupero storico del job 9 descritto qui sotto.
 
+## Spedizioni con più di 50 destinatari (2026-12-14)
+
+In produzione `ruolo_tributi_registered_mails` aveva 24 spedizioni con
+esattamente 50 destinatari e nessuna oltre. Per le 27 spedizioni del Riordino
+fondiario (`idInvio` 10785247-10802339, luglio e agosto 2024) le ricevute di
+accettazione Poste contano 2.559 raccomandate, GAIA ne aveva 1.258.
+
+Causa: `dettaglio.do` viene chiamato con `numrows=""` e restituisce solo la
+prima pagina di 50 destinatari. Il markup della paginazione non è noto: nel
+repository non ci sono HTML reali del dettaglio e il portale non va sondato per
+scoprirlo. **È un'ipotesi**, non un contratto osservato, che `numrows` sia la
+dimensione della pagina, come nel campo nascosto del modulo `doAction`.
+
+Comportamento del worker (`posta_online_detail_pages.py`):
+
+- conta i destinatari validi come il parser del backend (servizio, nome e
+  indirizzo);
+- considera piena una pagina con esattamente 50 righe, con un totale dichiarato
+  fuori dalla tabella maggiore delle righe lette (`Destinatari: N`,
+  `N destinatari`, `1 - 50 di N`) oppure con più di 50 righe e un paginatore;
+- per una pagina piena ripete la lettura con `numrows` uguale al totale
+  dichiarato, o a 5.000 se manca, e tiene la risposta con più destinatari. Se la
+  seconda lettura fallisce resta la prima pagina;
+- se il dettaglio resta parziale lo importa comunque, perché i destinatari letti
+  sono validi, aggiunge al dettaglio `truncated`, `recipients_read` e
+  `recipients_expected` e registra in `scrape_errors` l'errore
+  `truncated:<idInvio>`. Il job chiude `completed_with_errors`.
+
+Una spedizione con esattamente 50 destinatari reali e senza totale dichiarato
+risulta sempre sospetta: va confrontata con la ricevuta di accettazione.
+
+### Reimportazione
+
+Reimportare le stesse spedizioni aggiunge i destinatari mancanti senza
+duplicare né modificare quelli presenti
+(`backend/app/modules/ruolo/services/posta_online_recipient_slot.py`):
+
+- un destinatario con tracking aggiorna la riga con lo stesso tracking nella
+  spedizione, qualunque sia la sua posizione nella tabella;
+- se la posizione è già occupata da un altro destinatario con tracking, il nuovo
+  prende il primo indice libero (`max + 1`) e la riga esistente resta intatta;
+- senza tracking vale ancora l'identità per posizione;
+- le righe esistenti conservano associazioni, recupero e categoria come prima
+  (job con `preserve_associations=true`, il default);
+- una riga nuova di una spedizione in cui tutte le righe esistenti sono
+  `riordino_fondiario` eredita la categoria, con motivo «Ereditata dalle
+  raccomandate della spedizione ...». Non passa dal matcher tributi e non entra
+  tra le anomalie.
+
+### Recupero delle 27 spedizioni Riordino
+
+Dopo il rilascio dell'immagine `elaborazioni-worker-poste`, che contiene anche il
+codice backend dell'import:
+
+1. creare un job `POST /elaborazioni/posta-online/raccomandate/jobs` con
+   `shipment_ids` uguale ai 27 `idInvio`, `include_contacts=false`,
+   `preserve_associations=true` e la credenziale dell'account Poste che ha
+   spedito le raccomandate;
+2. controllare `scrape_errors`: nessun `truncated:<idInvio>` vuol dire che la
+   seconda lettura ha restituito tutti i destinatari;
+3. verificare nel DB che le 27 spedizioni abbiano 2.559 righe e siano tutte
+   `riordino_fondiario`, che le righe preesistenti abbiano gli stessi `id`,
+   indici, collegamenti Riordino e associazioni;
+4. se restano errori `truncated`, `numrows` non basta: serve osservare la
+   paginazione del dettaglio in una sessione autorizzata, secondo
+   `domain-docs/ruolo/docs/POSTE_INVIO_AUTOMATICO.md`.
+
+Lo stesso controllo vale per le altre spedizioni con esattamente 50 righe.
+
 ## Job 9 sul CED
 
 Il job 9 e ancora `cancelled` al 2026-09-25 e non si avvia automaticamente. Il suo

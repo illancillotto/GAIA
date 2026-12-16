@@ -15,6 +15,7 @@ from app.models.application_user import ApplicationUser
 from app.modules.ruolo import notice_register_queries as queries
 from app.modules.ruolo.notice_lifecycle_schemas import DocumentEligibility, RecordedAttempt
 from app.modules.ruolo.notice_register_api_schemas import (
+    AttemptCancellation,
     AttemptView,
     AuditView,
     CandidateFilters,
@@ -42,6 +43,7 @@ from app.modules.ruolo.notice_register_schemas import (
     RecoveryDecision,
 )
 from app.modules.ruolo.services import notice_register as service
+from app.modules.ruolo.services.notice_attempt_cancellation import cancel_attempt
 from app.modules.ruolo.services.notice_attempts import record_attempt
 from app.modules.ruolo.services.notice_document_eligibility import document_eligibility
 from app.modules.ruolo.services.notice_reconciliation import reconcile_poste
@@ -143,6 +145,19 @@ def create_attempt(
     with _command(db, user, payload) as change:
         attempt = record_attempt(db, document_id, payload.data, change)
         return _result(db, document_id, attempt.id)
+
+
+@router.post("/{document_id}/invii/{attempt_id}/annulla", response_model=MutationResult)
+def cancel_document_attempt(
+    document_id: UUID,
+    attempt_id: UUID,
+    payload: Mutation[AttemptCancellation],
+    db: Database,
+    user: Editor,
+):
+    with _command(db, user, payload) as change:
+        cancel_attempt(db, document_id, attempt_id, change)
+        return _result(db, document_id, attempt_id)
 
 
 @router.get("/{document_id}/storico", response_model=Page[AuditView])

@@ -1,8 +1,10 @@
 """Accounting SQL used by list, detail and payment reconciliation."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import case, func, literal, select
+from sqlalchemy.orm import Session
 
 from app.modules.ruolo.enums import RuoloTributiPaymentRecordStatus, RuoloTributiPaymentStatus
 from app.modules.ruolo.models import (
@@ -88,3 +90,27 @@ def base_tributi_query():
         .outerjoin(notes_summary, notes_summary.c.avviso_id == RuoloAvviso.id)
     )
     return query, paid_amount_expr, payment_status_expr
+
+
+def load_payment_overview(db: Session, avvisi: Sequence[RuoloAvviso]) -> dict[Any, dict[str, Any]]:
+    """Stato di pagamento derivato, come in Tributi, per gli avvisi indicati."""
+    if not avvisi:
+        return {}
+    payment_summary = _payment_summary_subquery()
+    paid_amount_expr = func.coalesce(payment_summary.c.paid_amount, 0)
+    saldo_expr = case(
+        (RuoloAvviso.importo_totale_euro.is_(None), None),
+        else_=RuoloAvviso.importo_totale_euro - paid_amount_expr,
+    )
+    query = (
+        select(
+            RuoloAvviso.id.label("avviso_id"),
+            _payment_status_expression(paid_amount_expr).label("payment_status"),
+            paid_amount_expr.label("paid_amount"),
+            saldo_expr.label("saldo_amount"),
+            payment_summary.c.last_payment_at,
+        )
+        .outerjoin(payment_summary, payment_summary.c.avviso_id == RuoloAvviso.id)
+        .where(RuoloAvviso.id.in_([avviso.id for avviso in avvisi]))
+    )
+    return {row["avviso_id"]: dict(row) for row in db.execute(query).mappings()}

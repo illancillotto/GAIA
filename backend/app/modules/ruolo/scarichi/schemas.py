@@ -21,13 +21,17 @@ TaxCode = Annotated[
     ),
 ]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+# {nome} and {codice_fiscale} are the taxpayer's; {destinatario} and {qualifica} name the
+# holder of a notice addressed to an heir, a coobligor or a new holder.
 NOTICE_PLACEHOLDERS = (
     "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{firma}",
+    "{destinatario}", "{qualifica}",
 )  # fmt: skip
 
 
 MESSAGE_PLACEHOLDERS = (
     "{nome}", "{codice_fiscale}", "{anni}", "{totale}", "{numero_avviso}", "{protocollo}",
+    "{destinatario}", "{qualifica}",
 )  # fmt: skip
 
 
@@ -240,6 +244,52 @@ class ExtraPecInput(Body):
     label: Short
     reference: Text
     reason: Text
+
+
+def box_lines(value: str) -> str:
+    """At most 20 lines of 120 characters, trailing spaces and outer blank lines dropped."""
+    lines = [line.rstrip() for line in value.replace("\r\n", "\n").split("\n")]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines:
+        raise ValueError("Scrivi almeno una riga")
+    if len(lines) > 20 or max(len(line) for line in lines) > 120:
+        raise ValueError("Al massimo 20 righe di 120 caratteri")
+    return "\n".join(lines)
+
+
+class RecipientBoxInput(Body):
+    """The lines of the recipient box of a taxpayer, and why."""
+
+    text: Annotated[str, AfterValidator(box_lines)]
+    reason: Text
+
+
+class HolderInput(Body):
+    """The Utenze subject who receives the taxpayer's notices, as what, and why."""
+
+    subject_id: UUID
+    role: Literal["heir", "coobligor", "new_holder"]
+    reason: Text
+    # A Comune or another public body: the approver confirms it on purpose.
+    confirm_category: bool = False
+
+
+class RecipientCopyInput(Body):
+    """«Modifica destinatario» of a final notice: the Utenze subject and its qualification."""
+
+    subject_id: UUID
+    role: Literal["heir", "coobligor", "new_holder"]
+    # A Comune or another public body: the approver confirms it on purpose.
+    confirm_category: bool = False
+
+
+class RecipientCopyApproval(RecipientCopyInput):
+    """The fingerprint of the previewed PDF: a changed copy is never saved unseen."""
+
+    sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
 class PecTestInput(Body):

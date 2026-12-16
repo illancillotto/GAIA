@@ -1,5 +1,69 @@
 # Registro Avvisi: Implementazione Incrementale
 
+## Annullo Di Una Spedizione Registrata Per Errore — 2026-12-14
+
+Il registro resta append-only: un tentativo di spedizione (`ruolo_notice_attempts`)
+non si cancella e non si riscrive. Se e stato registrato per errore si **annulla**:
+la riga resta leggibile con i dati originali (canale, tracking, data, raccomandata)
+e riceve `cancelled_at`, `cancelled_by` (`application_users.id`) e
+`cancellation_reason`, tutti obbligatori insieme. Caso d'origine: 30 tentativi che
+legavano atti e solleciti tributi (documenti `posta_online`,
+`pdf_solleciti_2022_2023`, `excel_residue_2022_2023`) a raccomandate dell'Ufficio
+Riordino fondiario del luglio/agosto 2024.
+
+Regole:
+
+- Un tentativo annullato non conta piu come spedizione documentata: non entra
+  nell'ammissibilita (`notice_eligibility`, anche nel communications-worker), nella
+  verifica degli invii PEC/email dopo la raccomandata, nel blocco della revisione PDF,
+  nel filtro «spediti», nei conteggi degli avvisi morosi, nell'anteprima campagna,
+  negli abbinamenti di import e cartoline e nel nominativo mostrato dal registro.
+- Non blocca piu la classificazione della raccomandata come `riordino_fondiario`
+  ne il collegamento al Riordino. Restano gli altri controlli: se la raccomandata e
+  ancora associata ad avvisi va prima scollegata.
+- Le raccomandate d'archivio (`registro_atti_2023`, `nas_riordino_2024`,
+  `nas_cartoline`) non entrano nel registro: il collegamento risponde conflitto e lo
+  snapshot Poste (`notice_import_poste`) legge solo `source_system = posta_online`.
+  Le lettere degli atti 2023 sono copiate in sola lettura nella pagina Raccomandate
+  senza toccare i tentativi (`RACCOMANDATE_ARCHIVIO_NAS.md`).
+- La raccomandata e unica solo fra i tentativi attivi (indice parziale
+  `uq_notice_attempt_registered_mail_active`): un tentativo annullato la libera per
+  una registrazione corretta. Un nuovo documento cumulativo sulla stessa raccomandata
+  e rifiutato perche il documento annullato ne conserva la chiave.
+- Le evidenze (PDF, cartoline) collegate restano, ma la timeline le mostra
+  «legate a una spedizione annullata». Un tentativo annullato non accetta nuove
+  evidenze.
+- Non si annulla un tentativo su cui si basa una notifica **perfezionata** (evidenza
+  della notifica collegata al tentativo): errore esplicito, va prima rivista la
+  notifica. Una notifica perfezionata su un'altra evidenza resta com'e. Se la
+  valutazione si basava sul tentativo (`invio_in_corso`, `tentativo_senza_notifica`
+  o evidenza del tentativo) torna `da_verificare`; la precedente resta nell'audit.
+- Ogni annullo scrive un `NoticeAudit` `cancel_attempt` con valori precedenti e
+  successivi e incrementa la versione del documento, con lock del documento e del
+  tentativo e controllo della versione attesa come gli altri comandi.
+- Su PostgreSQL un trigger rende definitivo l'annullo e immutabili i dati originali
+  del tentativo annullato; la funzione `gaia_comm_cross_channel` ignora le
+  raccomandate annullate. Migration `20261214_1500` (down `20261214_1100`); il
+  downgrade e rifiutato se esistono tentativi annullati.
+
+Operativita:
+
+- UI: nella scheda del documento, scheda «invii», pulsante «Annulla spedizione
+  registrata per errore» con conferma e motivazione obbligatoria (permesso
+  `ruolo.tributi.manage_status`). Le spedizioni annullate appaiono barrate con
+  l'etichetta «Annullata», la data, l'operatore e la motivazione.
+- API: `POST /ruolo/tributi/registro-avvisi/{document_id}/invii/{attempt_id}/annulla`
+  con `{expected_version, reason, data: {confirmed: true}}`. Errori: 404 tentativo di
+  un altro documento, 409 versione superata, 422 gia annullata, documento
+  riconciliato o notifica perfezionata basata sul tentativo.
+- Annullo in blocco (stessa motivazione, tutto o niente):
+  `python -m app.scripts.cancel_notice_attempts ids.txt --reason "..." --actor-id N`
+  e una prova: stampa richiesti, annullabili, documenti e rifiuti senza scrivere.
+  Con `--apply --expected N`, dove N e il numero di annullabili della prova, scrive;
+  qualsiasi rifiuto o un conteggio diverso non salva nulla.
+- Rilascio: backend + communications-worker (stessa immagine; il worker legge
+  `notice_eligibility` e i moduli communications) + frontend, dopo la migration.
+
 ## Aggiornamento Generazione 2022/2023 — 2026-10-19
 
 Su richiesta operativa, l'assenza di storico verificato non impedisce piu

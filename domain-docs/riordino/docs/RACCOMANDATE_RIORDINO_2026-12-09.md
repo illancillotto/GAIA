@@ -13,7 +13,12 @@ conta come anomalie della console `/ruolo/raccomandate`.
 
 - `ruolo_tributi_registered_mails` ha le colonne `category`,
   `category_reason`, `category_updated_by` e `category_updated_at`.
-  L'unico valore ammesso è `riordino_fondiario`.
+  L'operatore può impostare solo `riordino_fondiario`. Dal 14/12/2026 l'import
+  d'archivio usa anche `atti_2023` e `archivio_cartoline`, che nessuno può
+  togliere o cambiare (vedi `../../ruolo/docs/RACCOMANDATE_ARCHIVIO_NAS.md`).
+- Le 1.301 ricevute Riordino 2024 assenti in GAIA sono importate dal NAS
+  (`source_system = nas_riordino_2024`) con la stessa categoria: compaiono qui
+  e si collegano a mano alle anagrafiche, ma non si declassano.
 - `POST /api/ruolo/tributi/raccomandate/category` classifica o declassa singole
   raccomandate o intere spedizioni. Richiede la sezione
   `ruolo.tributi.manage_status`. L'operazione è tutto-o-niente:
@@ -24,12 +29,15 @@ conta come anomalie della console `/ruolo/raccomandate`.
   Le raccomandate in conflitto tornano nella risposta `409`.
 - Una raccomandata classificata:
   - esce dalle anomalie;
-  - viene contata a parte nel riepilogo (`riordino`);
+  - viene contata a parte nel riepilogo (`riordino`, solo la categoria Riordino);
   - non è rivalutata dal matcher alle reimportazioni;
   - non può essere associata ad avvisi né collegata al Registro finché la
     categoria resta.
+- Una raccomandata aggiunta da una reimportazione eredita la categoria se tutte
+  le raccomandate già salvate della stessa spedizione la hanno (vedi
+  `domain-docs/elaborazioni/docs/POSTE_REGISTERED_MAIL_RECOVERY.md`).
 - La lista `GET /api/ruolo/tributi/raccomandate` accetta
-  `category=tributi|riordino_fondiario`. Con `anomalies_only=true` e senza
+  `category=tributi|riordino_fondiario|atti_2023|archivio_cartoline`. Con `anomalies_only=true` e senza
   categoria mostra solo le raccomandate tributarie non associate.
 
 ## Ricerca e collegamenti nel Riordino

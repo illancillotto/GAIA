@@ -56,6 +56,7 @@ from app.modules.ruolo.services import (
     notice_cumulative_payment,
     notice_drafts,
     notice_recipient_identity,
+    posta_online_recipient_slot,
     registered_mail_category,
 )
 from app.modules.ruolo.services.candidate_avviso_entry import candidate_avviso_entry
@@ -2483,16 +2484,7 @@ def list_registered_mails(
     if recovery_status:
         query = query.where(RuoloTributiRegisteredMail.recovery_status == recovery_status)
     if q:
-        term = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                func.coalesce(RuoloTributiRegisteredMail.source_shipment_id, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.tracking_number, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.recipient_name, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.recipient_address, "").ilike(term),
-                func.coalesce(RuoloTributiRegisteredMail.shipment_name, "").ilike(term),
-            )
-        )
+        query = query.where(registered_mail_category.search_filter(q))
     query = query.order_by(
         RuoloTributiRegisteredMail.sent_at.desc().nullslast(),
         RuoloTributiRegisteredMail.created_at.desc(),
@@ -2704,17 +2696,16 @@ def _upsert_posta_online_registered_mail(
     preserve_associations: bool = False,
 ) -> RuoloTributiRegisteredMail:
     source_shipment_id = _posta_online_limited_text(row.get("source_shipment_id"), 80) or "missing"
-    existing = db.scalars(select(RuoloTributiRegisteredMail).filter_by(
-        source_system="posta_online", source_shipment_id=source_shipment_id, recipient_index=row["recipient_index"]
-    )).one_or_none()
-    preserve_associations = registered_mail_category.keeps_associations(existing, preserve_associations)
+    slot = posta_online_recipient_slot.resolve_slot(db, source_shipment_id, row, preserve_associations)
+    existing, preserve_associations = slot.existing, slot.preserve_associations
     automatic_match = None if preserve_associations else _match_registered_mail_avviso(db, row=row, annualita=annualita)
     mail = existing or RuoloTributiRegisteredMail(
         source_system="posta_online",
         source_shipment_id=source_shipment_id,
-        recipient_index=row["recipient_index"],
+        recipient_index=slot.recipient_index,
     )
     db.add(mail)
+    registered_mail_category.inherit(mail, slot.inherited_category, source_shipment_id)
 
     mail.import_job_id = job.id
     if not preserve_associations:

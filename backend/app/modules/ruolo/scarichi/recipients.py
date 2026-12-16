@@ -9,11 +9,10 @@ never resolved automatically: an approver decides each one with a reason.
 import re
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.catasto_phase1 import CatComune
-from app.modules.ruolo.scarichi import extra_pecs
+from app.modules.ruolo.scarichi import extra_pecs, holders, recipient_box
 from app.modules.ruolo.scarichi.attachments import active_for
 from app.modules.ruolo.scarichi.common import Conflict, audit, change, lock_year, require
 from app.modules.ruolo.scarichi.models import ScarichiPayer
@@ -91,8 +90,23 @@ def _row(db: Session, payer: ScarichiPayer) -> dict:
         "postal_ready": postal,
         "attachments": _attachments(db, payer.tax_code),
         "hold_reason": payer.hold_reason,
-        "extra_pecs": extra_pecs.described(db, payer.tax_code),
+        **_for_every_year(db, payer.tax_code),
+        "category": payer.category,
+        "holder": _holder(db, payer),
     }
+
+
+def _for_every_year(db: Session, tax_code: str) -> dict:
+    """What the office decided for the taxpayer as a whole: additional PECs, recipient box."""
+    return {
+        "extra_pecs": extra_pecs.described(db, tax_code),
+        "recipient_box": recipient_box.described(db, tax_code),
+    }
+
+
+def _holder(db: Session, payer: ScarichiPayer) -> dict | None:
+    row = holders.active(db, payer.tax_code)
+    return holders.describe(db, row, payer.name) if row else None
 
 
 def _attachments(db: Session, tax_code: str) -> dict:
@@ -102,14 +116,8 @@ def _attachments(db: Session, tax_code: str) -> dict:
 
 def _suggest(db: Session, row: dict) -> dict:
     """Province of the address town, only when the comuni table gives a single answer."""
-    found: set[str] = set()
-    if row["city"] and not row["province"]:
-        town = func.upper(CatComune.nome_comune) == row["city"].strip().upper()
-        query = select(CatComune.sigla_provincia).where(
-            town, CatComune.sigla_provincia.is_not(None)
-        )
-        found = set(db.scalars(query))
-    return {**row, "suggested_province": found.pop() if len(found) == 1 else None}
+    found = None if row["province"] else holders.province_of(db, row["city"])
+    return {**row, "suggested_province": found}
 
 
 def set_province(db: Session, year: int, tax_code: str, province: str, reason: str, actor_id: int):

@@ -8,6 +8,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeAttempt,
     NoticeEvidence,
     NoticeNotification,
+    active_attempt,
 )
 from app.modules.ruolo.services.notice_register import (
     RegisterConflict,
@@ -29,7 +30,7 @@ def _reject_duplicate(db, document_id, payload):
         .where(
             NoticeAttempt.document_id == document_id,
             NoticeAttempt.channel.in_(channels),
-            identity,
+            active_attempt(identity),
         )
         .limit(1)
     )

@@ -1,5 +1,9 @@
 ## Stato corrente dopo le slice turnisti — 2026-10-05
 
+## Buono impiegati allineato a GATE · 2026-12-14
+
+Il buono automatico degli impiegati usa lo straordinario del cartellino INAZ e il rientro del lunedì (2:00 dopo la pausa pranzo, oppure 8:25 di ordinarie senza pausa timbrata), come GATE. Operai e turnisti invariati. [Contratto](GATE_MOBILE_INAZ_SYNC_CONTRACT.md).
+
 ## Pilota query HR · dicembre 2026
 
 Il worker Presenze può acquisire i rapporti in forza e un campione di cartellini con le SELECT ComSql del progetto INAZ. Il vault GAIA gestisce una credenziale HR dedicata accessibile al super amministratore. Il pilota si avvia manualmente, salva ottobre e novembre separatamente e non pubblica dati su GATE. [Runbook](INAZ_HR_QUERY_WORKER.md).

@@ -151,6 +151,15 @@ Le raccomandate si preparano dalla scheda **Avvisi**.
 
 ## Avvisi
 
+Sopra la tabella, la barra di ricerca restringe l'elenco mentre scrivi: cerca nel nome e nel
+codice fiscale o partita IVA del contribuente, nel numero dell'avviso, nell'intestatario (erede o
+nuovo intestatario) e nel protocollo. Più parole devono comparire tutte; maiuscole e accenti non
+contano. Sotto la barra compare quanti avvisi restano su quelli totali.
+
+Gli avvisi annullati (le versioni rifatte) non compaiono nell'elenco né nello scorrimento
+dell'anteprima: **Mostra annullati (N)** li aggiunge per consultare lo storico, **Nascondi
+annullati** li toglie di nuovo. La ricerca vale sugli avvisi mostrati.
+
 Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
 PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
 **Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
@@ -183,8 +192,10 @@ nell'anteprima, non ripetute su ogni riga.
 | Indirizzo incompleto | Manca via, CAP, città o provincia. Rosso se non c'è nemmeno la PEC |
 | Indirizzo cambiato | La scheda è stata corretta dopo il riparto: l'avviso riporta ancora il vecchio indirizzo |
 | Secondo indirizzo | La scheda ha un secondo indirizzo per la raccomandata |
-| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso |
-| Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare |
+| Deceduto | Lo indica Utenze: verificare a chi intestare l'avviso (Invii → Destinatari → Intestazione; per un definitivo «Modifica destinatario») |
+| Liquidazione o cessazione | Lo indica la denominazione: verificare a chi notificare (Intestazione) |
+| Intestato a destinatario | Nota: l'avviso va all'erede, al coobbligato o al nuovo intestatario |
+| Destinatario senza recapiti | Il destinatario non ha PEC in Utenze né un indirizzo completo (provincia compresa) |
 | Allegati mancanti | Planimetria o dettaglio delle aree non caricati |
 | Sospeso, Già richiesto, Riparto superato, Da classificare | Solo sulle bozze: da risolvere prima di renderle definitive |
 | Testo mancante, Testo da completare | Solo sulle bozze: nel testo manca una parte o resta un segnaposto fra parentesi quadre. Mai ripetuto sulle righe |
@@ -207,7 +218,9 @@ ridisegna tutte le bozze con grafica e testi attuali. Gli avvisi definitivi non
 cambiano.
 
 Nei testi dell'anno puoi scrivere `{nome}`, `{codice_fiscale}`, `{anni}`,
-`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni destinatario.
+`{totale}` e `{numero_avviso}`: GAIA li sostituisce con i dati di ogni contribuente.
+`{destinatario}` e `{qualifica}` nominano l'erede, il coobbligato o il nuovo
+intestatario a cui l'avviso è intestato (senza intestazione: il contribuente e niente).
 Una riga con `{firma}` separa il blocco della firma, stampato a destra. Altre parentesi
 graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
@@ -265,6 +278,68 @@ Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
 PEC e raccomandata possono partire per lo stesso avviso. Ricevute PEC e
 raccomandate spedite tornano nel Registro avvisi. Un avviso in invio o
 inviato non si può più annullare.
+
+### Intestare gli avvisi a un erede, un coobbligato o un nuovo intestatario
+
+In **Invii → Destinatari**, colonna **Intestazione**, **Intesta a un destinatario**
+(serve il permesso di approvazione e l'accesso a Utenze):
+
+1. Cerca il destinatario in Utenze per nome, CF o P.IVA; se manca, **Crea destinatario
+   in Utenze**.
+2. Scegli la qualifica (Erede, Coobbligato, Nuovo intestatario) e scrivi il motivo. Per
+   Comuni e altri enti va spuntata la conferma.
+3. **Salva l'intestazione**: GAIA ridisegna subito le bozze del contribuente. Il PDF è
+   intestato al destinatario con la qualifica, il suo indirizzo, CF e PEC, e riporta
+   «Intestatario: nome – CF»; numero, importi e allegati restano quelli del contribuente.
+
+La PEC parte alla PEC del destinatario in Utenze, la raccomandata al suo indirizzo (mai
+al secondo indirizzo del contribuente); le PEC aggiuntive del contribuente partono come
+sempre. Un contribuente ha un solo destinatario: per cambiarlo **Ritira intestazione**
+(con motivo) e intesta di nuovo. Gli avvisi già definitivi non cambiano: per loro si
+usa **Modifica destinatario**.
+
+### Liquidatore o ente coinvolto (secondo indirizzo)
+
+Chi deve ricevere lo stesso avviso insieme al contribuente (il liquidatore di una società
+in liquidazione, il Ministero per una Casa Circondariale) si inserisce nella scheda
+**Invii** come **secondo indirizzo** (con il nome nel campo nome) e, se ha una PEC, come
+**PEC aggiuntiva**. L'avviso resta uno, al contribuente, e lo nomina nel riquadro
+«Destinatario avviso»: se il nome finisce con «(liquidatore)» compare «in persona del
+liquidatore pro tempore NOME» con il suo recapito, altrimenti una riga «e p.c.». La PEC
+aggiuntiva riceve lo stesso avviso e la raccomandata può andare anche al secondo indirizzo
+(«Raccomandate a»). Vale per le bozze disegnate da quel momento: per un avviso già
+definitivo serve annullarlo e rifarlo.
+
+Quando il riquadro va scritto in un modo che la scheda non sa esprimere (nome dell'ente
+diverso, «Sede legale», «E, per conoscenza», maiuscole), un approvatore usa la colonna
+**Riquadro avviso** del pannello destinatari: **Scrivi riquadro**, le righe esattamente
+come vanno stampate (la prima è il nome in grassetto, una riga vuota lascia spazio, al
+massimo 20 righe di 120 caratteri, deve comparire il codice fiscale del contribuente) e
+il motivo. Le bozze si ridisegnano subito e stampano solo quelle righe; **Ritira
+riquadro** torna ai dati della scheda. Non cambia PEC, raccomandate né elenchi; un
+avviso intestato a un erede o nuovo intestatario lo ignora.
+
+### Modificare il destinatario di un avviso definitivo
+
+In **Avvisi**, sulla riga di un avviso definitivo, **Modifica destinatario** (permesso di
+approvazione e accesso a Utenze):
+
+1. Cerca o crea il destinatario in Utenze e scegli la qualifica; per Comuni ed enti
+   spunta la conferma.
+2. **Genera anteprima** e controlla il PDF: destinatario, qualifica e «Intestatario:
+   nome – CF»; numero, importi e allegati sono quelli dell'avviso. Se il contribuente è
+   registrato come «NOME eredi», la qualifica degli eredi dice «erede di NOME».
+3. **Salva copia e ritira originale**. La copia compare sotto l'originale, che diventa
+   «Sostituito dalle copie»: le sue bozze PEC e raccomandata non partite vengono
+   annullate, gli invii già fatti restano nello storico. Se la raccomandata
+   dell'originale si sta eliminando su Posta Online, la copia potrà partire dopo.
+4. Per un altro erede: **Aggiungi un destinatario**.
+5. Registra il **protocollo della copia**, poi PEC (alla PEC del destinatario) o
+   raccomandata (al suo indirizzo, mai il secondo indirizzo). Le PEC aggiuntive restano
+   sull'originale.
+
+Una copia non partita si annulla da sola; l'originale si annulla solo se nessuna copia
+è partita.
 
 ## Problemi frequenti
 

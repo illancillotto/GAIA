@@ -460,7 +460,7 @@ Il percorso target e:
 5. pubblicazione nel catalogo GIS o apertura di change request se il dato
    modifica layer ufficiali.
 
-Nel workspace `/gis/strumenti`, dopo l'intestazione introduttiva, la sezione
+Nel workspace `/gis/strumenti`, riservato ad admin e super admin, dopo l'intestazione introduttiva, la sezione
 `Solo utenti tecnici` con download QGIS e verifica OGC precede il percorso
 guidato di upload/import. In questo modo gli strumenti specialistici restano
 immediatamente raggiungibili senza modificare permessi o workflow sottostanti.

@@ -31,6 +31,8 @@ class RuoloTributiRegisteredMailSummaryResponse(BaseModel):
     associated: int
     anomalies: int
     riordino: int = 0
+    atti_2023: int = 0
+    archivio_cartoline: int = 0
 
 
 class RegisteredMailCategoryRequest(BaseModel):

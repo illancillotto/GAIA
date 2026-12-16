@@ -5,7 +5,9 @@ import { useState } from "react";
 import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
 import { noticePdfName } from "./filenames";
+import { NoticeHolder } from "./holder";
 import { CheckBadges } from "./notice-checks";
+import { NoticeNumberCell, RecipientCopyAction } from "./notice-copy-row";
 import { DeliveryDetails, FrozenAttachments, sendable, type Dispatch } from "./notice-dispatch";
 import { NoticeZip } from "./notice-zip";
 import { ReviewedList } from "./reviewed-list";
@@ -23,15 +25,16 @@ function NoticeRow({ notice, access, revision, command, dispatch, onPreview, sha
   const [delivery, setDelivery] = useState(false);
   return <tr>
     <td>{dispatch && sendable(notice) && <input type="checkbox" aria-label={`Seleziona ${notice.notice_number ?? notice.tax_code} per raccomandata`} checked={dispatch.selected.includes(notice.id)} onChange={() => dispatch.toggle(notice.id)} />}</td>
-    <td>{notice.notice_number ?? "—"}</td>
-    <td>{notice.name}<br /><small>{notice.tax_code}</small></td>
+    <NoticeNumberCell notice={notice} />
+    <td>{notice.name}<br /><small>{notice.tax_code}</small><NoticeHolder name={notice.recipient_name} qualification={notice.qualification} /></td>
     <td><CheckBadges notice={notice} shared={shared} /></td>
     <td>{notice.positions.map((position) => position.year).join(", ")}</td>
     <td>{euro(notice.total)}</td>
     <td>{statusLabel(notice.status)}<small className="block">{notice.protocol_reference ?? notice.cancel_reason}</small></td>
     <td><FrozenAttachments token={access.token} items={notice.attachments} command={command} /></td>
     <td><NoticeActions notice={notice} access={access} command={command} dispatch={dispatch} onPreview={onPreview} delivery={delivery} onDelivery={() => setDelivery(!delivery)} />
-      {delivery && <DeliveryDetails token={access.token} id={notice.id} revision={revision} />}</td>
+      {delivery && <DeliveryDetails token={access.token} id={notice.id} revision={revision} />}
+      <RecipientCopyAction notice={notice} access={access} command={command} /></td>
   </tr>;
 }
 

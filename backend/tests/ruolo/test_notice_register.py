@@ -483,6 +483,7 @@ def test_migration_roundtrip_and_model_parity(db):
     revision = load_python_file(str(path), "20260917_0900_ruolo_notice_register.py")
     imports = load_python_file(str(path), "20260918_0900_ruolo_notice_import.py")
     reconciliation = load_python_file(str(path), "20260918_1500_notice_reconciliation.py")
+    cancellation = load_python_file(str(path), "20261214_1500_notice_attempt_cancellation.py")
     for model in (NoticeImportBatch, NoticeImportRow):
         model.__table__.to_metadata(metadata)
     assert revision.down_revision == "20260915_1400"
@@ -490,7 +491,9 @@ def test_migration_roundtrip_and_model_parity(db):
         revision.upgrade()
         imports.upgrade()
         reconciliation.upgrade()
+        cancellation.upgrade()
         assert compare_metadata(MigrationContext.configure(connection), metadata) == []
+        cancellation.downgrade()
         reconciliation.downgrade()
         imports.downgrade()
         revision.downgrade()
@@ -498,6 +501,7 @@ def test_migration_roundtrip_and_model_parity(db):
         revision.upgrade()
         imports.upgrade()
         reconciliation.upgrade()
+        cancellation.upgrade()
         assert compare_metadata(MigrationContext.configure(connection), metadata) == []
     assert _document(db).version == 1
 

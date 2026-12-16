@@ -1,5 +1,6 @@
 """Notices: drafts from approved runs, duplicate protection and explicit finalization."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
@@ -13,7 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.modules.communications import modes
 from app.modules.communications.models import CommunicationMessage
-from app.modules.ruolo.scarichi import attachments, checks, document, downloads, register, schemas
+from app.modules.ruolo.scarichi import (
+    attachments,
+    checks,
+    document,
+    downloads,
+    extra_pecs,
+    holders,
+    recipient_box,
+    register,
+    schemas,
+)
 from app.modules.ruolo.scarichi.common import Conflict, audit, fields, lock_year, require
 from app.modules.ruolo.scarichi.models import (
     ScarichiNotice,
@@ -37,7 +48,12 @@ NOTICE_FIELDS = (
     "protocol_reference",
     "cancel_reason",
     "created_at",
+    *holders.SNAPSHOT,
+    "copy_of_id",
+    "replaced_at",
+    "replaced_by",
 )
+COPY_FIELDS = ("id", "recipient_name", "recipient_tax_code", "recipient_role", "status")
 # A PEC or email past approval may already be with the provider: the notice stays.
 DISPATCHED = ("queued", "sending", "submitted", "uncertain", "accepted", "delivered")
 
@@ -47,10 +63,22 @@ def _positions(db: Session, notice_id: UUID):
     return db.scalars(query.order_by(ScarichiNoticePosition.year)).all()
 
 
+def _copies(db: Session, notice: ScarichiNotice) -> list[ScarichiNotice]:
+    """The recipient copies of a final original, oldest first."""
+    query = select(ScarichiNotice).where(ScarichiNotice.copy_of_id == notice.id)
+    return list(db.scalars(query.order_by(ScarichiNotice.created_at, ScarichiNotice.id)))
+
+
+def _related(db: Session, notice: ScarichiNotice) -> dict:
+    """The files frozen with the notice and its recipient copies."""
+    files = [attachments.describe(row) for row in attachments.frozen(db, notice.id)]
+    copies = [fields(row, *COPY_FIELDS) for row in _copies(db, notice)]
+    return {"attachments": files, "copies": copies}
+
+
 def describe(db: Session, notice: ScarichiNotice) -> dict:
     years = [fields(row, "year", "amount", "run_id") for row in _positions(db, notice.id)]
-    files = [attachments.describe(row) for row in attachments.frozen(db, notice.id)]
-    return {**fields(notice, *NOTICE_FIELDS), "positions": years, "attachments": files}
+    return {**fields(notice, *NOTICE_FIELDS), "positions": years, **_related(db, notice)}
 
 
 def _payable(db: Session, year: int, tax_code: str) -> ScarichiRunPayer:
@@ -152,28 +180,62 @@ def category(db: Session, tax_code: str, years: list[int]) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
-def refresh_drafts(db: Session, actor_id: int) -> dict:
-    """Redraws every draft with the current graphics and office texts; numbered notices stay."""
+def _redraw(db: Session, *conditions) -> int:
+    """Drafts drawn again with the current graphics, office texts and holder."""
     drafts = db.scalars(
         select(ScarichiNotice)
-        .where(ScarichiNotice.status == "draft")
+        .where(ScarichiNotice.status == "draft", ScarichiNotice.copy_of_id.is_(None), *conditions)
         .order_by(ScarichiNotice.created_at, ScarichiNotice.id)
         .with_for_update()
     ).all()
     for notice in drafts:
         notice.template_version = document.version(document.layout(notice))
         _render(db, notice)
-    audit(db, actor_id, "refresh_drafts", "notices", after={"drafts": len(drafts)})
-    return {"refreshed": len(drafts)}
+    return len(drafts)
+
+
+def refresh_drafts(db: Session, actor_id: int) -> dict:
+    """Redraws every draft with the current graphics and office texts; numbered notices stay."""
+    count = _redraw(db)
+    audit(db, actor_id, "refresh_drafts", "notices", after={"drafts": count})
+    return {"refreshed": count}
+
+
+def redraw(db: Session, tax_code: str) -> int:
+    """The drafts of one taxpayer, after its holder changed."""
+    return _redraw(db, ScarichiNotice.tax_code == tax_code)
+
+
+def others(db: Session, notice: ScarichiNotice) -> list[document.Other]:
+    """The second address of the latest payer card, with the additional PEC when it is one.
+
+    A notice addressed to a holder goes to the holder only, as its letters do; additional
+    PECs without a second address print nothing, as before.
+    """
+    if notice.recipient:
+        return []
+    year = max(row.year for row in _positions(db, notice.id))
+    payer = db.get(ScarichiPayer, (year, notice.tax_code))
+    if not (getattr(payer, "second_address", None) or "").strip():
+        return []
+    pecs = [row.address for row in extra_pecs.active(db, notice.tax_code)]
+    town = " ".join(filter(None, (payer.second_cap, payer.second_city, payer.second_province)))
+    postal = ", ".join(filter(None, (payer.second_address, town)))
+    pec = pecs[0] if len(pecs) == 1 else None
+    return [document.Other(payer.second_name or notice.name, postal, pec)]
 
 
 def _render(db: Session, notice: ScarichiNotice) -> None:
-    notice.pdf = document.render(notice, _pages(db, notice))
+    """Every drawing reads the active holder: the final one freezes it with the notice."""
+    holders.stamp(db, notice)
+    box = () if notice.recipient else recipient_box.lines(db, notice.tax_code)
+    drawn = document.Addressed(notice, others(db, notice), box)
+    notice.pdf = document.render(drawn, pages(db, notice))
     notice.sha256 = sha256(notice.pdf).hexdigest()
     db.flush()
 
 
-def _pages(db: Session, notice: ScarichiNotice) -> list[tuple]:
+def pages(db: Session, notice: ScarichiNotice) -> list[tuple]:
     """Each year with its run and quota, read with the text meant for this recipient."""
     positions = _positions(db, notice.id)
     kind = category(db, notice.tax_code, [row.year for row in positions])
@@ -234,6 +296,7 @@ def finalize(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
 
 
 def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
+    """A copy is cancelled alone; an original takes its copies along, if none has left."""
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
     positions = _positions(db, notice_id)
     for row in positions:
@@ -242,6 +305,31 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
     if notice.status == "cancelled":
         raise Conflict("Avviso già annullato")
     poste_dispatch_scarichi.cancel_guard(db, notice_id)
+    for row in _cancellation(db, notice):
+        _cancelled(db, row, reason, actor_id)
+    db.flush()
+    return describe(db, notice)
+
+
+def _cancellation(db: Session, notice: ScarichiNotice) -> list[ScarichiNotice]:
+    """The notice with its live recipient copies, once none of them has left."""
+    live = [row for row in _copies(db, notice) if row.status != "cancelled"]
+    for row in live:
+        _cancellable_copy(db, row)
+    return [*live, notice]
+
+
+def _cancellable_copy(db: Session, copy: ScarichiNotice) -> None:
+    """A copy already with the provider, or in a Poste lot, keeps its original alive."""
+    try:
+        _refresh_undispatched(db, copy)
+        poste_dispatch_scarichi.cancel_guard(db, copy.id)
+    except Conflict as exc:
+        raise Conflict(f"Copia per {copy.recipient_name}: {exc}") from exc
+
+
+def _cancelled(db: Session, notice: ScarichiNotice, reason: str, actor_id: int) -> None:
+    positions = _positions(db, notice.id)
     before = {"status": notice.status}
     notice.status, notice.cancel_reason = "cancelled", reason
     for row in positions:
@@ -255,8 +343,6 @@ def cancel(db: Session, notice_id: UUID, reason: str, actor_id: int) -> dict:
         before=before,
         reason=reason,
     )
-    db.flush()
-    return describe(db, notice)
 
 
 def _refresh_undispatched(db: Session, notice: ScarichiNotice) -> None:
@@ -304,12 +390,25 @@ def _reviewed(db: Session, notice: ScarichiNotice) -> dict:
     return {**describe(db, notice), "review": checks.review(db, notice)}
 
 
+def _grouped(rows: Sequence[ScarichiNotice]) -> list[ScarichiNotice]:
+    """Each original followed by its recipient copies, oldest copy first."""
+    copies: dict[UUID, list[ScarichiNotice]] = {}
+    for row in sorted(rows, key=lambda item: (item.created_at, str(item.id))):
+        if row.copy_of_id is not None:
+            copies.setdefault(row.copy_of_id, []).append(row)
+    ordered = []
+    for row in rows:
+        if row.copy_of_id is None:
+            ordered += [row, *copies.pop(row.id, [])]
+    return ordered + [row for group in copies.values() for row in group]
+
+
 def listing(db: Session, year: int | None) -> dict:
     query = select(ScarichiNotice).order_by(ScarichiNotice.created_at.desc(), ScarichiNotice.id)
     if year is not None:
         ids = select(ScarichiNoticePosition.notice_id).where(ScarichiNoticePosition.year == year)
         query = query.where(ScarichiNotice.id.in_(ids))
-    return {"items": [_reviewed(db, notice) for notice in db.scalars(query).all()]}
+    return {"items": [_reviewed(db, notice) for notice in _grouped(db.scalars(query).all())]}
 
 
 def pdf(db: Session, notice_id: UUID) -> ScarichiNotice:

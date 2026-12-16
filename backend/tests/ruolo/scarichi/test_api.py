@@ -415,9 +415,15 @@ def test_migration_matches_the_models(engine):
     second = load_python_file(folder, "20261210_1600_scarichi_secondo_indirizzo.py")
     tests = load_python_file(folder, "20261213_2300_scarichi_pec_test.py")
     extra = load_python_file(folder, "20261214_1000_scarichi_extra_pecs.py")
+    holders = load_python_file(folder, "20261214_1600_scarichi_holders.py")
+    copies = load_python_file(folder, "20261214_1700_scarichi_recipient_copies.py")
+    boxes = load_python_file(folder, "20261215_1000_scarichi_recipient_boxes.py")
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
+            boxes.downgrade()
+            copies.downgrade()
+            holders.downgrade()
             extra.downgrade()
             tests.downgrade()
             second.downgrade()
@@ -434,6 +440,9 @@ def test_migration_matches_the_models(engine):
             second.upgrade()
             tests.upgrade()
             extra.upgrade()
+            holders.upgrade()
+            copies.upgrade()
+            boxes.upgrade()
         names = {table.name for table in TABLES}
         changes = compare_metadata(context, metadata())
         assert not [change for change in changes if any(name in str(change) for name in names)]
@@ -520,6 +529,10 @@ def test_letter_follows_the_office_layout():
     )
     signed = document._paragraphs("Testo\n{firma}\nIl Direttore\n\nDott. Finto\n", notice, pages)
     assert '<div class="title">Il Direttore</div><div class="name">Dott. Finto</div>' in signed
+    assert signed.endswith(
+        '<div class="rule"></div><div class="note">Sottoscrizione originale sostituita da firma '
+        "a stampa<br>ex art. 3 D. Lgs. n. 39 del 12.02.1993 - Giusta Det. DG n. 01/2022</div></div>"
+    )
     missing = SimpleNamespace(year=2023, payment_text=None)
     assert document._how_to_pay(notice, [(missing, None, None)]) == document.MISSING.replace(
         "'", "&#x27;"
@@ -536,7 +549,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
     final = api.call("POST", f"/notices/{drafts[0]['id']}/finalize", json=WHY)
     with api.session() as db:
         for notice in db.scalars(select(ScarichiNotice)):
-            notice.template_version = notice.template_version.replace("-4-", "-3-")
+            notice.template_version = notice.template_version.replace("-6-", "-3-")
             notice.pdf = b"vecchio"
         db.commit()
     api.call("PATCH", "/years/2024", json={**texts, "notice_text": "Testo nuovo"})
@@ -552,7 +565,7 @@ def test_drafts_are_redrawn_with_the_current_graphics_and_texts(api):
             db.execute(select(ScarichiNotice.id, ScarichiNotice.template_version)).all()
         )
         actions = db.scalars(select(ScarichiAudit.action)).all()
-    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-4-separate"]
+    assert sorted(versions.values()) == ["scarichi-3-separate", "scarichi-6-separate"]
     assert "refresh_drafts" in actions
 
 

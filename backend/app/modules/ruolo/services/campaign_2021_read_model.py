@@ -12,6 +12,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeNotification,
     NoticePosition,
     NoticeRecovery,
+    active_attempt,
 )
 from app.modules.ruolo.services.notice_eligibility import (
     _ambiguous_history,
@@ -65,7 +66,7 @@ def history(db, avviso_id) -> list[dict]:
         )
         attempts = db.scalars(
             select(NoticeAttempt)
-            .where(NoticeAttempt.document_id == document.id)
+            .where(NoticeAttempt.document_id == document.id, active_attempt())
             .order_by(NoticeAttempt.id)
         ).all()
         result.append(

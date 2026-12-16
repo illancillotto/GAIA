@@ -2,7 +2,9 @@
 
 A scarichi item ships one A4 PDF: the notice, then its frozen area details, maps
 and other files. Only a final notice with a registered protocol is shippable, and
-the sent shipment lands on the notice's own Notice Register document.
+the sent shipment lands on the notice's own Notice Register document. A recipient
+copy ships under its own name (``GAIA <number> E<hash>``) and only to the address of
+its recipient; an original replaced by its copies is not shippable any more.
 """
 
 from itertools import chain
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.models.posta_online import PostaOnlineCredential
 from app.modules.ruolo.models import RuoloTributiRegisteredMail
-from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument
+from app.modules.ruolo.notice_register_models import NoticeAttempt, NoticeDocument, active_attempts
 from app.modules.ruolo.notice_register_schemas import OperatorChange
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
 from app.modules.ruolo.poste_dispatch_schemas import ScarichiPosteLotCreate
@@ -45,6 +47,7 @@ ATTEMPT_SOURCE = "gaia_poste_dispatch"
 _SETTLED = ("cancelled",)
 _ADDRESS_FIELDS = ("address", "city", "cap")
 _SECOND_FIELDS = (*_ADDRESS_FIELDS, "province")
+RECIPIENT = recipients.RECIPIENT_FIELDS
 # The second letter of the same notice: its own shipment name and reservation.
 SECOND_SUFFIX = "B"
 
@@ -69,7 +72,12 @@ def _latest(db: Session, notice: ScarichiNotice) -> ScarichiNoticePosition:
 
 
 def second_recipient(db: Session, notice: ScarichiNotice) -> dict[str, str] | None:
-    """The second address in the payer's card of the latest annuality, if any."""
+    """The second address in the payer's card of the latest annuality, if any.
+
+    A notice addressed to a holder goes to the holder only.
+    """
+    if notice.recipient:
+        return None
     payer = db.get(ScarichiPayer, (_latest(db, notice).year, notice.tax_code))
     if payer is None or not recipients.clean(payer.second_address):
         return None
@@ -82,6 +90,13 @@ def second_recipient(db: Session, notice: ScarichiNotice) -> dict[str, str] | No
 
 
 def recipient(db: Session, notice: ScarichiNotice) -> dict[str, str]:
+    """Name and address printed on the notice: the holder's letter, or the taxpayer's."""
+    if notice.recipient:
+        return {field: recipients.clean(notice.recipient.get(field)) for field in RECIPIENT}
+    return _taxpayer(db, notice)
+
+
+def _taxpayer(db: Session, notice: ScarichiNotice) -> dict[str, str]:
     """Name and address printed on the notice, from the run of its latest annuality.
 
     Runs calculated before the province existed lack it: the payer's current
@@ -143,10 +158,41 @@ def _new_item(
     return item
 
 
+def unsent(notice_id: UUID):
+    """Letters of the notice not yet sent nor cancelled."""
+    return select(PosteDispatchItem).where(
+        PosteDispatchItem.scarichi_notice_id == notice_id,
+        PosteDispatchItem.status.not_in(("sent", "cancelled")),
+    )
+
+
+def original_pending(db: Session, notice: ScarichiNotice) -> bool:
+    """A copy whose original still has a letter waiting to be deleted on Posta Online."""
+    if notice.copy_of_id is None:
+        return False
+    query = unsent(notice.copy_of_id).with_only_columns(PosteDispatchItem.id).limit(1)
+    return db.scalar(query) is not None
+
+
+def require_original_removed(db: Session, notice: ScarichiNotice) -> None:
+    if original_pending(db, notice):
+        raise DispatchConflict(
+            "Attendi la rimozione su Posta Online della raccomandata dell'avviso originale"
+        )
+
+
+def _letter_number(notice: ScarichiNotice, address: dict) -> str:
+    """The number of a copy carries the identity of its recipient, as the Ruolo copies."""
+    if notice.copy_of_id is None:
+        return notice.notice_number
+    return recipients.heir_shipment_name(notice.notice_number, address).removeprefix("GAIA ")
+
+
 def _letters(db: Session, notice: ScarichiNotice, addresses: str) -> list[tuple[str, dict]]:
     """Number and address of each letter; ``both`` adds the second only where the card has one."""
     number = notice.notice_number
-    letters = [] if addresses == "second" else [(number, recipient(db, notice))]
+    address = recipient(db, notice)
+    letters = [] if addresses == "second" else [(_letter_number(notice, address), address)]
     second = second_recipient(db, notice) if addresses != "primary" else None
     if second:
         letters.append((f"{number} {SECOND_SUFFIX}", second))
@@ -166,6 +212,12 @@ def _items(
             f"Avviso {notice.notice_number or notice.id}: spedibile solo se definitivo "
             "e con il protocollo registrato"
         )
+    if notice.replaced_at is not None:
+        raise DispatchConflict(
+            f"Avviso {notice.notice_number}: sostituito dalle copie per destinatario, "
+            "spedire le copie"
+        )
+    require_original_removed(db, notice)
     letters = _letters(db, notice, body.addresses)
     document = artifact(db, notice, include_maps=body.include_maps)
     return [_new_item(lot, notice, document, letter) for letter in letters]
@@ -229,7 +281,7 @@ def _attempt(db: Session, document_id: UUID, mail: RuoloTributiRegisteredMail):
     identity = NoticeAttempt.registered_mail_id == mail.id
     if mail.tracking_number:
         identity = or_(identity, NoticeAttempt.tracking_code == mail.tracking_number)
-    attempts = list(db.scalars(select(NoticeAttempt).where(identity).with_for_update()))
+    attempts = list(db.scalars(active_attempts(identity).with_for_update()))
     if len(attempts) > 1 or any(
         attempt.document_id != document_id or attempt.registered_mail_id not in {None, mail.id}
         for attempt in attempts

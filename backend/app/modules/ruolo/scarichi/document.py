@@ -2,6 +2,7 @@
 
 import re
 import tempfile
+from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
 from pathlib import Path
@@ -18,8 +19,13 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-4"
+TEMPLATE_VERSION = "scarichi-6"
 SIGNATURE = "{firma}"
+# Printed under every signature block, with the wording of the ruolo notices.
+SIGNATURE_NOTE = (
+    "Sottoscrizione originale sostituita da firma a stampa",
+    "ex art. 3 D. Lgs. n. 39 del 12.02.1993 - Giusta Det. DG n. 01/2022",
+)
 # Institutional data of the creditor card, as in the ruolo notices; not legal wording.
 CREDITOR = (
     ("Codice fiscale", "90022600952"),
@@ -77,6 +83,10 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
 .kv { display: grid; grid-template-columns: 28mm 1fr; gap: .6mm 2mm; }
 .kv b { color: #5b6b80; font-size: 8.9pt; }
 .recipient { font-weight: 800; font-size: 11.3pt; }
+.qualification { font-style: italic; margin-bottom: .8mm; }
+.also { margin-top: 1mm; font-size: 9pt; }
+.gap { height: 2.5mm; }
+.holder-of { margin-top: 1mm; padding-top: 1mm; border-top: 1px solid #ccd7e5; font-size: 9pt; }
 .pay-band { margin-top: 3mm; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .amount { background: #f2f6fa; border: 1.3pt solid #2b5793; border-radius: 3mm; padding: 3mm;
   margin-right: 4mm; }
@@ -123,6 +133,7 @@ table { width: 100%; border-collapse: collapse; }
   text-transform: uppercase; }
 .signature .name { font-size: 8.4pt; font-weight: 600; margin-top: .3mm; }
 .signature .rule { width: 38mm; border-top: .7pt solid #8797ad; margin: 1mm auto .75mm; }
+.signature .note { font-size: 5.9pt; line-height: 1.05; color: #3f4b5d; }
 .annex-title { margin: 0 0 3mm; color: #2b5793; font: 800 14pt Arial, sans-serif;
   border-bottom: 1.2pt solid #2b5793; padding-bottom: 2mm; }
 .annex p { font-size: 8.5pt; }
@@ -211,15 +222,23 @@ def _annex(year, run, payer) -> str:
     )
 
 
-def _filled(text: str, notice, pages) -> str:
-    """Single pass, so a recipient name is never read as a placeholder."""
-    values = {
+def _values(notice, pages) -> dict[str, str]:
+    """{nome} and {codice_fiscale} are the taxpayer's; {destinatario} and {qualifica}
+    name the holder of a notice addressed to one, else the taxpayer."""
+    return {
         "{nome}": notice.name,
         "{codice_fiscale}": notice.tax_code,
         "{anni}": ", ".join(str(year.year) for year, _, _ in pages),
         "{totale}": italian(notice.total),
         "{numero_avviso}": notice.notice_number or "",
+        "{destinatario}": getattr(notice, "recipient_name", None) or notice.name,
+        "{qualifica}": getattr(notice, "qualification", None) or "",
     }
+
+
+def _filled(text: str, notice, pages) -> str:
+    """Single pass, so a recipient name is never read as a placeholder."""
+    values = _values(notice, pages)
     return re.sub("|".join(map(re.escape, values)), lambda match: values[match[0]], text)
 
 
@@ -249,7 +268,7 @@ def _paragraphs(text: str, notice, pages) -> str:
         names = "".join(f'<div class="name">{escape(line)}</div>' for line in lines[1:])
         result += (
             f'<div class="signature"><div class="title">{escape(lines[0])}</div>{names}'
-            '<div class="rule"></div></div>'
+            f'<div class="rule"></div><div class="note">{"<br>".join(SIGNATURE_NOTE)}</div></div>'
         )
     return result
 
@@ -264,21 +283,104 @@ def _title(notice, pages) -> str:
     )
 
 
-def _cards(notice, pages) -> str:
+def _holder(notice) -> tuple[str, str, list, list, str]:
+    """A notice addressed to a holder prints the holder and names the taxpayer below."""
+    printed = notice.recipient
+    town = " ".join(filter(None, (printed["city"], printed["province"])))
+    lines = [printed["address"], " - ".join(filter(None, (printed["cap"], town)))]
+    details = [("Codice fiscale", notice.recipient_tax_code)]
+    if printed["pec"]:
+        details.append(("PEC", printed["pec"]))
+    owner = f"Intestatario: {notice.name} \u2013 CF {notice.tax_code}"
+    return notice.recipient_name, notice.qualification, lines, details, owner
+
+
+@dataclass(frozen=True)
+class Other:
+    """Who else receives the notice: the second address of the payer card with its PEC."""
+
+    name: str
+    postal: str
+    pec: str | None
+
+
+class Addressed:
+    """A notice as it is drawn: the notice itself, with who else receives it."""
+
+    def __init__(self, notice, others, box=()):
+        self._notice = notice
+        self.others = tuple(others)
+        self.box = tuple(box)
+
+    def __getattr__(self, name: str):
+        return getattr(self._notice, name)
+
+
+# The second address of a company in liquidation names its liquidator «NAME (liquidatore)».
+_LIQUIDATOR = re.compile(r"\s*\(liquidatore\)\s*$", re.IGNORECASE)
+
+
+def _contact(other: Other) -> str:
+    return " \u2013 ".join(filter(None, (other.postal, f"PEC {other.pec}" if other.pec else "")))
+
+
+def _others(others) -> tuple[str, list[str]]:
+    """The liquidator speaks for the company («in persona del …»); the others are «e p.c.»."""
+    qualification, rows = "", []
+    for other in others:
+        name = _LIQUIDATOR.sub("", other.name)
+        contact = _contact(other)
+        if name != other.name and not qualification:
+            qualification = f"in persona del liquidatore pro tempore {name}"
+            rows.append(f"Recapito del liquidatore: {contact}")
+        else:
+            rows.append(" \u2013 ".join(filter(None, (f"e p.c.: {name}", contact))))
+    return qualification, rows
+
+
+def _addressee(notice, pages) -> tuple[str, str, list, list, str]:
+    """Name, qualification, postal lines, details and taxpayer line of the recipient box."""
+    if getattr(notice, "recipient", None):
+        return _holder(notice)
     recipient = pages[-1][2].recipient
-    city = " - ".join(filter(None, (recipient["cap"], recipient["city"])))
-    lines = "<br>".join(escape(line) for line in (recipient["address"], city) if line)
+    lines = [recipient["address"], " - ".join(filter(None, (recipient["cap"], recipient["city"])))]
     details = [("Codice fiscale", notice.tax_code)]
     if recipient["pec"]:
         details.append(("PEC", recipient["pec"]))
+    return notice.name, "", lines, details, ""
+
+
+def _written(box) -> str:
+    """The lines written by the office: the first one is the name, a blank one a space."""
+    first, *rest = box
+    rows = "".join(f"<div>{escape(line)}</div>" if line else '<div class="gap"></div>' for line in rest)
+    return f'<div class="recipient">{escape(first)}</div>{rows}'
+
+
+def _recipient(notice, pages) -> str:
+    """The body of the «Destinatario avviso» box: the office lines, or the card data."""
+    if box := getattr(notice, "box", ()):
+        return _written(box)
+    name, qualification, lines, details, owner = _addressee(notice, pages)
+    liquidator, rows = _others(getattr(notice, "others", ()))
+    qualification = qualification or liquidator
+    also = "".join(f'<div class="also">{escape(row)}</div>' for row in rows)
+    postal = "<br>".join(escape(line) for line in lines if line)
+    extra = f'<div class="qualification">{escape(qualification)}</div>' if qualification else ""
+    holder = f'<div class="holder-of">{escape(owner)}</div>' if owner else ""
+    return (
+        f'<div class="recipient">{escape(name)}</div>{extra}<div>{postal}</div><div class="kv">'
+        + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
+        + f"</div>{also}{holder}"
+    )
+
+
+def _cards(notice, pages) -> str:
     return (
         '<div class="grid-2"><div class="card"><h2>Ente creditore</h2><div class="body kv">'
         + "".join(f"<b>{label}</b><span>{value}</span>" for label, value in CREDITOR)
         + '</div></div><div class="card"><h2>Destinatario avviso</h2><div class="body">'
-        f'<div class="recipient">{escape(notice.name)}</div><div>{lines}</div>'
-        '<div class="kv">'
-        + "".join(f"<b>{label}</b><span>{escape(value)}</span>" for label, value in details)
-        + "</div></div></div></div>"
+        + f"{_recipient(notice, pages)}</div></div></div>"
     )
 
 

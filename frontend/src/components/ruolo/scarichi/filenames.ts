@@ -21,12 +21,19 @@ function joined(...values: string[]): string {
   return values.filter(Boolean).join("_");
 }
 
-/** scarichi_<tax code>_<name>.pdf: the PDF of one notice. */
-export function noticePdfName(notice: Pick<ScarichiNotice, "tax_code" | "name">): string {
-  return `${joined("scarichi", fileComponent(notice.tax_code), holderName(notice.name))}.pdf`;
+type Named = Pick<ScarichiNotice, "tax_code" | "name" | "copy_of_id" | "recipient_tax_code">;
+
+/** A recipient copy repeats the number: its recipient's code tells it apart, as ``downloads._copy()``. */
+function copyRecipient(notice: Named): string {
+  return notice.copy_of_id ? fileComponent(notice.recipient_tax_code) : "";
 }
 
-/** avviso_<number or BOZZA>_<tax code>_<name>.zip, as ``downloads.archive_name()``. */
-export function noticeZipName(notice: Pick<ScarichiNotice, "notice_number" | "tax_code" | "name">): string {
-  return `${joined("avviso", fileComponent(notice.notice_number ?? "BOZZA"), fileComponent(notice.tax_code), holderName(notice.name))}.zip`;
+/** scarichi_<tax code>_<name>[_<copy recipient>].pdf: the PDF of one notice. */
+export function noticePdfName(notice: Named): string {
+  return `${joined("scarichi", fileComponent(notice.tax_code), holderName(notice.name), copyRecipient(notice))}.pdf`;
+}
+
+/** avviso_<number or BOZZA>_<tax code>_<name>[_<copy recipient>].zip, as ``downloads.archive_name()``. */
+export function noticeZipName(notice: Named & Pick<ScarichiNotice, "notice_number">): string {
+  return `${joined("avviso", fileComponent(notice.notice_number ?? "BOZZA"), fileComponent(notice.tax_code), holderName(notice.name), copyRecipient(notice))}.zip`;
 }

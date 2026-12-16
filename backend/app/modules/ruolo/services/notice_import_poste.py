@@ -9,12 +9,14 @@ from app.modules.ruolo.models import RuoloTributiRegisteredMail
 from app.modules.ruolo.services.notice_import_excel import MAX_ROWS, digest, json_bytes
 
 
+def _poste_mails():
+    """Archive rows (NAS, acts 2023) are not Poste data: the snapshot leaves them out."""
+    mail = RuoloTributiRegisteredMail
+    return select(mail).where(mail.source_system == "posta_online").order_by(mail.id).limit(MAX_ROWS + 1)
+
+
 def snapshot_poste(db: Session) -> tuple[bytes, list[dict], dict]:
-    mails = db.scalars(
-        select(RuoloTributiRegisteredMail)
-        .order_by(RuoloTributiRegisteredMail.id)
-        .limit(MAX_ROWS + 1)
-    ).all()
+    mails = db.scalars(_poste_mails()).all()
     if not mails or len(mails) > MAX_ROWS:
         raise ValueError("Snapshot Poste vuoto o oltre 10000 record")
     originals, rows = [], []

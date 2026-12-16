@@ -17,6 +17,7 @@ from app.modules.ruolo.notice_register_models import (
     NoticeEvidence,
     NoticeNotification,
     NoticePosition,
+    active_attempt,
 )
 from app.modules.ruolo.notice_register_schemas import OperatorChange
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
@@ -169,7 +170,7 @@ def _blocker(db, item, document, covered):
 def _has_register_events(db, document_id):
     notification = db.get(NoticeNotification, document_id)
     return (
-        _exists(db, NoticeAttempt, NoticeAttempt.document_id == document_id)
+        _exists(db, NoticeAttempt, NoticeAttempt.document_id == document_id, active_attempt())
         or _exists(
             db,
             NoticeEvidence,
