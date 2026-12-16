@@ -43,23 +43,22 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 async function show(access = ACCESS, years: typeof YEARS = YEARS) {
   const onChange = vi.fn();
   render(<NoticeWizard access={access} years={years} revision={0} onChange={onChange} />);
-  fireEvent.click(await screen.findByRole("button", { name: "1. Anni" }));
+  fireEvent.click(await screen.findByRole("button", { name: /1\. Anni|Prepara altri avvisi/ }));
   return onChange;
 }
 
 const step = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
-/** Through texts and drafts, once the notices have loaded. */
+/** Through the texts, up to the drafts. */
 async function toConfirm() {
   step(/Avanti: il testo/);
-  step(/Avanti: le bozze/);
+  step(/Avanti: controlla/);
   await screen.findAllByRole("button", { name: "Anteprima" });
-  step(/Avanti: la conferma/);
 }
 
 describe("Prepara gli avvisi", () => {
   it.each([
-    ["the drafts still to confirm", () => notices, "Le bozze degli avvisi"],
+    ["the drafts still to confirm", () => notices, "Controlla e conferma"],
     ["the sending when every notice is confirmed", () => [notices[1], notices[2]], "L'invio degli avvisi"],
     ["the years when there are no notices", () => [], "Quali anni chiedere"],
   ])("opens on %s", async (_case, items, heading) => {
@@ -68,7 +67,7 @@ describe("Prepara gli avvisi", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Carico gli avvisi");
     expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
     // Chosen once: a later refresh does not move the operator.
-    step(/1\. Anni/);
+    if (heading === "L'invio degli avvisi") step(/Prepara altri avvisi/); else step(/1\. Anni/);
     await act(async () => view.rerender(<NoticeWizard access={ACCESS} years={YEARS} revision={1} onChange={vi.fn()} />));
     expect(screen.getByRole("heading", { name: "Quali anni chiedere" })).toBeInTheDocument();
   });
@@ -103,7 +102,7 @@ describe("Prepara gli avvisi", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Privati" }));
     fireEvent.change(screen.getByLabelText("Testo: Privati"), { target: { value: "Nuovo privati" } });
     expect(screen.getByRole("status")).toHaveTextContent("salvalo");
-    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Avanti: controlla e conferma" })).toBeDisabled();
     step(/Vedi l'anteprima/);
     await waitFor(() => expect(api.previewScarichiBody).toHaveBeenCalledWith("t", "/wizard/preview", { years: [2023, 2024], category: "privato", notice_text: "Nuovo privati", payment_text: "Pagamento" }));
     fireEvent.click(screen.getByRole("tab", { name: "Pagamento (per tutti)" }));
@@ -127,7 +126,7 @@ describe("Prepara gli avvisi", () => {
     step(/Indietro/);
     await toConfirm();
     expect(await screen.findByText(/Per confermare/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Conferma 1 avvisi/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Conferma 1 avvisi/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Annulla e rifai la bozza" })).not.toBeInTheDocument();
   });
 
@@ -135,15 +134,15 @@ describe("Prepara gli avvisi", () => {
     plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "new" }, { ...PLAN_ITEM, tax_code: "2", name: "Altro (prova)", state: "new" }], skipped: [] };
     const onChange = await show();
     step(/Avanti: il testo/);
-    step(/Avanti: le bozze/);
-    const confirm = await screen.findByRole("button", { name: "Conferma: crea 2 bozze" });
-    expect(screen.getByRole("button", { name: "Avanti: la conferma" })).toBeDisabled();
+    step(/Avanti: controlla/);
+    const confirm = await screen.findByRole("button", { name: "Crea 2 bozze" });
+    expect(screen.getByText(/Mancano ancora 2 bozze/)).toBeInTheDocument();
     api.sendScarichi.mockRejectedValueOnce(new Error("Avviso già attivo"));
     fireEvent.click(confirm);
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(screen.getByRole("status")).toHaveTextContent("Bozze create 2 di 2");
     expect(screen.getByText("Comune (prova): Avviso già attivo")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Anteprima" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Anteprima" })[0]);
     expect(await screen.findByTitle("Avviso Rossi (prova)")).toBeInTheDocument();
     expect(api.readScarichiPdf).toHaveBeenCalledWith("t", "/notices/n1/pdf");
   });
@@ -154,9 +153,9 @@ describe("Prepara gli avvisi", () => {
     notices = [NOTICE, { ...NOTICE, id: "n5", tax_code: "5", name: "Bianchi (prova)", review }];
     await show();
     step(/Avanti: il testo/);
-    step(/Avanti: le bozze/);
+    step(/Avanti: controlla/);
     expect(await screen.findByText("Bozze pronte: 2. Non ne manca nessuna.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Conferma: crea/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Crea/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("table")).toHaveLength(1);
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows[0]).toHaveTextContent("Bianchi (prova)");
@@ -170,9 +169,10 @@ describe("Prepara gli avvisi", () => {
     notices = [];
     await show();
     step(/Avanti: il testo/);
-    step(/Avanti: le bozze/);
+    step(/Avanti: controlla/);
     expect(await screen.findByText("Non ci sono bozze da creare.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Avanti: la conferma" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Vai all'invio" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Conferma/ })).not.toBeInTheDocument();
   });
 
   it("lists only what is still to create or blocked", async () => {
@@ -181,7 +181,7 @@ describe("Prepara gli avvisi", () => {
     ] };
     await show();
     step(/Avanti: il testo/);
-    step(/Avanti: le bozze/);
+    step(/Avanti: controlla/);
     const preview = await screen.findByRole("region", { name: "Bozze da creare" });
     for (const text of ["Per le annualità 2023, 2024 le bozze da creare sono 1", "Avviso diverso già attivo", "Esiste già un avviso attivo", "Da classificare", "Sospeso (prova): 2024: posizione sospesa"]) expect(preview).toHaveTextContent(text);
     expect(preview).not.toHaveTextContent("00000000011");
@@ -192,7 +192,7 @@ describe("Prepara gli avvisi", () => {
     api.sendScarichi.mockRejectedValueOnce(new Error("Annualità chiusa"));
     await show();
     step(/Avanti: il testo/);
-    step(/Avanti: le bozze/);
+    step(/Avanti: controlla/);
     expect(await screen.findByRole("alert")).toHaveTextContent("Annualità chiusa");
     step(/Indietro/);
     expect(screen.getByLabelText("Testo: Comuni")).toBeInTheDocument();
@@ -219,15 +219,27 @@ describe("Prepara gli avvisi", () => {
     await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices", { tax_code: NOTICE.tax_code, years: [2023, 2024], layout: "cumulative" }));
     expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/n2/cancel", { reason: "importo errato" });
     step(/Indietro/);
-    expect(await screen.findByRole("button", { name: "Avanti: la conferma" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Testo: Comuni")).toBeInTheDocument();
   });
 
   it("asks no authorization when every year is already cleared", async () => {
     notices = [{ ...NOTICE, positions: [{ year: 2024, amount: "30" }] }];
     await show(ACCESS, [YEARS[0]]);
     await toConfirm();
-    expect(await screen.findByRole("button", { name: "Conferma 1 avvisi" })).toBeEnabled();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    const confirm = await screen.findByRole("button", { name: "Conferma 1 avvisi" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ho controllato le bozze." }));
+    await waitFor(() => expect(confirm).toBeEnabled());
+  });
+
+  it("confirms nothing the first time until every draft exists", async () => {
+    notices = [NOTICE];
+    plan = { years: [2023, 2024], layout: "cumulative", items: [{ ...PLAN_ITEM, state: "new" }], skipped: [] };
+    await show();
+    await toConfirm();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /l'ufficio autorizza l'emissione degli avvisi per 2023/ }));
+    await screen.findByText(/Mancano ancora 1 bozze/);
+    expect(screen.getByRole("button", { name: "Conferma 1 avvisi" })).toBeDisabled();
   });
 
   it("writes the common PEC message next to the notice texts", async () => {
@@ -240,13 +252,13 @@ describe("Prepara gli avvisi", () => {
     fireEvent.change(screen.getByLabelText("Oggetto"), { target: { value: "Nuovo oggetto" } });
     fireEvent.change(screen.getByLabelText("Testo della PEC"), { target: { value: "Nuovo testo" } });
     expect(screen.getByText(/Messaggio PEC modificato/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Avanti: controlla e conferma" })).toBeDisabled();
     api.sendScarichi.mockRejectedValueOnce(new Error("Segnaposto ammessi"));
     step(/Salva il messaggio PEC/);
     expect(await screen.findByRole("alert")).toHaveTextContent("Segnaposto ammessi");
     api.sendScarichi.mockResolvedValueOnce({ subject: "Nuovo oggetto", body: "Nuovo testo", saved: true });
     step(/Salva il messaggio PEC/);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Avanti: controlla e conferma" })).toBeEnabled());
     expect(api.sendScarichi).toHaveBeenLastCalledWith("t", "PUT", "/pec/message", { subject: "Nuovo oggetto", body: "Nuovo testo" });
     expect(screen.queryByText(/non ancora approvato/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salva il messaggio PEC" })).toBeDisabled();
@@ -269,14 +281,31 @@ describe("Prepara gli avvisi", () => {
     }
   });
 
-  it("goes straight to the sending once there are confirmed notices", async () => {
+  it("ignores a plan that arrives after leaving the page", async () => {
+    let release: (value: unknown) => void = () => {};
+    api.sendScarichi.mockImplementation(() => new Promise((done) => { release = done; }));
+    render(<NoticeWizard access={ACCESS} years={YEARS} revision={0} onChange={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Controlla e conferma" });
+    expect(screen.queryByRole("region", { name: "Bozze da creare" })).not.toBeInTheDocument();
+    cleanup();
+    await act(async () => { release(plan); });
+    expect(document.body).toHaveTextContent("");
+  });
+
+  it("goes back and forth between the sending and the preparation", async () => {
     await show();
-    await waitFor(() => expect(screen.getByRole("button", { name: "5. Invio" })).toBeEnabled());
-    step(/4\. Conferma/);
-    step(/Avanti: l'invio/);
+    step(/Torna all'invio/);
+    expect(screen.getByRole("region", { name: "Invio degli avvisi" })).toBeInTheDocument();
+    expect(screen.getByText(/Bozze ancora da confermare: 1/)).toBeInTheDocument();
+    step(/Prepara altri avvisi/);
+    for (const box of screen.getAllByRole("checkbox").slice(0, 2)) fireEvent.click(box);
+    step(/Torna all'invio/);
+    // The sending does not depend on the years being prepared.
+    expect(screen.getByText(/Bozze ancora da confermare: 1/)).toBeInTheDocument();
+    step(/Controlla e conferma/);
+    expect(await screen.findByRole("button", { name: "Conferma 1 avvisi" })).toBeInTheDocument();
+    step(/Vai all'invio/);
     expect(screen.getByRole("heading", { name: "L'invio degli avvisi" })).toBeInTheDocument();
-    step(/Indietro/);
-    expect(screen.getByRole("heading", { name: "Conferma degli avvisi" })).toBeInTheDocument();
   });
 
   it("starts from empty texts when the year has none", async () => {
@@ -285,6 +314,6 @@ describe("Prepara gli avvisi", () => {
     step(/Avanti: il testo/);
     expect(screen.getByLabelText("Testo: Comuni")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Vedi l'anteprima" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Avanti: le bozze" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Avanti: controlla e conferma" })).toBeDisabled();
   });
 });

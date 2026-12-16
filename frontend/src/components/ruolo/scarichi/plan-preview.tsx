@@ -27,6 +27,6 @@ export function PlanPreview({ plan, ready, busy, onConfirm }: { plan: NoticePlan
     {plan.skipped.length > 0 && <ul aria-label="Annualità escluse" className="text-sm text-amber-800">
       {plan.skipped.map((row) => <li key={`${row.tax_code}-${row.reason}`}>{row.name}: {row.reason}</li>)}
     </ul>}
-    {todo > 0 && <button type="button" className="btn-primary" disabled={busy} onClick={onConfirm}>Conferma: crea {todo} bozze</button>}
+    {todo > 0 && <button type="button" className="btn-primary" disabled={busy} onClick={onConfirm}>Crea {todo} bozze</button>}
   </section>;
 }

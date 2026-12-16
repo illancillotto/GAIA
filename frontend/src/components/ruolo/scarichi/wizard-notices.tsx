@@ -45,50 +45,34 @@ function NoticeRows({ access, notices, action }: { access: Access; notices: Scar
   </tr>} />;
 }
 
-/** The drafts for the chosen years: GAIA proposes them, the office creates and checks them. */
-export function DraftsStep({ access, years, notices, revision, onChange, nav }: { access: Access; years: number[]; notices: ScarichiNotice[]; revision: number; onChange: () => void; nav: Nav }) {
+/** What GAIA would prepare for the chosen years, read again after every change. */
+function usePlan(token: string, years: number[], revision: number) {
   const [plan, setPlan] = useState<NoticePlan | null>(null);
-  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    sendScarichi<NoticePlan>(access.token, "POST", "/notices/plan", { years, layout: "cumulative" }).then(
-      (data) => active && setPlan(data), (failure: unknown) => active && setError(message(failure)));
+    sendScarichi<NoticePlan>(token, "POST", "/notices/plan", { years, layout: "cumulative" }).then(
+      (data) => { if (active) { setPlan(data); setError(null); } }, (failure: unknown) => active && setError(message(failure)));
     return () => { active = false; };
-  }, [access.token, years, revision]);
-  const todo = plan?.items.filter((item) => item.state === "new") ?? [];
-  const drafts = notices.filter((notice) => notice.status === "draft");
-
-  async function create() {
-    setBusy(true);
-    await each(todo, "Bozze create", (item) => sendScarichi(access.token, "POST", "/notices", { tax_code: item.tax_code, years: item.years, layout: "cumulative" }), (item) => item.name, setProgress);
-    setBusy(false); onChange();
-  }
-
-  return <div className="space-y-4">
-    <h2 className="text-lg font-semibold">Le bozze degli avvisi</h2>
-    <p className="text-sm text-slate-600">Controlla le bozze con «Anteprima». Se il testo non va, torna indietro: quando lo salvi le bozze si aggiornano da sole.</p>
-    <ErrorNote error={error} />
-    {plan && <PlanPreview plan={plan} ready={drafts.length} busy={busy || !access.canManage} onConfirm={() => void create()} />}
-    <ProgressNote progress={progress} />
-    {drafts.length > 0 && <NoticeRows access={access} notices={drafts} />}
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className="btn-secondary" onClick={nav.back}>Indietro</button>
-      <button type="button" className="btn-primary" disabled={todo.length > 0 || notices.length === 0} onClick={nav.next}>Avanti: la conferma</button>
-    </div>
-  </div>;
+  }, [token, years, revision]);
+  return { plan, error, todo: plan?.items.filter((item) => item.state === "new") ?? [] };
 }
 
-/** Final notices get their number; going back means cancelling with a reason and drafting again. */
-export function ConfirmStep({ access, years, notices, onChange, nav }: { access: Access; years: ScarichiYear[]; notices: ScarichiNotice[]; onChange: () => void; nav: Nav }) {
-  const [allowed, setAllowed] = useState(false);
+type ReviewProps = { access: Access; years: ScarichiYear[]; chosen: number[]; notices: ScarichiNotice[]; revision: number; onChange: () => void; nav: Nav };
+
+/** One list for the drafts: create the missing ones, check them, then give every notice its number.
+ * Going back from a final notice means cancelling it with a reason and drafting again. */
+export function ReviewStep({ access, years, chosen, notices, revision, onChange, nav }: ReviewProps) {
+  const { plan, error, todo } = usePlan(access.token, chosen, revision);
   const [progress, setProgress] = useState<Progress | null>(null);
   const command = useCommand(onChange);
   const drafts = notices.filter((notice) => notice.status === "draft");
   const finals = notices.filter((notice) => notice.status === "final");
   const pending = years.filter((year) => !year.notices_cleared).map((year) => year.year);
+  // The first time nothing is confirmed until every draft exists; later one notice may stay out on purpose.
+  const waiting = finals.length === 0 && (todo.length > 0 || (!plan && !error));
 
+  const create = () => void command.run(() => each(todo, "Bozze create", (item) => sendScarichi(access.token, "POST", "/notices", { tax_code: item.tax_code, years: item.years, layout: "cumulative" }), (item) => item.name, setProgress));
   const confirm = () => void command.run(async () => {
     for (const year of pending) await sendScarichi(access.token, "PUT", `/years/${year}/clearance`, { cleared: true, note: `Emissione autorizzata: ${WHY}` });
     await each(drafts, "Avvisi confermati", (notice) => sendScarichi(access.token, "POST", `/notices/${notice.id}/finalize`, { reason: WHY }), (notice) => notice.name, setProgress);
@@ -99,23 +83,39 @@ export function ConfirmStep({ access, years, notices, onChange, nav }: { access:
   });
 
   return <div className="space-y-4">
-    <h2 className="text-lg font-semibold">Conferma degli avvisi</h2>
-    <p className="text-sm text-slate-600">Confermando, ogni bozza diventa un avviso definitivo con il suo numero. L&apos;invio è il passaggio successivo.</p>
-    {pending.length > 0 && <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" checked={allowed} onChange={(event) => setAllowed(event.target.checked)} />
-      <span>L&apos;ufficio autorizza l&apos;emissione degli avvisi per {pending.join(", ")}.</span>
-    </label>}
-    {!access.canApprove && <p className="text-sm text-amber-800">Per confermare serve il permesso di approvazione sugli scarichi.</p>}
+    <h2 className="text-lg font-semibold">Controlla e conferma</h2>
+    <p className="text-sm text-slate-600">Controlla le bozze con «Anteprima». Se il testo non va, torna indietro: quando lo salvi le bozze si aggiornano da sole. Confermando, ogni bozza diventa un avviso definitivo con il suo numero.</p>
+    <ErrorNote error={error} />
+    {plan && <PlanPreview plan={plan} ready={drafts.length} busy={command.busy || !access.canManage} onConfirm={create} />}
     <ErrorNote error={command.error} />
     <ProgressNote progress={progress} />
+    {drafts.length > 0 && <>
+      <NoticeRows access={access} notices={drafts} />
+      <ConfirmBox key={drafts.map((notice) => notice.id).join()} count={drafts.length} missing={todo.length} pending={pending} canApprove={access.canApprove} disabled={command.busy || waiting} onConfirm={confirm} />
+    </>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="btn-secondary" onClick={nav.back}>Indietro</button>
-      <button type="button" className="btn-primary" disabled={command.busy || drafts.length === 0 || !access.canApprove || (pending.length > 0 && !allowed)} onClick={confirm}>Conferma {drafts.length} avvisi</button>
-      <button type="button" className="btn-primary" disabled={command.busy || finals.length === 0} onClick={nav.next}>Avanti: l&apos;invio</button>
+      <button type="button" className={drafts.length > 0 ? "btn-secondary" : "btn-primary"} disabled={command.busy || finals.length === 0} onClick={nav.next}>Vai all&apos;invio</button>
     </div>
-    {finals.length > 0 && <>
-      <h3 className="font-semibold">Avvisi confermati ({finals.length})</h3>
-      <NoticeRows access={access} notices={finals} action={(notice) => access.canApprove && <ReasonButton label="Annulla e rifai la bozza" busy={command.busy} prompt="Perché si annulla" onConfirm={(reason) => redo(notice, reason)} />} />
-    </>}
+    {finals.length > 0 && <details>
+      <summary className="cursor-pointer font-semibold">Avvisi confermati ({finals.length})</summary>
+      <div className="mt-3 space-y-3"><NoticeRows access={access} notices={finals} action={(notice) => access.canApprove && <ReasonButton label="Annulla e rifai la bozza" busy={command.busy} prompt="Perché si annulla" onConfirm={(reason) => redo(notice, reason)} />} /></div>
+    </details>}
+  </div>;
+}
+
+type ConfirmProps = { count: number; missing: number; pending: number[]; canApprove: boolean; disabled: boolean; onConfirm: () => void };
+
+/** The numbers are given only after a person says that the drafts were checked. */
+function ConfirmBox({ count, missing, pending, canApprove, disabled, onConfirm }: ConfirmProps) {
+  const [checked, setChecked] = useState(false);
+  if (!canApprove) return <p className="text-sm text-amber-800">Per confermare serve il permesso di approvazione sugli scarichi.</p>;
+  return <div className="space-y-3 rounded-2xl border border-slate-200 p-4 text-sm">
+    {missing > 0 && <p className="text-amber-800">Mancano ancora {missing} bozze: si confermano solo quelle in elenco.</p>}
+    <label className="flex items-start gap-2">
+      <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+      <span>Ho controllato le bozze{pending.length > 0 && ` e l'ufficio autorizza l'emissione degli avvisi per ${pending.join(", ")}`}.</span>
+    </label>
+    <button type="button" className="btn-primary" disabled={disabled || !checked} onClick={onConfirm}>Conferma {count} avvisi</button>
   </div>;
 }

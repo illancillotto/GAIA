@@ -100,12 +100,13 @@ punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaqua
 ## Prepara gli avvisi (procedura guidata)
 
 È la prima scheda della pagina Scarichi, pensata per chi non conosce GAIA. Parte dai
-riparti già approvati e porta all'invio degli avvisi in cinque passaggi; si va
-avanti solo quando il passaggio è completo e si può sempre tornare indietro.
+riparti già approvati: tre passaggi portano agli avvisi confermati, poi l'**invio** ha una
+schermata a sé. Si va avanti solo quando il passaggio è completo e si può sempre tornare indietro.
 
-La scheda si apre dove c'è lavoro da fare: su **Bozze** se ce ne sono da confermare, su
-**Invio** se gli avvisi sono già tutti confermati, altrimenti dal primo passaggio. I
-passaggi precedenti restano raggiungibili dai pulsanti in alto.
+La scheda si apre dove c'è lavoro da fare: su **Controlla e conferma** se ci sono bozze, sull'**Invio**
+se gli avvisi sono già tutti confermati, altrimenti dal primo passaggio. Dall'invio si torna ai
+passaggi con **Prepara altri avvisi** (per un nuovo anno o per rifare un avviso) e dai passaggi
+all'invio con **Torna all'invio**.
 
 1. **Anni**: si scelgono le annualità con riparto approvato (le altre non sono
    selezionabili). Ogni contribuente riceve un solo avviso con tutti gli anni che
@@ -118,45 +119,55 @@ passaggi precedenti restano raggiungibili dai pulsanti in alto.
    Serve il permesso di approvazione. La scheda **Messaggio PEC** contiene oggetto e
    testo della PEC, uguali per tutti: GAIA propone un testo, che va letto e salvato
    (**Salva il messaggio PEC**) prima di poter scrivere le PEC.
-3. **Bozze**: se ne manca qualcuna GAIA mostra quali creare; **Conferma: crea N bozze**
+3. **Controlla e conferma**: se manca qualche bozza GAIA mostra quali creare; **Crea N bozze**
    le prepara. Sotto c'è un solo elenco, in ordine alfabetico, con la colonna **Da
    controllare**: ogni bozza si apre con **Anteprima**. Se il testo non va si torna al passaggio 2.
-4. **Conferma**: se un anno non è ancora autorizzato all'emissione, si spunta
-   l'autorizzazione dell'ufficio; **Conferma N avvisi** rende definitive le bozze
-   e assegna il numero. Un avviso confermato si corregge con **Annulla e rifai la
-   bozza**, scrivendo il motivo: resta traccia dell'annullamento.
+   Per confermare si spunta **Ho controllato le bozze** (se un anno non è ancora autorizzato
+   all'emissione, la stessa casella vale come autorizzazione dell'ufficio); **Conferma N avvisi**
+   rende definitive le bozze e assegna il numero. La prima volta si conferma solo quando le bozze
+   ci sono tutte. Un avviso confermato si corregge da **Avvisi confermati**, in fondo, con
+   **Annulla e rifai la bozza**, scrivendo il motivo: resta traccia dell'annullamento.
 
-5. **Invio**: l'elenco degli avvisi confermati con lo stato di ciascuno (manca il
-   protocollo, pronto, scritta, in coda, consegnata, da raccomandata). **Scrivi PEC**
-   apre una finestra con l'avviso e gli allegati a sinistra e il messaggio già
-   compilato a destra.
-   - Se manca il protocollo, la finestra lo chiede per primo.
-   - Oggetto e testo si possono cambiare per quel solo contribuente, poi **Salva le
-     modifiche**. **Riparti dal messaggio comune** annulla la bozza e la riscrive: serve
-     anche quando sono cambiati la PEC, il protocollo o il messaggio comune.
-   - **Invia PEC** si attiva quando tutti i documenti sono stati mostrati e chiede una
-     conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
-   - **Avviso successivo** passa al prossimo avviso da inviare.
-   - **Altre PEC**: se il contribuente ha PEC aggiuntive, la finestra le elenca con il
-     loro stato. **Scrivi PEC a …** prepara un messaggio separato con lo stesso oggetto,
-     testo e PDF della PEC principale; **Torna alla PEC principale** riapre quella. La
-     conferma dell'invio nomina indirizzo e ruolo. Le PEC aggiuntive partono anche se la
-     principale manca o è da decidere (la finestra lo segnala), ma l'avviso risulta
-     notificato solo con la consegna alla PEC principale: nell'elenco il loro stato è a
-     parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere»).
-   - **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
-     che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
-     ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
+### L'invio
 
-   Per far controllare la PEC ai colleghi c'è il pulsante **PEC di prova a un collega**,
-   sopra l'elenco: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
-   indirizzo dell'elenco o, con «Altro indirizzo», a uno scritto a mano (le PEC dei
-   contribuenti vengono rifiutate). L'oggetto inizia per «[TEST GAIA – NON È UNA
-   NOTIFICA]», il contribuente non riceve nulla e l'avviso resta da inviare. Serve il
-   permesso di approvazione.
+In alto c'è il riepilogo, per esempio «59 avvisi · Da inviare con PEC: 50 · Da raccomandata: 6 ·
+Inviati: 3»: ogni voce è un pulsante che lascia nell'elenco solo quegli avvisi. **Da verificare**
+raccoglie le PEC da decidere, non consegnate o con esito incerto. Gli originali **Sostituiti dalle
+copie** non entrano nel totale. Se ci sono bozze da confermare, un avviso porta a controllarle.
 
-   Si invia un avviso alla volta: non esiste un invio di massa. Quando ci sono avvisi
-   confermati si può tornare direttamente a questo passaggio, anche nei giorni dopo.
+**Messaggio PEC** apre oggetto e testo comuni senza lasciare l'invio: valgono per le PEC ancora da
+scrivere. In una PEC già scritta il testo nuovo entra con **Riparti dal messaggio comune**.
+
+L'elenco degli avvisi confermati con lo stato di ciascuno (manca il
+protocollo, pronto, scritta, in coda, consegnata, da raccomandata). **Scrivi PEC**
+apre una finestra con l'avviso e gli allegati a sinistra e il messaggio già
+compilato a destra.
+- Se manca il protocollo, la finestra lo chiede per primo.
+- Oggetto e testo si possono cambiare per quel solo contribuente, poi **Salva le
+  modifiche**. **Riparti dal messaggio comune** annulla la bozza e la riscrive: serve
+  anche quando sono cambiati la PEC, il protocollo o il messaggio comune.
+- **Invia PEC** si attiva quando tutti i documenti sono stati mostrati e chiede una
+  conferma con il destinatario. Dopo la conferma la PEC parte e non si può fermare.
+- **Avviso successivo** passa al prossimo avviso da inviare.
+- **Altre PEC**: se il contribuente ha PEC aggiuntive, la finestra le elenca con il
+  loro stato. **Scrivi PEC a …** prepara un messaggio separato con lo stesso oggetto,
+  testo e PDF della PEC principale; **Torna alla PEC principale** riapre quella. La
+  conferma dell'invio nomina indirizzo e ruolo. Le PEC aggiuntive partono anche se la
+  principale manca o è da decidere (la finestra lo segnala), ma l'avviso risulta
+  notificato solo con la consegna alla PEC principale: nell'elenco il loro stato è a
+  parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere»).
+- **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
+  che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
+  ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
+
+Per far controllare la PEC ai colleghi c'è il pulsante **PEC di prova a un collega**,
+sopra l'elenco: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
+indirizzo dell'elenco o, con «Altro indirizzo», a uno scritto a mano (le PEC dei
+contribuenti vengono rifiutate). L'oggetto inizia per «[TEST GAIA – NON È UNA
+NOTIFICA]», il contribuente non riceve nulla e l'avviso resta da inviare. Serve il
+permesso di approvazione.
+
+Si invia un avviso alla volta: non esiste un invio di massa.
 
 Le raccomandate si preparano dalla scheda **Avvisi**.
 
@@ -238,7 +249,7 @@ graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 ### Quali avvisi crea la procedura guidata
 
 Le bozze si creano solo da **Prepara gli avvisi**, sempre come avviso cumulativo. Al
-passaggio **Bozze** l'anteprima mostra un avviso per contribuente con i soli anni che
+passaggio **Controlla e conferma** l'anteprima mostra un avviso per contribuente con i soli anni che
 deve (negli anni a soli privati Comuni ed enti non compaiono), classe, totale e stato.
 Le bozze già pronte non compaiono nell'anteprima e non si ricreano; «Avviso diverso già attivo» va annullato prima; gli
 anni sospesi o già richiesti sono elencati a parte. Se un avviso dà errore gli altri

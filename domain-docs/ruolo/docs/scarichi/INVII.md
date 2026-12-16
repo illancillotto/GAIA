@@ -125,7 +125,7 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
     Utenze o «Crea destinatario in Utenze», qualifica, motivo, conferma per Comuni ed
     enti), con `approve` *Ritira intestazione*. In Avvisi e nell'anteprima l'avviso
     intestato mostra «Intestato a …» e la PEC del destinatario in Utenze.
-- **Prepara gli avvisi → Invio** (`wizard-send.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
+- **Prepara gli avvisi → Invio** (`wizard-send.tsx`, `send-summary.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
   finestra «Scrivi PEC» sui comandi esistenti di `/communications` (stessa attestazione di
   lettura dei PDF, stessa approvazione). La bozza nasce da un clic, mai dall'apertura di una
   pagina, e un messaggio si mostra solo sotto il proprio avviso. Senza testo nella richiesta
@@ -355,7 +355,7 @@ test automatici (SMTP finto).
    `SCARICHI_PEC_TEST_ENABLED=true`, poi riavviare entrambi. Controllare che
    l'account PEC scarichi sia attivo, non sospeso e con `max_bytes` corretto e che
    `COMMUNICATIONS_TRANSPORT_ENABLED` sia vero.
-3. **Messaggio comune.** Verificare che in «Prepara gli avvisi → Testo» il
+3. **Messaggio comune.** Verificare che in «Prepara gli avvisi», pulsante «Messaggio PEC» dell'invio, il
    messaggio PEC sia salvato: senza, la prova non parte.
 4. **Anteprima.** Aprire un avviso (prima una bozza, poi un definitivo con
    protocollo), scheda *Anteprima PEC*: controllare mittente, oggetto, testo,
@@ -365,7 +365,7 @@ test automatici (SMTP finto).
    chi approva può anche scrivere un indirizzo a mano. Backend e worker rifiutano le
    PEC dei contribuenti scarichi: Excel di ogni anno, Utenze dei soggetti collegati,
    PEC aggiuntive attive e contatti dell'avviso.
-5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi → 5. Invio», pulsante
+5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi», schermata di invio, pulsante
    *PEC di prova a un collega* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
    spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
    poi «Inviata, in attesa delle ricevute».
