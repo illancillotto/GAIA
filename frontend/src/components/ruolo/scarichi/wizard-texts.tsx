@@ -69,7 +69,7 @@ function TextsActions({ access, state, actions }: { access: Access; state: Actio
       <button type="button" className="btn-secondary" onClick={actions.back}>Indietro</button>
       {!pec && <><button type="button" className="btn-secondary" disabled={busy || !previewable} onClick={actions.preview}>Vedi l&apos;anteprima</button>
       <button type="button" className="btn-primary" disabled={busy || !dirty || !complete || !access.canApprove} onClick={actions.save}>Salva il testo</button></>}
-      <button type="button" className="btn-primary" disabled={dirty || pecDirty || !complete} onClick={actions.next}>Avanti: le bozze</button>
+      <button type="button" className="btn-primary" disabled={dirty || pecDirty || !complete} onClick={actions.next}>Avanti: controlla e conferma</button>
     </div>
     {dirty && <p role="status" className="text-sm text-amber-800">Testo modificato: salvalo per aggiornare le bozze e andare avanti.</p>}
     {pecDirty && <p role="status" className="text-sm text-amber-800">Messaggio PEC modificato: salvalo per andare avanti.</p>}

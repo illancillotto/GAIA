@@ -24,6 +24,7 @@ export function pecStatus(notice: ScarichiNotice, row: DispatchRow | undefined):
   if (!row) return stopped("Stato non disponibile");
   if (row.message && !OPEN.has(row.message.state) && row.message.state !== "failed") return messageStatus(row.message.state);
   if (row.poste) return { ...stopped(row.poste === "sent" ? "Raccomandata inviata" : "Raccomandata in preparazione"), sent: row.poste === "sent" };
+  if (notice.replaced_at) return stopped("Sostituito dalle copie", "Partono le copie intestate ai destinatari.");
   if (row.blocker) return stopped(notice.review?.pec ? "PEC da decidere" : "Da raccomandata", row.blocker);
   if (row.message?.state === "failed") return todo("Invio non riuscito", "bg-rose-100 text-rose-800", "La PEC va riscritta e inviata di nuovo.");
   if (row.message) return todo("PEC scritta, da inviare", "bg-sky-100 text-sky-900");
