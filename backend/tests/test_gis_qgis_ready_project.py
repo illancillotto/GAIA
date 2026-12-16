@@ -74,6 +74,34 @@ def test_xml_opens_ready_with_credentials_styles_and_basemap(configured: None) -
     assert root.findtext("properties/SpatialRefSys/ProjectionsEnabled") == "1"
 
 
+def test_ruolo_map_has_one_entry_per_year_with_plain_labels(configured: None) -> None:
+    root = ET.fromstring(
+        ready.build_xml(
+            [_layer("ruolo_particelle_mappa", "MULTIPOLYGON")], "gaia_qgis_u_42", "segreta"
+        )
+    )
+    entries = root.findall("./layer-tree-group/layer-tree-group/layer-tree-layer")
+    assert [(node.get("name"), node.get("checked")) for node in entries] == [
+        ("Ruolo 2025", "Qt::Checked"),
+        ("Ruolo 2024", "Qt::Unchecked"),
+        ("Ruolo 2023", "Qt::Unchecked"),
+        ("Ruolo 2022", "Qt::Unchecked"),
+    ]
+    layers = root.findall("./projectlayers/maplayer")[:4]
+    assert [node.findtext("id") for node in layers] == [node.get("id") for node in entries]
+    assert len({node.findtext("id") for node in layers}) == 4
+    assert layers[1].findtext("datasource").endswith('(geometry) sql="anno"=2024')
+    assert layers[0].findtext("layerOpacity") == "0.5"
+    options = {
+        option.get("name"): option.get("value")
+        for option in layers[0].findall("renderer-v2/symbols/symbol/layer/Option/Option")
+    }
+    assert options["style"] == "solid"
+    labels = {node.get("field"): node.get("name") for node in layers[0].findall("aliases/alias")}
+    assert labels["nominativo"] == "Cognome e nome"
+    assert labels["codice_fiscale"] == "Codice fiscale"
+
+
 def test_crs_without_known_proj4_keeps_authid() -> None:
     parent = ET.Element("srs")
     ready._append_crs(parent, "EPSG:3003")

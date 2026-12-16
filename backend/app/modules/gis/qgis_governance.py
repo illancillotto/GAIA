@@ -54,7 +54,7 @@ def _qgis_metadata(layer: GisLayer) -> dict[str, Any]:
 
 
 def _is_publishable(layer: GisLayer) -> bool:
-    return layer.is_active and layer.source_type == "postgis" and bool(layer.postgis_table or layer.name)
+    return layer.is_active and layer.source_type == "postgis" and _qgis_metadata(layer).get("mode") != "not_published"
 
 
 def _edit_reason(layer: GisLayer) -> str:

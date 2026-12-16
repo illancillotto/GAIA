@@ -16,6 +16,12 @@ from app.modules.gis import qgis_desktop_access
 from app.modules.gis.models import GisAuditLog, GisLayer
 from app.modules.gis.qgis_governance import QGIS_SCHEMA, qgis_view_name
 from app.modules.gis.qgis_project import geometry_kind, layer_id
+from app.modules.gis.qgis_ruolo import (
+    RUOLO_GROUP_TITLE,
+    RUOLO_PARCELS_LAYER,
+    RUOLO_YEARS,
+    append_field_labels,
+)
 
 READY_FILENAME = "Mappe-GAIA.qgz"
 VALID_DAYS = 90
@@ -47,6 +53,8 @@ class LayerStyle:
     # Scala minima (denominatore) oltre la quale il layer non viene disegnato.
     min_scale: int = 0
     checked: bool = True
+    # Riempimento semitrasparente: vuoto = solo contorno.
+    fill: str = ""
 
 
 DEFAULT_STYLE = LayerStyle()
@@ -58,8 +66,20 @@ LAYER_STYLES = {
     "cat_distretti_boundaries": LayerStyle("30,100,50,255", checked=False),
     "cat_particelle_current": LayerStyle("120,90,40,255", min_scale=10_000),
     "cat_particelle_ruolo_overview": LayerStyle("190,140,40,255", checked=False),
+    RUOLO_PARCELS_LAYER: LayerStyle("190,95,20,255", min_scale=50_000, fill="245,160,60,255"),
 }
 GEOMETRY_ORDER = {"Point": 0, "Line": 1, "Polygon": 2, "UnknownGeometry": 3}
+
+
+@dataclass(frozen=True)
+class MapEntry:
+    """Una voce dell'elenco mappe di QGIS."""
+
+    layer: GisLayer
+    id: str
+    title: str
+    source: str
+    checked: bool
 
 
 @dataclass(frozen=True)
@@ -109,20 +129,59 @@ SYMBOLS = {
 COLOR_OPTION = {"Point": "color", "Line": "line_color", "Polygon": "outline_color"}
 
 
-def _append_renderer(map_layer: ET.Element, kind: str, color: str) -> None:
+def _symbol_options(kind: str, style: LayerStyle) -> dict[str, str]:
+    options = {**SYMBOLS[kind][2], COLOR_OPTION[kind]: style.color}
+    return {**options, "style": "solid", "color": style.fill} if style.fill else options
+
+
+def _append_renderer(map_layer: ET.Element, kind: str, style: LayerStyle) -> None:
     if kind not in SYMBOLS:
         return
-    symbol_type, symbol_class, options = SYMBOLS[kind]
+    symbol_type, symbol_class, _ = SYMBOLS[kind]
     renderer = ET.SubElement(map_layer, "renderer-v2", type="singleSymbol", symbollevels="0")
     symbols = ET.SubElement(renderer, "symbols")
     symbol = ET.SubElement(symbols, "symbol", type=symbol_type, name="0", alpha="1")
     symbol_layer = ET.SubElement(symbol, "layer", {"class": symbol_class, "enabled": "1"})
     option_map = ET.SubElement(symbol_layer, "Option", type="Map")
-    for name, value in {**options, COLOR_OPTION[kind]: color}.items():
+    for name, value in _symbol_options(kind, style).items():
         ET.SubElement(option_map, "Option", type="QString", name=name, value=value)
+    if style.fill:
+        # Opacità del layer e non del colore: più intestatari sulla stessa particella
+        # non la scuriscono.
+        ET.SubElement(map_layer, "layerOpacity").text = "0.5"
 
 
-def _append_vector_layer(parent: ET.Element, layer: GisLayer, source: str) -> None:
+def _entries(layer: GisLayer, username: str, password: str) -> list[MapEntry]:
+    source = _datasource(layer, username, password)
+    if layer.name != RUOLO_PARCELS_LAYER:
+        return [MapEntry(layer, layer_id(layer), layer.title, source, _style(layer).checked)]
+    return [
+        MapEntry(
+            layer,
+            f"{layer_id(layer)}_{year}",
+            f"Ruolo {year}",
+            f'{source} sql="anno"={year}',
+            year == RUOLO_YEARS[0],
+        )
+        for year in RUOLO_YEARS
+    ]
+
+
+def _append_tree_entry(parent: ET.Element, entry: MapEntry) -> None:
+    ET.SubElement(
+        parent,
+        "layer-tree-layer",
+        id=entry.id,
+        name=entry.title,
+        source=entry.source,
+        providerKey="postgres",
+        checked="Qt::Checked" if entry.checked else "Qt::Unchecked",
+        expanded="0",
+    )
+
+
+def _append_vector_layer(parent: ET.Element, entry: MapEntry) -> None:
+    layer = entry.layer
     kind = geometry_kind(layer)
     style = _style(layer)
     map_layer = ET.SubElement(
@@ -136,12 +195,14 @@ def _append_vector_layer(parent: ET.Element, layer: GisLayer, source: str) -> No
         maxScale="0",
     )
     _append_extent(map_layer, DISTRICT_EXTENT)
-    ET.SubElement(map_layer, "id").text = layer_id(layer)
-    ET.SubElement(map_layer, "datasource").text = source
-    ET.SubElement(map_layer, "layername").text = layer.title
+    ET.SubElement(map_layer, "id").text = entry.id
+    ET.SubElement(map_layer, "datasource").text = entry.source
+    ET.SubElement(map_layer, "layername").text = entry.title
     _append_crs(ET.SubElement(map_layer, "srs"), f"EPSG:{layer.srid or 4326}")
     ET.SubElement(map_layer, "provider", encoding="UTF-8").text = "postgres"
-    _append_renderer(map_layer, kind, style.color)
+    _append_renderer(map_layer, kind, style)
+    if layer.name == RUOLO_PARCELS_LAYER:
+        append_field_labels(map_layer)
 
 
 def _append_basemap(tree: ET.Element, project_layers: ET.Element) -> None:
@@ -179,18 +240,19 @@ def build_xml(layers: list[GisLayer], username: str, password: str) -> bytes:
     _append_crs(ET.SubElement(canvas, "destinationsrs"), WEB_MERCATOR)
     project_layers = ET.SubElement(root, "projectlayers")
     for layer in sorted(layers, key=lambda item: GEOMETRY_ORDER[geometry_kind(item)]):
-        source = _datasource(layer, username, password)
-        ET.SubElement(
-            tree,
-            "layer-tree-layer",
-            id=layer_id(layer),
-            name=layer.title,
-            source=source,
-            providerKey="postgres",
-            checked="Qt::Checked" if _style(layer).checked else "Qt::Unchecked",
-            expanded="0",
-        )
-        _append_vector_layer(project_layers, layer, source)
+        entries = _entries(layer, username, password)
+        branch = tree
+        if len(entries) > 1:
+            branch = ET.SubElement(
+                tree,
+                "layer-tree-group",
+                name=RUOLO_GROUP_TITLE,
+                checked="Qt::Checked",
+                expanded="1",
+            )
+        for entry in entries:
+            _append_tree_entry(branch, entry)
+            _append_vector_layer(project_layers, entry)
     _append_basemap(tree, project_layers)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 

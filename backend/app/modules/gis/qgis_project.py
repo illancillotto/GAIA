@@ -38,6 +38,12 @@ def is_project_layer(layer: GisLayer) -> bool:
     )
 
 
+def is_ready_project_layer(layer: GisLayer) -> bool:
+    """Layer di «Apri in QGIS»: anche quelli con dati personali, mai pubblicati altrove."""
+    qgis = _mapping(_mapping(layer.metadata_json).get("qgis"))
+    return is_project_layer(layer) or (layer.is_active and qgis.get("ready_project") is True)
+
+
 def layer_id(layer: GisLayer) -> str:
     return f"gaia_{layer.workspace}_{layer.name}_{str(layer.id).replace('-', '')}"
 

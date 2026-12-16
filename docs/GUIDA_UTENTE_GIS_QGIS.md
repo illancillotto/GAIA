@@ -76,6 +76,16 @@ Serve solo che QGIS sia installato sul PC. Se non c'è, chiedilo all'ufficio IT.
 
 Non devi inserire password né configurare altro. La mappa si apre sul comprensorio; avvicinati con la rotella per vedere particelle e punti di consegna.
 
+### Vedere le particelle a ruolo
+
+Solo per chi è abilitato: la mappa contiene nomi e codici fiscali.
+
+1. Avvicinati con la rotella finché le particelle a ruolo diventano **arancioni**.
+2. Nell'elenco a sinistra fai clic su **Ruolo 2025**.
+3. Premi il pulsante con la **i** in alto (**Informazioni elementi**) e fai clic su una particella: leggi cognome e nome, codice fiscale, coltura e importi.
+
+Per un altro anno metti la spunta su **Ruolo 2024**, **2023** o **2022** e toglila dal 2025. Se una particella ha più intestatari, li trovi tutti nell'elenco. Alcune righe del ruolo non sono collegate a una particella e non si vedono sulla mappa: una particella bianca non è una prova che non sia a ruolo.
+
 ## 7. Tre cose da sapere
 
 - **Il file è personale.** Contiene il tuo accesso in sola lettura: non inviarlo e non copiarlo in cartelle condivise.
