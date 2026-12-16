@@ -136,3 +136,21 @@ nessun artifact storico e stato modificato.
 
 La ricognizione non ha eseguito servizi, test o provider nei worktree esterni;
 ha verificato Git history/stato, differenze e documentazione/codice selezionato.
+
+## Chiusura dei checkout — 2026-12-16
+
+Il confronto con `main` ha confermato che le parti utili del codice erano gia
+state recuperate e riscritte (`SYNTHETIC_RECOVERY_PLAN.md`). Il ramo non viene
+unito: 12 conflitti, quasi tutti sull'MCP, e un secondo orchestratore parallelo.
+
+- In `main` entrano solo protocollo e metriche dell'esperimento:
+  `reports/tesi-wiki-mcp/`.
+- La rimozione dei worktree della tesi, di Wiki mainline e della campagna di
+  complessita e stata autorizzata dall'utente il 2026-12-16 e sostituisce la
+  precedente indicazione di conservarli come directory.
+- I rami locali `feature/wiki-mcp-mainline` e `thesis-experiment-v1`,
+  `-v2-candidate`, `-v3-candidate`, `-v4-candidate` restano nel repository
+  Git locale, con i commit originali.
+- L'archivio locale `archivio-worktree-20261216` contiene un bundle Git di
+  quei rami, le modifiche non committate (compresi i cinque file retrieval-only)
+  e i materiali non pubblicati. Ripristino provato dal bundle.
