@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bodyText } from "@/components/ruolo/scarichi/pec-preview";
 import { NoticePreview } from "@/components/ruolo/scarichi/notice-preview";
+import { PecTestSection } from "@/components/ruolo/scarichi/pec-test-section";
 import type { PecPreview, PecTest, PecTestOptions, ScarichiNotice } from "@/types/ruolo-scarichi";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), downloadScarichi: vi.fn(), readScarichiPdf: vi.fn() }));
@@ -227,5 +228,23 @@ describe("PEC di prova", () => {
   it("reads the text of rich messages", () => {
     expect(bodyText("Semplice")).toBe("Semplice");
     expect(bodyText(`GAIA-BLOCKS/1\n${JSON.stringify([{ kind: "title", text: "A" }, { kind: "logo" }])}`)).toBe("A");
+  });
+});
+
+describe("sezione PEC di prova", () => {
+  it("loads nothing until a notice is chosen, then offers its test", async () => {
+    const copy = { ...NOTICE, id: "n2", notice_number: "2024-2", recipient_name: "Erede (prova)" };
+    render(<PecTestSection token="t" notices={[NOTICE, copy]} />);
+    const section = screen.getByRole("region", { name: "PEC di prova" });
+    expect(api.readScarichi).not.toHaveBeenCalled();
+    const choice = within(section).getByLabelText("Avviso da provare");
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["Scegli un avviso", "Comune (prova) · ", "Erede (prova) · 2024-2"]);
+    fireEvent.change(choice, { target: { value: "n2" } });
+    fireEvent.click(await within(section).findByRole("button", { name: "Invia una PEC di prova" }));
+    expect(within(section).getByRole("dialog", { name: "PEC di prova" })).toHaveTextContent("Non arriva al contribuente");
+    expect(api.readScarichi).toHaveBeenCalledWith("t", "/notices/n2/pec/preview");
+    expect(api.sendScarichi).not.toHaveBeenCalled();
+    fireEvent.change(choice, { target: { value: "" } });
+    expect(within(section).queryByRole("button", { name: "Invia una PEC di prova" })).toBeNull();
   });
 });
