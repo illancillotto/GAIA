@@ -41,6 +41,7 @@ import {
   layerMatchesCatalogFilters,
 } from "./catalog-essential";
 import { ConfirmationDialog } from "./catalog-dialog";
+import { CatalogGuide, CatalogHeader } from "./catalog-intro";
 import {
   GuidedAnnotationComposer,
   GuidedChangeRequestComposer,
@@ -250,42 +251,6 @@ const healthStatusClasses: Record<GisCatalogHealthStatus, string> = {
   warning: "bg-[#FFF6D8] text-[#76560C]",
   critical: "bg-[#FFE5E1] text-[#9A2B1F]",
 };
-
-const catalogGuides = [
-  {
-    eyebrow: "01",
-    title: "Che cos'e un layer",
-    body: "Un layer e una mappa tematica: ad esempio le particelle catastali o le condotte irrigue. Ogni scheda qui sotto descrive una di queste mappe.",
-  },
-  {
-    eyebrow: "02",
-    title: "Mappe in QGIS",
-    body: "Premi «Apri in QGIS» in alto e fai doppio clic sul file scaricato: trovi tutte le mappe a cui hai accesso, senza configurare nulla.",
-  },
-  {
-    eyebrow: "03",
-    title: "Note e richieste",
-    body: "Su ogni mappa puoi lasciare note o proporre correzioni: una persona autorizzata le rivede e decide se applicarle. Nulla cambia senza approvazione.",
-  },
-];
-
-const catalogTaskCards = [
-  {
-    eyebrow: "Per tutti",
-    title: "Trova la mappa giusta",
-    body: "Scrivi una parola comune oppure scegli Catasto, Rete o Riordino. La ricerca e solo consultazione e non modifica dati.",
-  },
-  {
-    eyebrow: "Operatori",
-    title: "Segnala o proponi correzioni",
-    body: "Dalle schede layer puoi aprire note e richieste di modifica. Le note non cambiano i dati; le correzioni passano da approvazione.",
-  },
-  {
-    eyebrow: "Con QGIS",
-    title: "Apri le mappe sul computer",
-    body: "Il pulsante «Apri in QGIS» scarica un file pronto. Le mappe si possono guardare ma non modificare, quindi non puoi fare danni.",
-  },
-];
 
 const layerFactDescriptions = {
   postgis: "Tabella o vista usata dal layer quando la sorgente e PostGIS.",
@@ -732,71 +697,14 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
     <div className="space-y-6">
       <QgisOpenCard token={token} />
 
-      <section className="relative overflow-hidden rounded-[36px] border border-[#b7c9b3] bg-[#132018] text-white shadow-[0_26px_80px_rgba(25,48,32,0.26)]">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_12%,rgba(205,231,182,0.26),transparent_32%),radial-gradient(circle_at_88%_6%,rgba(122,173,151,0.32),transparent_28%),linear-gradient(135deg,#132018_0%,#243a27_48%,#6b5b32_100%)]" />
-        <div className="absolute -bottom-20 right-10 h-52 w-52 rounded-full border border-white/15 bg-white/10 blur-sm" />
-        <div className="relative grid gap-8 p-6 lg:grid-cols-[1.45fr_0.85fr] lg:p-9">
-          <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.32em] text-[#d6e8bd]">
-              GAIA GIS Platform
-            </p>
-            <h2 className="mt-5 text-4xl font-semibold tracking-tight lg:text-5xl">
-              Catalogo delle mappe
-            </h2>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-[#edf4e7]">
-              Qui trovi tutte le mappe (layer) disponibili in GAIA. Per ogni
-              mappa vedi subito di cosa si tratta, se e aggiornata e cosa puoi
-              farci: consultarla, lasciare una nota o proporre una correzione.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold uppercase tracking-[0.16em]">
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-[#eef7e8]">
-                Layer = una mappa tematica
-              </span>
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-[#eef7e8]">
-                Workspace = gruppo di mappe
-              </span>
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-[#eef7e8]">
-                Permesso = cosa puoi fare
-              </span>
-            </div>
-          </div>
-          <div className="rounded-[30px] border border-white/15 bg-[#f8f5dc]/95 p-5 text-[#17231d] shadow-[0_18px_44px_rgba(0,0,0,0.18)]">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#6a7340]">
-              In sintesi
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <MetricTile
-                label="Mappe disponibili"
-                value={String(dashboard?.total_layers ?? catalogLayers.length)}
-              />
-              <MetricTile
-                label="Gruppi di mappe"
-                value={String(
-                  dashboard?.workspace_count ?? fallbackWorkspaces.size,
-                )}
-              />
-              <MetricTile
-                label="Fonti ufficiali"
-                value={String(
-                  dashboard?.official_source_counts.postgis ??
-                    fallbackOfficialPostgisCount,
-                )}
-              />
-              <MetricTile
-                label="Non attive"
-                value={String(
-                  dashboard?.inactive_layers ?? fallbackInactiveCount,
-                )}
-              />
-            </div>
-            <p className="mt-4 rounded-2xl bg-[#17231d] px-4 py-3 text-xs leading-5 text-[#dcebd0]">
-              Non serve conoscere i termini tecnici: ogni scheda spiega in
-              chiaro cosa contiene la mappa e cosa puoi fare. I dettagli tecnici
-              restano disponibili, ma nascosti di default.
-            </p>
-          </div>
-        </div>
-      </section>
+      <CatalogHeader
+        facts={[
+          [String(dashboard?.total_layers ?? catalogLayers.length), "mappe disponibili"],
+          [String(dashboard?.workspace_count ?? fallbackWorkspaces.size), "gruppi"],
+          [String(dashboard?.official_source_counts.postgis ?? fallbackOfficialPostgisCount), "fonti ufficiali"],
+          [String(dashboard?.inactive_layers ?? fallbackInactiveCount), "non attive"],
+        ]}
+      />
 
       {actionNotice ? (
         <section
@@ -814,46 +722,6 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
           </button>
         </section>
       ) : null}
-
-      <details className="group rounded-[28px] border border-[#d9dfd6] bg-white shadow-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
-          <span>
-            <span className="block text-xs font-semibold uppercase tracking-[0.22em] text-[#526a59]">
-              Guida rapida
-            </span>
-            <span className="mt-1 block text-lg font-semibold text-gray-950">
-              Come funziona il catalogo, in parole semplici
-            </span>
-          </span>
-          <span className="rounded-full bg-[#EAF3E8] px-4 py-2 text-xs font-semibold text-[#1D4E35] group-open:hidden">
-            Apri la guida
-          </span>
-          <span className="hidden rounded-full bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-600 group-open:inline">
-            Chiudi la guida
-          </span>
-        </summary>
-        <div className="grid gap-3 px-5 pb-5 md:grid-cols-2 xl:grid-cols-4">
-          {catalogGuides.map((guide) => (
-            <GuideCard
-              key={guide.title}
-              eyebrow={guide.eyebrow}
-              title={guide.title}
-              body={guide.body}
-            />
-          ))}
-        </div>
-      </details>
-
-      <section className="grid gap-3 md:grid-cols-3">
-        {catalogTaskCards.map((card) => (
-          <GuideCard
-            key={card.title}
-            eyebrow={card.eyebrow}
-            title={card.title}
-            body={card.body}
-          />
-        ))}
-      </section>
 
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -963,6 +831,8 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
           </button>
         </div>
       </section>
+
+      <CatalogGuide />
 
       {loadError ? (
         <article
@@ -1679,37 +1549,6 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
         />
       ) : null}
     </div>
-  );
-}
-
-function MetricTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-[#e0dcc0] bg-white/70 p-4">
-      <p className="text-3xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#6a7340]">
-        {label}
-      </p>
-    </div>
-  );
-}
-
-function GuideCard({
-  eyebrow,
-  title,
-  body,
-}: {
-  eyebrow: string;
-  title: string;
-  body: string;
-}) {
-  return (
-    <article className="rounded-[26px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#59642f]">
-        {eyebrow}
-      </p>
-      <h3 className="mt-3 text-lg font-semibold text-gray-950">{title}</h3>
-      <p className="mt-2 text-sm leading-6 text-gray-600">{body}</p>
-    </article>
   );
 }
 

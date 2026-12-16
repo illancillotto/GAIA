@@ -1,5 +1,16 @@
 # SISTER Debug Runbook
 
+## Servizio sospeso dal 2026-12-16
+
+Il portale SISTER non accetta più l'accesso con utente e password. In produzione il
+worker visure gira con `ELABORAZIONI_WORKER_FAMILIES=ade_sync,bulk_search` (di norma
+`visure`): visure e prove di connessione restano in coda. L'avviso «Servizio
+sospeso» e i pulsanti di richiesta spenti (SISTER, caricamento lotti, scheda utenza,
+pratiche del Ruolo) dipendono da `SISTER_REQUESTS_SUSPENDED` in
+`frontend/src/lib/sister-service.ts`: rimetterlo a `false` quando si ripristina la
+famiglia `visure`. Il blocco è solo nell'interfaccia: le API accettano ancora le
+richieste, che restano in coda.
+
 Change identità richiesta del 9 novembre (baseline e protocollo prima/dopo;
 stato rilascio nel manifest):
 [SISTER_IDENTITY_ROLLOUT_2026-11-09.md](SISTER_IDENTITY_ROLLOUT_2026-11-09.md).

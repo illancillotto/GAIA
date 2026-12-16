@@ -10,6 +10,9 @@ import {
 } from "@/components/utenze/utenze-subject-visura-card";
 import type { AnagraficaCatastoDocument, ElaborazioneBatchDetail } from "@/types/api";
 
+// Comportamento a servizio attivo: la sospensione è coperta da sister-suspended-requests.test.tsx.
+vi.mock("@/lib/sister-service", () => ({ SISTER_REQUESTS_SUSPENDED: false }));
+
 const requestState: SubjectVisuraRequestInfo = {
   identifier: "RSSMRA80A01H501Z",
   identifierLabel: "Codice fiscale",

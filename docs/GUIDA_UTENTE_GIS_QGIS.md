@@ -70,7 +70,7 @@ L'interrogazione puntuale parte con un'azione esplicita sulla mappa. GAIA separa
 Serve solo che QGIS sia installato sul PC. Se non c'è, chiedilo all'ufficio IT.
 
 1. In GAIA apri **GIS Platform → Catalogo mappe**.
-2. Premi **Apri in QGIS**, in alto nella pagina.
+2. Premi il grande pulsante verde **Apri in QGIS**, in cima alla pagina.
 3. Apri la cartella **Download** e fai doppio clic su **Mappe-GAIA**. Se ce n'è più di uno, scegli l'ultimo scaricato.
 4. Aspetta che si apra la mappa.
 

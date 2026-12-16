@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { type FormEvent } from "react";
 
+import { SisterSuspendedHint } from "@/components/elaborazioni/sister-suspended";
 import { ParcelControlForms } from "@/components/ruolo/parcel-control-forms";
 import { ParcelSpatialPanel } from "@/components/ruolo/parcel-control-spatial";
 import { CONTROL_LABELS } from "@/components/ruolo/parcel-control-table";
+import { SISTER_REQUESTS_SUSPENDED } from "@/lib/sister-service";
 import type { ControlCase } from "@/types/parcel-control";
 
 type Props = { practice: ControlCase; busy: boolean; editable: boolean;
@@ -57,6 +59,13 @@ export function ParcelControlDetail({ practice, busy, editable, save }: Props) {
   </div>;
 }
 
+function VisuraSubmit({ busy }: { busy: boolean }) {
+  return <div className="space-y-3 md:col-span-2">
+    <SisterSuspendedHint />
+    <button disabled={SISTER_REQUESTS_SUSPENDED || busy} className="btn-secondary">Prepara richiesta SISTER</button>
+  </div>;
+}
+
 function VisuraForm({ practice, busy, save }: Omit<Props, "editable">) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,7 +86,7 @@ function VisuraForm({ practice, busy, save }: Omit<Props, "editable">) {
     <label>Tipo visura<select name="tipo_visura" className="form-control"><option>Sintetica</option><option>Analitica</option><option>Completa</option></select></label>
     <label>Ambito effettivo della ricerca<input name="scope" required className="form-control" placeholder="Ufficio provinciale e territorio interrogato" /></label>
     <label>Motivazione<input name="reason" required minLength={3} className="form-control" /></label>
-    <button disabled={busy} className="btn-secondary">Prepara richiesta SISTER</button>
+    <VisuraSubmit busy={busy} />
   </form>;
 }
 

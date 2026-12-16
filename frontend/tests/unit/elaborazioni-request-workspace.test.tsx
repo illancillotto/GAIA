@@ -6,6 +6,9 @@ import { ElaborazioneRequestWorkspace, visureImmobileComune, visureSearchMode } 
 import { ApiError } from "@/lib/api";
 import type { CatastoBatch, CatastoVisuraRequest, ElaborazioneBatchDetail } from "@/types/api";
 
+// Comportamento a servizio attivo: la sospensione è coperta da sister-suspended-requests.test.tsx.
+vi.mock("@/lib/sister-service", () => ({ SISTER_REQUESTS_SUSPENDED: false }));
+
 const api = vi.hoisted(() => ({
   token: "token" as string | null,
   push: vi.fn(),

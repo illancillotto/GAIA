@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { GisQgisTools } from "@/app/gis/strumenti/qgis-tools";
@@ -62,6 +62,6 @@ describe("GisQgisTools", () => {
     expect(await screen.findByText("Piano OGC non disponibile")).toBeInTheDocument();
     fireEvent.click(button());
     expect(await screen.findByText("QGIS Server LTR")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(within(screen.getByRole("status")).getByText("3")).toBeInTheDocument();
   });
 });

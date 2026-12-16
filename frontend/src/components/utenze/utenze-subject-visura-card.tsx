@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 
+import { SisterSuspendedHint } from "@/components/elaborazioni/sister-suspended";
 import { SubjectLatestVisuraPanel, SubjectVisuraRequestSummary } from "@/components/utenze/utenze-subject-visura-card-sections";
 import { formatDateTime } from "@/lib/presentation";
+import { SISTER_REQUESTS_SUSPENDED } from "@/lib/sister-service";
 import type { AnagraficaCatastoDocument, ElaborazioneBatchDetail } from "@/types/api";
 
 export type SubjectVisuraRequestInfo = {
@@ -63,6 +65,30 @@ function useSubjectVisuraRequestConfirmation(
   };
 }
 
+function VisuraRequestHeader({ isRequesting, canRequest, onClick }: { isRequesting: boolean; canRequest: boolean; onClick: () => void }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-[#1D4E35]">Visura per soggetto</p>
+          <p className="mt-1 text-xs leading-5 text-gray-600">
+            Invia una richiesta rapida al runtime SISTER usando i dati anagrafici del soggetto aperto.
+          </p>
+        </div>
+        <button
+          className="btn-primary min-w-44"
+          type="button"
+          onClick={onClick}
+          disabled={SISTER_REQUESTS_SUSPENDED || isRequesting || !canRequest}
+        >
+          {isRequesting ? "Richiesta in corso..." : "Richiedi visura"}
+        </button>
+      </div>
+      <SisterSuspendedHint />
+    </div>
+  );
+}
+
 export function UtenzeSubjectVisuraCard({
   requestState,
   latestVisura,
@@ -97,22 +123,7 @@ export function UtenzeSubjectVisuraCard({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-[#1D4E35]">Visura per soggetto</p>
-          <p className="mt-1 text-xs leading-5 text-gray-600">
-            Invia una richiesta rapida al runtime SISTER usando i dati anagrafici del soggetto aperto.
-          </p>
-        </div>
-        <button
-          className="btn-primary min-w-44"
-          type="button"
-          onClick={confirmation.handleRequestClick}
-          disabled={isRequesting || !requestState}
-        >
-          {isRequesting ? "Richiesta in corso..." : "Richiedi visura"}
-        </button>
-      </div>
+      <VisuraRequestHeader isRequesting={isRequesting} canRequest={requestState !== null} onClick={confirmation.handleRequestClick} />
 
       {latestVisura ? (
         <SubjectLatestVisuraPanel latestVisura={latestVisura} onPreviewLatest={onPreviewLatest} />
