@@ -76,6 +76,10 @@ Serve solo che QGIS sia installato sul PC. Se non c'è, chiedilo all'ufficio IT.
 
 Non devi inserire password né configurare altro. La mappa si apre sul comprensorio; avvicinati con la rotella per vedere particelle e punti di consegna.
 
+### Passare al satellite
+
+In fondo all'elenco a sinistra, sotto **Sfondo**, metti la spunta su **Satellite (Esri)**: la mappa stradale si spegne da sola. Per tornare indietro metti la spunta su **Mappa (OpenStreetMap)**. Le foto servono per orientarsi: non indicano la data e non sostituiscono i confini catastali.
+
 ### Vedere le particelle a ruolo
 
 Solo per chi è abilitato: la mappa contiene nomi e codici fiscali.

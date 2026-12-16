@@ -54,7 +54,6 @@ def test_xml_opens_ready_with_credentials_styles_and_basemap(configured: None) -
         "Cat_Distretti_Boundaries",
         "Cat_Particelle_Current",
         "Altro",
-        "Sfondo OpenStreetMap",
     ]
     assert tree[1].get("checked") == "Qt::Unchecked"
     layers = root.findall("./projectlayers/maplayer")
@@ -74,13 +73,30 @@ def test_xml_opens_ready_with_credentials_styles_and_basemap(configured: None) -
     assert root.findtext("properties/SpatialRefSys/ProjectionsEnabled") == "1"
 
 
+def test_basemaps_are_exclusive_and_open_on_the_map(configured: None) -> None:
+    root = ET.fromstring(ready.build_xml([_layer("cat_distretti", "POLYGON")], "u", "p"))
+    # Ultimo nell'elenco: lo sfondo resta sotto tutte le mappe.
+    group = root.find("./layer-tree-group")[-1]
+    assert group.get("mutually-exclusive") == "1"
+    assert [(node.get("name"), node.get("checked")) for node in group] == [
+        ("Mappa (OpenStreetMap)", "Qt::Checked"),
+        ("Satellite (Esri)", "Qt::Unchecked"),
+    ]
+    sources = [
+        node.findtext("datasource") for node in root.findall("./projectlayers/maplayer")[-2:]
+    ]
+    assert sources == [node.get("source") for node in group]
+    # Esri vuole prima la riga e poi la colonna.
+    assert sources[1].endswith("/tile/%7Bz%7D/%7By%7D/%7Bx%7D")
+
+
 def test_ruolo_map_has_one_entry_per_year_with_plain_labels(configured: None) -> None:
     root = ET.fromstring(
         ready.build_xml(
             [_layer("ruolo_particelle_mappa", "MULTIPOLYGON")], "gaia_qgis_u_42", "segreta"
         )
     )
-    entries = root.findall("./layer-tree-group/layer-tree-group/layer-tree-layer")
+    entries = list(root.find("./layer-tree-group/layer-tree-group"))
     assert [(node.get("name"), node.get("checked")) for node in entries] == [
         ("Ruolo 2025", "Qt::Checked"),
         ("Ruolo 2024", "Qt::Unchecked"),
