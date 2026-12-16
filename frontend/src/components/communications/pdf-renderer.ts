@@ -11,10 +11,12 @@ export async function renderSnapshot(content: ArrayBuffer, part: Attachment, hos
   session.document = pdf;
   if (pdf.numPages !== part.pages || part.pages > 200) throw new Error("Numero pagine non verificato");
   host.replaceChildren();
-  for (let index = 1; index <= pdf.numPages; index++) {
+  // pdfjs 5.4 keeps one page counter for every open document: asking for all the pages
+  // at once, before another document opens, keeps a shorter one from refusing ours.
+  const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
+  for (const [index, page] of pages.entries()) {
     if (session.disposed) return;
-    const page = await pdf.getPage(index);
-    await renderPage(page, index, host, options, session);
+    await renderPage(page, index + 1, host, options, session);
     page.cleanup();
   }
 }
