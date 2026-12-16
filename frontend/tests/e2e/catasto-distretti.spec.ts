@@ -35,7 +35,7 @@ test("catasto distretti page shows imported-year fallback and opens detail", asy
     });
   });
 
-  await page.route("**/api/catasto/distretti", async (route) => {
+  await page.route("**/api/catasto/distretti/", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",

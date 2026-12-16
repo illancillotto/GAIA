@@ -291,7 +291,7 @@ async function mockCatastoApis(page: Page) {
     truncated: false,
   }));
   await page.route("**/api/catasto/gis/saved-selections", (route) => json(route, []));
-  await page.route("**/api/catasto/distretti", (route) => json(route, [{
+  await page.route("**/api/catasto/distretti/", (route) => json(route, [{
     id: "00000000-0000-0000-0000-000000000012",
     num_distretto: "12",
     nome_distretto: "Arborea",

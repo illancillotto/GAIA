@@ -26,7 +26,7 @@ function buildWorkbookBuffer(): Buffer {
 async function setupGisWorkspace(page: Page) {
   await loginAsAdmin(page);
 
-  await page.route("**/api/catasto/distretti", async (route) => {
+  await page.route("**/api/catasto/distretti/", async (route) => {
     await route.fulfill({ json: [{
       id: "00000000-0000-0000-0000-000000004401",
       num_distretto: "12",
