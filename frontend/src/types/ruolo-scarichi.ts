@@ -145,6 +145,8 @@ export type DispatchRow = {
   notice_id: string; message: { id: string; state: string } | null; poste: string | null; blocker: string | null;
   /** Additional PECs: they never change the state of the notice, which follows its main PEC. */
   extras?: ExtraDispatch[];
+  /** The main PEC came back and the taxpayer now has another address: a new one can be written. */
+  rewritable?: boolean;
 };
 export type DispatchOverview = { message_saved: boolean; items: DispatchRow[] };
 

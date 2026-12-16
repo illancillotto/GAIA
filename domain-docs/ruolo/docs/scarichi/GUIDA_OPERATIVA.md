@@ -135,6 +135,11 @@ Inviati: 3»: ogni voce è un pulsante che lascia nell'elenco solo quegli avvisi
 raccoglie le PEC da decidere, non consegnate o con esito incerto. Gli originali **Sostituiti dalle
 copie** non entrano nel totale. Se ci sono bozze da confermare, un avviso porta a controllarle.
 
+Se una PEC risulta **non consegnata**, leggi il motivo in **Ricevute** e correggi l'indirizzo del
+contribuente in **Gestione dati**, scheda **Invii** (e in Utenze, se lì ce n'è uno diverso). Con un
+indirizzo nuovo l'avviso torna tra quelli da inviare: **Scrivi PEC** prepara un'altra bozza da
+controllare e inviare. La PEC respinta resta nello storico con le sue ricevute.
+
 **Messaggio PEC** apre oggetto e testo comuni senza lasciare l'invio: valgono per le PEC ancora da
 scrivere. In una PEC già scritta il testo nuovo entra con **Riparti dal messaggio comune**.
 

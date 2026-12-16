@@ -22,7 +22,7 @@ from app.modules.communications.policy import Conflict as MessageConflict
 from app.modules.communications.schemas import MessageCreate
 from app.modules.ruolo.notice_register_models import NoticeNotification
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
-from app.modules.ruolo.scarichi import extra_pecs, pec_message, schemas
+from app.modules.ruolo.scarichi import extra_pecs, pec_message, schemas, undelivered
 from app.modules.ruolo.scarichi.common import Conflict, plain
 from app.modules.ruolo.scarichi.models import ScarichiNotice
 
@@ -146,6 +146,18 @@ def status(db: Session, notice_id: UUID) -> dict:
     }
 
 
+def _main(db: Session, notice, messages) -> dict:
+    """The last main PEC; one that came back may be written again to a corrected address."""
+    if not messages:
+        return {"message": None, "rewritable": False}
+    last = messages[-1]
+    state = "not_delivered" if undelivered.refused(db, last) else last.state
+    return {
+        "message": {"id": str(last.id), "state": state},
+        "rewritable": undelivered.rewritable(db, notice, last),
+    }
+
+
 def _outcome(db: Session, notice: ScarichiNotice) -> dict:
     """The state of the notice follows its main PEC only; additional PECs travel apart."""
     rows = _messages(db, notice.id)
@@ -157,9 +169,7 @@ def _outcome(db: Session, notice: ScarichiNotice) -> dict:
     poste = [row["status"] for row in _poste(db, notice.id) if row["status"] != "cancelled"]
     return {
         "notice_id": str(notice.id),
-        "message": (
-            {"id": str(messages[-1].id), "state": messages[-1].state} if messages else None
-        ),
+        **_main(db, notice, messages),
         "poste": poste[-1] if poste else None,
         "blocker": _pec_state(db, notice)["blocker"],
         "extras": _extras(db, notice, rows),
@@ -193,11 +203,15 @@ def _purpose(body: schemas.PecInput) -> str:
     return "pec_notice" if body.channel == "pec" else "courtesy"
 
 
-def _open_slot(db: Session, notice, body: schemas.PecInput, purpose: str) -> None:
+def _open_slot(db: Session, notice, body: schemas.PecInput, purpose: str) -> list:
+    """Refuses a second open message; returns the PECs that came back, to be replaced."""
     slot = _slot(body.channel, purpose, body.recipient or "")
-    rows = _messages(db, notice.id)
-    if any(_slot(r.channel, r.purpose, r.recipient) == slot for r in rows if r.state not in CLOSED):
+    rows = [r for r in _messages(db, notice.id) if r.state not in CLOSED]
+    held = [r for r in rows if _slot(r.channel, r.purpose, r.recipient) == slot]
+    refused = [r for r in held if undelivered.rewritable(db, notice, r)]
+    if len(refused) < len(held):
         raise Conflict("Esiste già una comunicazione aperta per questo avviso e destinatario")
+    return refused
 
 
 def _recipient(db: Session, notice, body: schemas.PecInput, purpose: str) -> str:
@@ -211,23 +225,23 @@ def _recipient(db: Session, notice, body: schemas.PecInput, purpose: str) -> str
 
 
 def create_draft(db: Session, notice_id: UUID, body: schemas.PecInput, actor_id: int):
-    """One open message per notice and channel, or per additional PEC; closed ones can be redone."""
+    """One open message per notice and channel, or per additional PEC; closed or refused: redone."""
     notice = scarichi_source.notice(db, notice_id)
     purpose = _purpose(body)
-    _open_slot(db, notice, body, purpose)
-    recipient = _recipient(db, notice, body, purpose)
+    refused = _open_slot(db, notice, body, purpose)
     payload = MessageCreate(
         source_module=MODULE,
         source_entity_id=notice.id,
         channel=body.channel,
         account_id=body.account_id,
-        recipient=recipient,
+        recipient=_recipient(db, notice, body, purpose),
         subject=body.subject,
         body=body.body,
         template_id=pec_message.template_id(db, body),
         purpose=purpose,
     )
     value = outbox.create(db, payload, actor_id)
+    undelivered.release(db, refused, value.id, actor_id)
     return store.detail(db, value)
 
 

@@ -41,6 +41,9 @@ e allegati. Il disegno usa i testi dell'annualità in vigore in quel momento. Un
 in invio o inviato via PEC/email, o presente in un lotto Poste, conserva il PDF spedito e
 si aggiorna solo il dato. Una PEC in bozza va rifatta («Riparti dal messaggio comune»).
 
+Dalla versione `scarichi-10` gli indirizzi PEC più lunghi del riquadro vanno a capo: prima
+venivano tagliati sul bordo. I definitivi già emessi conservano il PDF congelato.
+
 Dal 15/12/2026 un avviso al contribuente con un **secondo indirizzo** nella scheda
 stampa nel riquadro «Destinatario avviso» anche chi lo riceve a quell'indirizzo:
 - se il nome del secondo indirizzo termina con «(liquidatore)», sotto il nome della
