@@ -32,7 +32,8 @@ ogni blocco `{firma}`: non va scritta nei testi dell'annualità. Vale per nuovi 
 bozze ridisegnate e nuove copie per destinatario; i definitivi già emessi conservano il
 PDF congelato.
 
-Dalla versione `scarichi-7` la fascia del titolo porta anche il protocollo, «Prot. n. …»,
+Dalla versione `scarichi-8` la prima pagina porta in basso a destra il protocollo, «Prot. n. …»
+(nella `scarichi-7` era nella fascia del titolo),
 con il testo registrato (es. «15801 del 16/12/2026»). Il protocollo arriva dopo il
 definitivo: registrarlo o correggerlo ridisegna il PDF con lo stesso numero, destinatario
 e allegati. Il disegno usa i testi dell'annualità in vigore in quel momento. Un avviso già

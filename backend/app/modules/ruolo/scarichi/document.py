@@ -19,7 +19,7 @@ from app.modules.ruolo.services.tributi_reminder_service import (
     _find_chromium_binary,
 )
 
-TEMPLATE_VERSION = "scarichi-7"
+TEMPLATE_VERSION = "scarichi-8"
 SIGNATURE = "{firma}"
 # Printed under every signature block, with the wording of the ruolo notices.
 SIGNATURE_NOTE = (
@@ -75,7 +75,6 @@ body { margin: 0; color: #1c2633; font: 10.2pt/1.28 Arial, Helvetica, sans-serif
 .notice-title { margin: 3mm 0 3.5mm; padding: 2.5mm 4mm; border-radius: 2.5mm;
   background: linear-gradient(90deg, #2b5793, #3e72b3); color: white; font-weight: 800;
   text-align: center; font-size: 13.2pt; }
-.notice-title .protocol { margin-top: .8mm; font-size: 10pt; font-weight: 600; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
 .card { border: 1pt solid #ccd7e5; border-radius: 3mm; overflow: hidden; background: #fff; }
 .card h2 { margin: 0; padding: 2mm 3mm; background: #eaf0f7; color: #2b5793; font-size: 10.2pt;
@@ -144,6 +143,7 @@ table { width: 100%; border-collapse: collapse; }
 .annex .n { text-align: right; white-space: nowrap; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
 .rev { position: absolute; bottom: 4mm; left: 13mm; font-size: 7.5pt; color: #5b6b80; }
+.protocol { position: absolute; bottom: 4mm; right: 18mm; font-size: 10pt; font-weight: 700; }
 .draft { position: fixed; top: 45%; left: 0; right: 0; text-align: center; font-size: 70pt;
   color: rgba(190, 30, 30, .16); transform: rotate(-30deg); }
 """
@@ -286,7 +286,7 @@ def _title(notice, pages) -> str:
     label = "anno" if len(pages) == 1 else "anni"
     return (
         f'<div class="notice-title">AVVISO DI ACCERTAMENTO{number}'
-        f"<br>Concessione scarichi {label} {years}{_protocol(notice)}</div>"
+        f"<br>Concessione scarichi {label} {years}</div>"
     )
 
 
@@ -486,7 +486,7 @@ def html(notice, pages) -> str:
         f'<div class="note">{escape(CONTACT_NOTE)}</div><div class="notice-footer">{_whatsapp()}'
         '<div class="privacy"><strong>INFORMATIVA SUL TRATTAMENTO DEI DATI PERSONALI:</strong> '
         f"{escape(PRIVACY_NOTE)}</div></div>"
-        f'<div class="rev">Documento GAIA {notice.id}</div></section>'
+        f'<div class="rev">Documento GAIA {notice.id}</div>{_protocol(notice)}</section>'
         f'<section class="page legal"><h2>Comunicazioni per il Contribuente</h2>'
         f'<div class="legal-copy">{_texts(notice, pages, "notice_text")}'
         f"{_amounts(notice, pages)}{_texts(notice, pages, 'payment_text')}</div></section>"
