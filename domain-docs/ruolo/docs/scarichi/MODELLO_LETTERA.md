@@ -32,6 +32,13 @@ ogni blocco `{firma}`: non va scritta nei testi dell'annualità. Vale per nuovi 
 bozze ridisegnate e nuove copie per destinatario; i definitivi già emessi conservano il
 PDF congelato.
 
+Dalla versione `scarichi-7` la fascia del titolo porta anche il protocollo, «Prot. n. …»,
+con il testo registrato (es. «15801 del 16/12/2026»). Il protocollo arriva dopo il
+definitivo: registrarlo o correggerlo ridisegna il PDF con lo stesso numero, destinatario
+e allegati. Il disegno usa i testi dell'annualità in vigore in quel momento. Un avviso già
+in invio o inviato via PEC/email, o presente in un lotto Poste, conserva il PDF spedito e
+si aggiorna solo il dato. Una PEC in bozza va rifatta («Riparti dal messaggio comune»).
+
 Dal 15/12/2026 un avviso al contribuente con un **secondo indirizzo** nella scheda
 stampa nel riquadro «Destinatario avviso» anche chi lo riceve a quell'indirizzo:
 - se il nome del secondo indirizzo termina con «(liquidatore)», sotto il nome della

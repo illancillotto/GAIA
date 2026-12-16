@@ -228,6 +228,11 @@ def others(db: Session, notice: ScarichiNotice) -> list[document.Other]:
 def _render(db: Session, notice: ScarichiNotice) -> None:
     """Every drawing reads the active holder: the final one freezes it with the notice."""
     holders.stamp(db, notice)
+    _draw(db, notice)
+
+
+def _draw(db: Session, notice: ScarichiNotice) -> None:
+    """The PDF with the recipient already on the notice, as a frozen one needs."""
     box = () if notice.recipient else recipient_box.lines(db, notice.tax_code)
     drawn = document.Addressed(notice, others(db, notice), box)
     notice.pdf = document.render(drawn, pages(db, notice))
@@ -358,10 +363,31 @@ def _refresh_undispatched(db: Session, notice: ScarichiNotice) -> None:
         raise Conflict("Avviso già in invio o inviato via PEC/email: annullamento non consentito")
 
 
+def _departed(db: Session, notice: ScarichiNotice) -> bool:
+    """Its PEC or email may be with the provider, or its letter is in a Poste lot."""
+    try:
+        _refresh_undispatched(db, notice)
+        poste_dispatch_scarichi.cancel_guard(db, notice.id)
+    except Conflict:
+        return True
+    return False
+
+
+def _print_protocol(db: Session, notice: ScarichiNotice, reference: str) -> None:
+    """The PDF shows the protocol; one that has left stays as it was sent."""
+    if notice.protocol_reference == reference:
+        return
+    departed = _departed(db, notice)
+    notice.protocol_reference = reference
+    if not departed:
+        notice.template_version = document.version(document.layout(notice))
+        _draw(db, notice)
+
+
 def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) -> dict:
     """Records a protocol number assigned elsewhere and enters the Notice Register.
 
-    The protocol can be corrected later; the Register entry is created only once.
+    It is printed on the PDF and can be corrected; the Register entry is created only once.
     """
     notice = require(db, ScarichiNotice, notice_id, "Avviso")
     positions = _positions(db, notice_id)
@@ -370,8 +396,8 @@ def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) ->
     db.refresh(notice)
     if notice.status != "final":
         raise Conflict("Il protocollo si registra solo su un avviso definitivo")
-    before = {"protocol_reference": notice.protocol_reference}
-    notice.protocol_reference = reference
+    before = fields(notice, "protocol_reference", "sha256")
+    _print_protocol(db, notice, reference)
     register.register(db, notice, positions, actor_id)
     audit(
         db,
@@ -380,7 +406,7 @@ def set_protocol(db: Session, notice_id: UUID, reference: str, actor_id: int) ->
         f"notice:{notice.id}",
         year=positions[-1].year,
         before=before,
-        after={"protocol_reference": reference},
+        after=fields(notice, "protocol_reference", "sha256"),
     )
     db.flush()
     return describe(db, notice)

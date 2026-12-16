@@ -152,6 +152,15 @@ def test_lot_ships_one_a4_document_and_blocks_cancellation(office):
     assert second["title"] == "Senza mappe" and not second["postal_options"]["include_maps"]
 
 
+def test_a_notice_in_a_poste_lot_keeps_its_pdf_when_the_protocol_is_corrected(office):
+    notice_id = _notice(office)
+    office.call("POST", "/poste/lots", json={"notice_ids": [notice_id]})
+    with office.session() as db:
+        before = db.get(ScarichiNotice, UUID(notice_id)).sha256
+    after = office.call("PUT", f"/notices/{notice_id}/protocol", json={"reference": "9/2026"})
+    assert after["protocol_reference"] == "9/2026" and after["sha256"] == before
+
+
 def test_only_final_protocolled_notices_with_a_chosen_account(office):
     call = office.call
     draft = call(
