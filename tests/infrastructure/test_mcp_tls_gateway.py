@@ -37,6 +37,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 class EchoHandler(BaseHTTPRequestHandler):
     def respond(self):
+        if self.path.startswith("/catasto/particelle?"):
+            # Same Location FastAPI builds for a route registered with a trailing slash.
+            self.send_response(307)
+            self.send_header("Location", "http://%s%s" % (self.headers["Host"], self.path.replace("?", "/?", 1)))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         source = {3000: "frontend", 8000: "backend", 8769: "connector", 3001: "tiles"}[self.server.server_port]
         status = 401 if source == "connector" and self.path == "/api/wiki/mcp/connector/data" and not self.headers.get("Authorization") else 200
@@ -255,6 +262,17 @@ def test_existing_http_routing_remains_available(gateway, path, source, upstream
         upstream_path,
         "http",
     )
+
+
+@pytest.mark.parametrize("secure", [False, True], ids=["tls-ends-upstream", "tls-ends-here"])
+def test_backend_redirects_keep_the_browser_scheme(tls_gateway, secure):
+    """On the CED TLS ends on the host nginx: here the request is plain HTTP, so an
+    absolute Location would send an HTTPS page to http:// and the browser blocks it."""
+    with tls_gateway.request(
+        "/api/catasto/particelle?limit=200", secure=secure, headers={"Host": "gaia.lan"}
+    ) as response:
+        assert response.status == 307
+        assert response.headers["Location"] == "/api/catasto/particelle/?limit=200"
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])

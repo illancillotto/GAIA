@@ -75,6 +75,10 @@ il client utilizzato.
 
 - `nginx/server-routes.conf` condivide il routing GAIA tra HTTP e HTTPS;
   `X-Forwarded-Proto` conserva lo schema effettivo per backend e frontend.
+- I redirect del backend sotto `/api/` (per esempio il `307` di FastAPI per la
+  barra finale) escono con `Location` relativa: sul CED il TLS termina sull'Nginx
+  host, quindi un URL assoluto costruito con `$scheme` sarebbe `http://` e il
+  browser lo bloccherebbe da una pagina HTTPS.
 - Il server TLS include le route OAuth/Data allowlisted, prima del routing
   `/api/` generale: il connector riceve il path completo, senza rewrite.
 - Il listener `8769` rimane interno a Docker. Rate limit, body 64 KiB,

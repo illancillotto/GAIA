@@ -297,7 +297,7 @@ test("catasto meter readings detail validates warning reading with confirmation"
 test("catasto meter readings import page validates and imports workbook", async ({ page }) => {
   await loginAsAdmin(page);
 
-  await page.route("**/api/catasto/distretti", async (route) => {
+  await page.route("**/api/catasto/distretti/", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",

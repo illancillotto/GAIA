@@ -672,7 +672,7 @@ export async function catastoGetImportReport(
 }
 
 export async function catastoListDistretti(token: string): Promise<CatDistretto[]> {
-  return request<CatDistretto[]>("/catasto/distretti", {
+  return request<CatDistretto[]>("/catasto/distretti/", {
     headers: authHeaders(token),
   });
 }
@@ -802,7 +802,7 @@ export async function catastoListParticelle(
   if (filters?.limit != null) query.set("limit", String(filters.limit));
   const suffix = query.toString() ? `?${query.toString()}` : "";
 
-  return request<CatParticella[]>(`/catasto/particelle${suffix}`, {
+  return request<CatParticella[]>(`/catasto/particelle/${suffix}`, {
     headers: authHeaders(token),
   });
 }
@@ -875,7 +875,7 @@ export async function catastoListAnomalie(
   if (params?.pageSize != null) query.set("page_size", String(params.pageSize));
   const suffix = query.toString() ? `?${query.toString()}` : "";
 
-  return request<CatAnomaliaListResponse>(`/catasto/anomalie${suffix}`, {
+  return request<CatAnomaliaListResponse>(`/catasto/anomalie/${suffix}`, {
     headers: authHeaders(token),
   });
 }
@@ -1093,7 +1093,7 @@ export async function catastoGetParticellaAnomalie(
 }
 
 export async function catastoListSchemi(token: string): Promise<CatSchemaContributo[]> {
-  return request<CatSchemaContributo[]>("/catasto/schemi", {
+  return request<CatSchemaContributo[]>("/catasto/schemi/", {
     headers: authHeaders(token),
   });
 }
