@@ -19,7 +19,7 @@ export function usePecDraft(token: string, onChange: () => void) {
   const write = (notice: ScarichiNotice) => void command.run(() => create(notice));
   const open = (notice: ScarichiNotice, row: DispatchRow | undefined) => {
     setMessage(null);
-    const current = row?.message?.state === "failed" ? null : row?.message;
+    const current = row?.message?.state === "failed" || row?.rewritable ? null : row?.message;
     if (current) load(current.id);
     // A main PEC still to decide or missing is not written: the additional ones may still leave.
     else if (notice.protocol_reference && !row?.blocker) write(notice);

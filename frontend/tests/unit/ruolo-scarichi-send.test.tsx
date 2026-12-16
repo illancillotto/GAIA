@@ -68,6 +68,8 @@ describe("stato dell'invio", () => {
     [dispatch("a", { message: { id: "m", state: "failed" } }), {}, "Invio non riuscito", true],
     [dispatch("a", { message: { id: "m", state: "delivered" } }), {}, "PEC consegnata", false],
     [dispatch("a", { message: { id: "m", state: "altro" } }), {}, "altro", false],
+    [dispatch("a", { message: { id: "m", state: "not_delivered" } }), {}, "PEC non consegnata", false],
+    [dispatch("a", { message: { id: "m", state: "not_delivered" }, rewritable: true }), {}, "PEC non consegnata", true],
     [dispatch("a", { poste: "sent" }), {}, "Raccomandata inviata", false],
     [dispatch("a", { poste: "draft_created" }), {}, "Raccomandata in preparazione", false],
     [dispatch("a", { blocker: "diverse" }), {}, "PEC da decidere", false],
@@ -187,6 +189,17 @@ describe("Invio", () => {
     await waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/b/pec", { channel: "pec" }));
   });
 
+  it("writes again a PEC that came back, once the address is corrected", async () => {
+    overview.items = [dispatch("a", { message: { id: "m-old", state: "not_delivered" }, rewritable: true })];
+    items = [notice("a", "Abate")];
+    show();
+    expect(await screen.findByText(/L'indirizzo è stato corretto/)).toBeInTheDocument();
+    await openFirst();
+    expect(await screen.findByText("a@pec.example.org")).toBeInTheDocument();
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "POST", "/notices/a/pec", { channel: "pec" });
+    expect(comm.communications).not.toHaveBeenCalled();
+  });
+
   it("never shows under a notice the message of another one", async () => {
     api.sendScarichi.mockResolvedValue(message("b"));
     show();
@@ -231,6 +244,7 @@ describe("a che punto è l'invio", () => {
     [dispatch("a", { message: { id: "m", state: "delivered" } }), {}, "sent"],
     [dispatch("a", { poste: "sent" }), {}, "sent"],
     [dispatch("a", { message: { id: "m", state: "not_delivered" } }), {}, "check"],
+    [dispatch("a", { message: { id: "m", state: "not_delivered" }, rewritable: true }), {}, "todo"],
     [dispatch("a", { message: { id: "m", state: "uncertain" } }), {}, "check"],
     [dispatch("a", { poste: "draft_created" }), {}, "post"],
     [dispatch("a", { blocker: "manca" }), { review: { ...REVIEW, pec: null } }, "post"],

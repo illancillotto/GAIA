@@ -93,7 +93,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /notices/{id}/pec/test` | approve | PEC di prova reale: `{account_id, recipient, expected_preview_fingerprint, idempotency_key}`; 201 con la prova accodata, la stessa chiave con la stessa richiesta restituisce la stessa prova, con richiesta diversa 409 |
 | `GET /notices/{id}/pec/tests` | approve | Prove dell'avviso, dalla più recente: data, autore, account, destinatario, stato e codice d'errore |
 | `GET /notices/{id}/pec/tests/{test_id}` | approve | Una prova con le ricevute (`receipts`, `pending`) |
-| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC principale non annullata, ultima raccomandata, motivo che blocca la PEC, `extras` (PEC aggiuntive attive con l'ultimo messaggio) |
+| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC principale non annullata, ultima raccomandata, motivo che blocca la PEC, `extras` (PEC aggiuntive attive con l'ultimo messaggio), `rewritable` (PEC respinta e indirizzo corretto) |
 | `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
 
@@ -208,6 +208,26 @@ ricevuta, le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
 stato di notifica del Registro. `extras` elenca le PEC aggiuntive attive con
 l'ultimo messaggio non annullato (`id`, `state`) ed `extras_missing` quante sono
 ancora da scrivere (nessun messaggio o ultimo fallito).
+
+## PEC principale non consegnata
+
+Quando il gestore respinge la PEC principale (ad esempio «indirizzo non valido») si può
+scriverne una nuova, ma solo dopo aver corretto l'indirizzo del contribuente
+(`undelivered.py`). Regole:
+
+- la PEC conta come respinta se è `not_delivered`, oppure se è inviata o accettata e tra le
+  ricevute c'è una mancata consegna e nessuna consegna. Finché la firma delle ricevute non
+  è verificata lo stato del messaggio resta `submitted`: la ricevuta è un indizio che abilita
+  solo la riscrittura e non produce prove né notifiche nel Registro;
+- `GET /dispatch` la riporta come `not_delivered` con `rewritable`: `false` finché
+  l'indirizzo è lo stesso (gruppo «Da verificare»), `true` quando è diverso (gruppo «Da
+  inviare con PEC», pulsante «Scrivi PEC»);
+- la nuova bozza libera la prenotazione (`active_key`) della vecchia, che conserva stato,
+  ricevute e PDF; l'evento `undelivered_rewritten` le collega;
+- la nuova PEC passa dalla solita lettura, approvazione e conferma: nulla parte da solo;
+- le PEC aggiuntive non cambiano: si ritira l'indirizzo e se ne registra un altro.
+
+Correggere l'indirizzo non ridisegna il PDF definitivo, che è già stato spedito.
 
 ## PEC aggiuntive
 
