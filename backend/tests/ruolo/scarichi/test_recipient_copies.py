@@ -281,7 +281,7 @@ def test_copies_ship_under_their_own_name_and_the_original_is_retired(shipping):
             notice.notice_number, poste.recipient(db, notice)
         )
         row = db.scalar(select(PosteDispatchItem).where(PosteDispatchItem.id == UUID(letter["id"])))
-        assert row.shipment_name == row.active_key == expected
+        assert row.shipment_name == row.active_key == expected.replace("GAIA ", "GAIA SCARICHI ")
         assert row.active_source_key == f"scarichi:{expected.removeprefix('GAIA ')}"
         assert poste.original_pending(db, notice) is False
 
