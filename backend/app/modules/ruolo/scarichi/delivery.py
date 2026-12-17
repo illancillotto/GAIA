@@ -7,12 +7,13 @@ final notice are sent instead of their original, without additional PECs.
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.communications import modes, outbox, registry, scarichi_source, store
 from app.modules.communications.models import (
     CommunicationAccount,
+    CommunicationAttempt,
     CommunicationEvent,
     CommunicationMessage,
     CommunicationReceipt,
@@ -42,6 +43,12 @@ def _latest(db: Session, model, *conditions):
     return db.scalar(query.limit(1))
 
 
+def _receipt(value: CommunicationReceipt | None) -> dict | None:
+    if value is None:
+        return None
+    return {"kind": value.kind, "at": plain(value.occurred_at or value.created_at)}
+
+
 def _message(db: Session, value: CommunicationMessage) -> dict:
     event = _latest(db, CommunicationEvent, CommunicationEvent.aggregate_id == value.id)
     receipt = _latest(db, CommunicationReceipt, CommunicationReceipt.message_id == value.id)
@@ -49,15 +56,12 @@ def _message(db: Session, value: CommunicationMessage) -> dict:
         "id": str(value.id),
         "channel": value.channel,
         "state": value.state,
+        "outcome": undelivered.outcome(db, value),
         "recipient": value.recipient,
         "version": value.version,
         "created_at": plain(value.created_at),
         "last_event": {"kind": event.kind, "at": plain(event.created_at)} if event else None,
-        "last_receipt": (
-            {"kind": receipt.kind, "at": plain(receipt.occurred_at or receipt.created_at)}
-            if receipt
-            else None
-        ),
+        "last_receipt": _receipt(receipt),
     }
 
 
@@ -90,6 +94,20 @@ def _pec_state(db: Session, notice) -> dict:
         return {**found, "recipient": None, "blocker": str(exc)}
 
 
+def _sending(db: Session, value: CommunicationMessage) -> dict:
+    """A PEC as the list of the notices shows it; «unverified»: told by an unsigned receipt."""
+    attempt = CommunicationAttempt
+    state = undelivered.outcome(db, value)
+    sent_at = db.scalar(select(func.max(attempt.created_at)).where(attempt.message_id == value.id))
+    return {
+        "id": str(value.id),
+        "state": state,
+        "unverified": state != value.state,
+        "recipient": value.recipient,
+        "sent_at": plain(sent_at),
+    }
+
+
 def _extras(db: Session, notice, messages) -> list[dict]:
     """Each active additional PEC with its latest message: evidence beside the notice PEC.
 
@@ -101,7 +119,7 @@ def _extras(db: Session, notice, messages) -> list[dict]:
     items = []
     for extra in extra_pecs.active(db, notice.tax_code):
         own = [row for row in sent if row.recipient.strip().lower() == extra.address]
-        last = {"id": str(own[-1].id), "state": own[-1].state} if own else None
+        last = _sending(db, own[-1]) if own else None
         items.append(
             {"id": str(extra.id), "address": extra.address, "label": extra.label, "message": last}
         )
@@ -151,9 +169,8 @@ def _main(db: Session, notice, messages) -> dict:
     if not messages:
         return {"message": None, "rewritable": False}
     last = messages[-1]
-    state = "not_delivered" if undelivered.refused(db, last) else last.state
     return {
-        "message": {"id": str(last.id), "state": state},
+        "message": _sending(db, last),
         "rewritable": undelivered.rewritable(db, notice, last),
     }
 
@@ -166,11 +183,14 @@ def _outcome(db: Session, notice: ScarichiNotice) -> dict:
         for row in rows
         if row.channel == "pec" and row.purpose != ADDITIONAL and row.state != "cancelled"
     ]
-    poste = [row["status"] for row in _poste(db, notice.id) if row["status"] != "cancelled"]
+    poste = [row for row in _poste(db, notice.id) if row["status"] != "cancelled"]
+    last = poste[-1] if poste else {}
     return {
         "notice_id": str(notice.id),
         **_main(db, notice, messages),
-        "poste": poste[-1] if poste else None,
+        "poste": last.get("status"),
+        "poste_sent_at": last.get("sent_at"),
+        "poste_tracking": last.get("tracking_number"),
         "blocker": _pec_state(db, notice)["blocker"],
         "extras": _extras(db, notice, rows),
     }

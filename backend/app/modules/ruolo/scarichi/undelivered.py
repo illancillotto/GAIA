@@ -13,17 +13,25 @@ from app.modules.communications.models import CommunicationEvent, CommunicationM
 from app.modules.communications.policy import Conflict
 from app.modules.communications.receipt_details import PENDING_EVENT
 
+# What a receipt tells, from the strongest: a delivery is never undone by a later refusal.
+OUTCOMES = ("delivered", "not_delivered", "accepted")
 
-def refused(db: Session, message: CommunicationMessage) -> bool:
-    """Not delivered, by a verified receipt or by one still to verify."""
+
+def outcome(db: Session, message: CommunicationMessage) -> str:
+    """The state to read: receipts still to verify tell it before the evidence does."""
     if message.state not in ("submitted", "accepted"):
-        return message.state == "not_delivered"
+        return message.state
     kinds = db.scalars(
         select(CommunicationEvent.detail["receipt_kind"].as_string()).where(
             CommunicationEvent.aggregate_id == message.id, CommunicationEvent.kind == PENDING_EVENT
         )
     ).all()
-    return "not_delivered" in kinds and "delivered" not in kinds
+    return next((kind for kind in OUTCOMES if kind in kinds), message.state)
+
+
+def refused(db: Session, message: CommunicationMessage) -> bool:
+    """Not delivered, by a verified receipt or by one still to verify."""
+    return outcome(db, message) == "not_delivered"
 
 
 def rewritable(db: Session, notice, message: CommunicationMessage) -> bool:

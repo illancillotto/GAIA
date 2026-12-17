@@ -92,7 +92,7 @@ ruolo: paragrafi tematici con titolo in grassetto («Informazioni di carattere
 generale.», «Regolamento degli scarichi.», «Informazioni sul tributo.»,
 «Censimento degli scarichi.», «Autorizzazione degli scarichi.», «Determinazione
 del tributo.»), senza saluto iniziale. Se il testo dovesse passare alla pagina
-successiva, questa conserva i margini. La procedura guidata «Prepara gli avvisi»
+successiva, questa conserva i margini. La procedura guidata «Prepara nuovi avvisi»
 salva lo stesso testo su tutti gli anni scelti, così ogni avviso stampa quel testo
 qualunque sia il suo anno più recente.
 

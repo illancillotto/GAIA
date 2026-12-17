@@ -39,6 +39,8 @@ const MATRIX = { years: [2023, 2024], items: [
 const NOTICE = { id: "n1", tax_code: PAYER.tax_code, name: PAYER.name, total: "1080", status: "draft", sha256: "x", protocol_reference: null as string | null, cancel_reason: null as string | null, positions: [{ year: 2023, amount: "1" }, { year: 2024, amount: "2" }] };
 const NOTICES = { items: [NOTICE, { ...NOTICE, id: "n2", status: "final", protocol_reference: "1/2026" }, { ...NOTICE, id: "n3", status: "cancelled", cancel_reason: "errore" }] };
 
+const DISPATCH = { message_saved: true, items: [{ notice_id: "n2", message: { id: "m2", state: "delivered" }, poste: null, blocker: null }] };
+
 let responses: Record<string, unknown>;
 
 function grant(...keys: string[]) {
@@ -51,7 +53,7 @@ beforeEach(() => {
     "/years": { items: [YEAR] }, "/years/2024": DETAIL, "/imports/i1": PREVIEW, "/years/2024/areas": AREAS, "/years/2024/audit": { items: [{ id: 1, action: "update", entity: "year", before: { amount: "1" }, after: { amount: "2" }, reason: "rettifica", actor_id: 1, created_at: "2026-12-01T10:00:00Z" }] },
     "/runs/r2": RUN, "/runs/r1": { ...RUN, ...RUNS[1], reconciliation: null }, "/runs/r2/compare/r1": { items: [
       { tax_code: "1", name: "A", amount: "2", previous: "1", difference: "1", variation: "100.5", flagged: true }, { tax_code: "2", name: "B", amount: "2", previous: "0", difference: "2", variation: null, flagged: false },
-    ] }, "/matrix": MATRIX, "/notices": NOTICES,
+    ] }, "/matrix": MATRIX, "/notices": NOTICES, "/dispatch": DISPATCH,
   };
   api.readScarichi.mockImplementation(async (_token: string, path: string) => {
     const value = responses[path.split("?")[0]];
@@ -62,15 +64,20 @@ beforeEach(() => {
   api.downloadScarichi.mockResolvedValue(undefined);
 });
 
-function showYears() {
+function showData() {
   render(<ScarichiPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "Gestione dati" }));
+  fireEvent.click(screen.getByRole("button", { name: "Riparto e dati" }));
+}
+
+async function showYears(view = "Annualità") {
+  showData();
+  fireEvent.click(await screen.findByRole("tab", { name: view }));
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 async function openYear(view?: string) {
-  showYears();
+  await showYears();
   fireEvent.click(await screen.findByRole("button", { name: "2024" }));
   await screen.findByRole("tablist", { name: "Dettaglio 2024" });
   if (view) fireEvent.click(screen.getByRole("tab", { name: view }));
@@ -100,12 +107,12 @@ describe("access", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("non autorizzato");
   });
 
-  it("keeps the source data to those who approve", () => {
+  it("keeps the source data to those who approve", async () => {
     for (const keys of [["view"], ["view", "manage"]]) {
       grant(...keys);
-      render(<ScarichiPage />);
-      const tabs = within(screen.getByRole("tablist", { name: "Sezioni scarichi" })).getAllByRole("tab");
-      expect(tabs.map((tab) => tab.textContent)).toEqual(["Prepara gli avvisi", "Riparto", "Avvisi"]);
+      showData();
+      const tabs = within(await screen.findByRole("tablist", { name: "Riparto e dati" })).getAllByRole("tab");
+      expect(tabs.map((tab) => tab.textContent)).toEqual(["Riparto"]);
       cleanup();
     }
   });
@@ -132,7 +139,7 @@ describe("access", () => {
 describe("years", () => {
   it("creates and calculates years, reporting each outcome", async () => {
     responses["/years"] = { items: [YEAR, { ...YEAR, year: 2023, closed: true, held: 0, approved_run_id: "x", notices_cleared: true }, { ...YEAR, year: 1998, amount: null, runs: [] }] };
-    showYears();
+    await showYears();
     expect(await screen.findByText("Non calcolato")).toBeInTheDocument();
     const box = screen.getByLabelText("Seleziona 2024");
     fireEvent.click(box); fireEvent.click(box); fireEvent.click(box);
@@ -148,24 +155,63 @@ describe("years", () => {
     await sent("POST", "/years", { year: 2031 });
   });
 
-  it("opens on the guided preparation of the notices", async () => {
+  it("opens on the practices and comes back to them from every other page", async () => {
+    api.sendScarichi.mockResolvedValue({ years: [2024], layout: "cumulative", items: [], skipped: [] });
     render(<ScarichiPage />);
-    expect(screen.getByRole("tab", { name: "Prepara gli avvisi" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("region", { name: "Prepara gli avvisi" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /Da inviare/, selected: true })).toBeInTheDocument();
+    const back = () => fireEvent.click(screen.getByRole("button", { name: "← Torna alle pratiche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepara nuovi avvisi" }));
+    expect(screen.getByText("Carico le annualità…")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quali anni chiedere" })).toBeInTheDocument();
+    back();
+    fireEvent.click(await screen.findByRole("button", { name: "Controlla e conferma" }));
+    expect(await screen.findByRole("heading", { name: "Controlla e conferma" })).toBeInTheDocument();
+    back();
+    expect(await screen.findByRole("region", { name: "Pratiche degli scarichi" })).toBeInTheDocument();
+  });
+
+  it("goes back to the practices at the end of the preparation", async () => {
+    responses["/years"] = { items: [{ ...YEAR, approved_run_id: "r1" }] };
+    responses["/notices"] = { items: [NOTICES.items[1]] };
+    api.sendScarichi.mockResolvedValue({ years: [2024], layout: "cumulative", items: [], skipped: [] });
+    render(<ScarichiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Prepara nuovi avvisi" }));
+    fireEvent.click(await screen.findByRole("button", { name: "3. Controlla e conferma" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Vai alle pratiche da inviare" }));
+    expect(await screen.findByRole("tab", { name: /Inviate/, selected: true })).toBeInTheDocument();
+  });
+
+  it("tells beside each year how many notices have left", async () => {
+    responses["/years"] = { items: [YEAR, { ...YEAR, year: 2022, notices_cleared: true }, { ...YEAR, year: 2025 }] };
+    await showYears();
+    const row = (year: string) => screen.getByRole("button", { name: year }).closest("tr");
+    await waitFor(() => expect(row("2024")).toHaveTextContent("1 inviati · 1 da inviare"));
+    expect(row("2022")).toHaveTextContent("Nessuno, autorizzati");
+    expect(row("2025")).toHaveTextContent("Non autorizzati");
+  });
+
+  it("opens on the recipients of the year when an address is to correct", async () => {
+    responses["/dispatch"] = { message_saved: true, items: [{ notice_id: "n2", message: { id: "m2", state: "not_delivered" }, poste: null, blocker: null }] };
+    responses["/years/2024/attachments"] = { items: [] };
+    responses["/years/2024/recipients"] = { pec_status: {}, items: [] };
+    render(<ScarichiPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Correggi indirizzo" }));
+    expect(await screen.findByRole("tab", { name: "Invii", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Destinatari 2024" })).toBeInTheDocument();
   });
 
   it("handles an empty archive and loading errors", async () => {
     responses["/years"] = { items: [] };
-    showYears();
+    await showYears();
     expect(await screen.findByText(/Nessuna annualità/)).toBeInTheDocument();
     cleanup();
     responses["/years"] = new Error("rete");
-    showYears();
+    showData();
     expect(await screen.findByRole("alert")).toHaveTextContent("rete");
     cleanup();
     responses["/years"] = { items: [YEAR] };
     responses["/years/2024"] = new Error("guasto");
-    showYears();
+    await showYears();
     fireEvent.click(await screen.findByRole("button", { name: "2024" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("guasto");
   });
@@ -301,10 +347,9 @@ describe("year archive", () => {
   });
 });
 
-describe("positions and notices", () => {
+describe("positions", () => {
   it("shows every payer across the years, without preparing drafts", async () => {
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
+    await showYears("Posizioni pluriennali");
     expect(screen.getByText("Caricamento posizioni...")).toBeInTheDocument();
     expect(await screen.findByText("Bozza: riparto superato, da annullare e rigenerare")).toBeInTheDocument();
     expect(screen.getByText("Nessun riparto approvato", { exact: false })).toBeInTheDocument();
@@ -316,7 +361,7 @@ describe("positions and notices", () => {
 
   it("offers no import without the manage permission and reports a loading error", async () => {
     grant("view", "approve");
-    showYears();
+    await showYears();
     expect(await screen.findByRole("button", { name: "2024" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Calcola le annualità selezionate" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
@@ -324,8 +369,7 @@ describe("positions and notices", () => {
     expect(screen.queryByRole("group", { name: "Importi già richiesti" })).toBeNull();
     cleanup();
     responses["/matrix"] = new Error("rete");
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
+    await showYears("Posizioni pluriennali");
     expect(await screen.findByRole("alert")).toHaveTextContent("rete");
   });
 
@@ -334,8 +378,7 @@ describe("positions and notices", () => {
     const broken = { ...row, row: 3, tax_code: null, year: null, amount: null, name: null, status: "rejected", message: "Anno non valido" };
     const good = { sha256: "abc", total: "1234.5", counts: { valid: 1, equal: 0, conflict: 0, rejected: 0 }, rows: [row] };
     const file = new File(["x"], "importi.csv");
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Posizioni pluriennali" }));
+    await showYears("Posizioni pluriennali");
     const box = within(await screen.findByRole("group", { name: "Importi già richiesti" }));
     const input = box.getByLabelText("File degli importi (.xlsx o .csv)");
     fireEvent.click(box.getByRole("button", { name: "Scarica modello" }));
@@ -369,91 +412,6 @@ describe("positions and notices", () => {
     expect(await box.findByRole("status")).toHaveTextContent("Importi registrati: 1.");
     expect(api.uploadScarichi).toHaveBeenLastCalledWith("token", "/requested/confirm", file, { sha256: "abc" });
     expect(box.queryByRole("table")).toBeNull();
-  });
-
-  it("filters the notices by name, tax code, number, holder and protocol", async () => {
-    responses["/notices"] = { items: [
-      { ...NOTICE, id: "n1", name: "Società Àgricola Uno", tax_code: "01108440957", notice_number: "S-2026-0001" },
-      { ...NOTICE, id: "n2", name: "Tamoil Italia", tax_code: "00698550159", notice_number: null, protocol_reference: "77/2026", recipient_name: "Rossi Mario", recipient_tax_code: "RSSMRA80A01H501Z" },
-    ] };
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
-    const search = await screen.findByRole("searchbox", { name: "Cerca avviso" });
-    const rows = () => screen.getAllByRole("row").length - 1;
-    expect(rows()).toBe(2);
-    expect(screen.queryByText(/di 2 avvisi/)).toBeNull();
-    fireEvent.change(search, { target: { value: "societa agricola" } });
-    expect(rows()).toBe(1);
-    expect(screen.getByText("1 di 2 avvisi")).toBeInTheDocument();
-    for (const value of ["00698550159", "rossi", "rssmra80", "77/2026"]) {
-      fireEvent.change(search, { target: { value } });
-      expect(screen.getByText("Tamoil Italia")).toBeInTheDocument();
-      expect(screen.queryByText("Società Àgricola Uno")).toBeNull();
-    }
-    fireEvent.change(search, { target: { value: "s-2026-0001" } });
-    expect(screen.getByText("Società Àgricola Uno")).toBeInTheDocument();
-    fireEvent.change(search, { target: { value: "nessuno" } });
-    expect(screen.getByText("0 di 2 avvisi")).toBeInTheDocument();
-    fireEvent.change(search, { target: { value: "  " } });
-    expect(rows()).toBe(2);
-  });
-
-  it("keeps the cancelled notices out of the list until asked for", async () => {
-    responses["/notices"] = { items: [
-      { ...NOTICE, id: "n1", name: "Attivo Uno", status: "final", notice_number: "S-1" },
-      { ...NOTICE, id: "n2", name: "Vecchio Due", status: "cancelled", cancel_reason: "rifatto" },
-    ] };
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
-    const search = await screen.findByRole("searchbox", { name: "Cerca avviso" });
-    expect(screen.getByText("Attivo Uno")).toBeInTheDocument();
-    expect(screen.queryByText("Vecchio Due")).toBeNull();
-    fireEvent.change(search, { target: { value: "vecchio" } });
-    expect(screen.getByText("0 di 1 avvisi")).toBeInTheDocument();
-    const toggle = screen.getByRole("button", { name: "Mostra annullati (1)" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(toggle);
-    expect(screen.getByText("Vecchio Due")).toBeInTheDocument();
-    expect(screen.getByText("1 di 2 avvisi")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Nascondi annullati (1)" }));
-    expect(screen.queryByText("Vecchio Due")).toBeNull();
-  });
-
-  it("shows no toggle when nothing was cancelled", async () => {
-    responses["/notices"] = { items: [{ ...NOTICE, id: "n1", status: "final" }] };
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
-    await screen.findByRole("searchbox", { name: "Cerca avviso" });
-    expect(screen.queryByRole("button", { name: /annullati/ })).toBeNull();
-  });
-
-  it("finalizes, records the protocol, cancels and downloads", async () => {
-    showYears();
-    fireEvent.click(screen.getByRole("tab", { name: "Avvisi" }));
-    await screen.findByText("1/2026");
-    await confirm("Rendi definitivo");
-    await sent("POST", "/notices/n1/finalize", { reason: "motivo" });
-    await confirm("Registra protocollo", "2/2026", "Numero e data");
-    await sent("PUT", "/notices/n2/protocol", { reference: "2/2026" });
-    await confirm("Annulla avviso");
-    await sent("POST", "/notices/n1/cancel", { reason: "motivo" });
-    fireEvent.click(screen.getAllByRole("button", { name: "PDF" })[0]);
-    await waitFor(() => expect(api.downloadScarichi).toHaveBeenCalledWith("token", "/notices/n1/pdf", "scarichi_80000000011_Comune_Finto.pdf"));
-    const pratiche = screen.getAllByRole("button", { name: "Scarica pratica" });
-    expect(pratiche).toHaveLength(2);
-    api.downloadScarichi.mockRejectedValueOnce(new Error("Documento alterato"));
-    fireEvent.click(pratiche[0]);
-    expect(await screen.findByText("Documento alterato")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Scarica pratica" })[0]).toBeEnabled());
-    fireEvent.click(screen.getAllByRole("button", { name: "Scarica pratica" })[1]);
-    await waitFor(() => expect(api.downloadScarichi).toHaveBeenCalledWith("token", "/notices/n2/documents.zip", `avviso_BOZZA_${PAYER.tax_code}_Comune_Finto.zip`, undefined));
-    const archive = screen.getByRole("button", { name: "Scarica ZIP solo PDF (2)" });
-    expect(archive).toHaveAttribute("title", expect.stringContaining("senza allegati"));
-    await waitFor(() => expect(archive).toBeEnabled());
-    fireEvent.click(archive);
-    await waitFor(() => expect(api.downloadScarichi).toHaveBeenCalledWith("token", "/notices/archive", "avvisi_scarichi.zip", ["n1", "n2"]));
-    fireEvent.click(screen.getByRole("button", { name: "Aggiorna le bozze" }));
-    await sent("POST", "/notices/refresh-drafts", {});
   });
 });
 

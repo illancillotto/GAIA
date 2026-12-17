@@ -10,10 +10,10 @@ import { ReviewedList } from "./reviewed-list";
 import { ErrorNote, euro, message, ReasonButton, useCommand, type Access } from "./shared";
 import type { Nav } from "./wizard-texts";
 
-const WHY = "Procedura guidata «Prepara gli avvisi»";
+const WHY = "Procedura guidata «Prepara nuovi avvisi»";
 type Progress = { label: string; done: number; total: number; errors: string[] };
 
-/** One request per item, so that a single failure does not stop the others. */
+/** One request per item, so that a single failure does not stop the others; tells whether all went well. */
 async function each<T>(items: T[], label: string, action: (item: T) => Promise<unknown>, name: (item: T) => string, show: (progress: Progress) => void) {
   const progress: Progress = { label, done: 0, total: items.length, errors: [] };
   for (const item of items) {
@@ -21,6 +21,7 @@ async function each<T>(items: T[], label: string, action: (item: T) => Promise<u
     progress.done += 1;
     show({ ...progress, errors: [...progress.errors] });
   }
+  return progress.errors.length === 0;
 }
 
 function ProgressNote({ progress }: { progress: Progress | null }) {
@@ -72,10 +73,11 @@ export function ReviewStep({ access, years, chosen, notices, revision, onChange,
   // The first time nothing is confirmed until every draft exists; later one notice may stay out on purpose.
   const waiting = finals.length === 0 && (todo.length > 0 || (!plan && !error));
 
-  const create = () => void command.run(() => each(todo, "Bozze create", (item) => sendScarichi(access.token, "POST", "/notices", { tax_code: item.tax_code, years: item.years, layout: "cumulative" }), (item) => item.name, setProgress));
+  const create = () => void command.run(async () => void await each(todo, "Bozze create", (item) => sendScarichi(access.token, "POST", "/notices", { tax_code: item.tax_code, years: item.years, layout: "cumulative" }), (item) => item.name, setProgress));
   const confirm = () => void command.run(async () => {
     for (const year of pending) await sendScarichi(access.token, "PUT", `/years/${year}/clearance`, { cleared: true, note: `Emissione autorizzata: ${WHY}` });
-    await each(drafts, "Avvisi confermati", (notice) => sendScarichi(access.token, "POST", `/notices/${notice.id}/finalize`, { reason: WHY }), (notice) => notice.name, setProgress);
+    // All confirmed: what is left to do is in the practices to send.
+    if (await each(drafts, "Avvisi confermati", (notice) => sendScarichi(access.token, "POST", `/notices/${notice.id}/finalize`, { reason: WHY }), (notice) => notice.name, setProgress)) nav.next();
   });
   const redo = (notice: ScarichiNotice, reason: string) => void command.run(async () => {
     await sendScarichi(access.token, "POST", `/notices/${notice.id}/cancel`, { reason });
@@ -95,7 +97,7 @@ export function ReviewStep({ access, years, chosen, notices, revision, onChange,
     </>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="btn-secondary" onClick={nav.back}>Indietro</button>
-      <button type="button" className={drafts.length > 0 ? "btn-secondary" : "btn-primary"} disabled={command.busy || finals.length === 0} onClick={nav.next}>Vai all&apos;invio</button>
+      <button type="button" className={drafts.length > 0 ? "btn-secondary" : "btn-primary"} disabled={command.busy || finals.length === 0} onClick={nav.next}>Vai alle pratiche da inviare</button>
     </div>
     {finals.length > 0 && <details>
       <summary className="cursor-pointer font-semibold">Avvisi confermati ({finals.length})</summary>

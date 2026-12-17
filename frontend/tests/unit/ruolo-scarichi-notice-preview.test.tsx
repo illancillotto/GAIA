@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NoticesPanel } from "@/components/ruolo/scarichi/notices-panel";
+import { Practices } from "@/components/ruolo/scarichi/practices";
 import type { NoticeCheck } from "@/types/ruolo-scarichi";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), downloadScarichi: vi.fn(), previewScarichi: vi.fn(), readScarichiPdf: vi.fn() }));
@@ -22,16 +22,16 @@ beforeEach(() => {
     { ...NOTICE, id: "n2", name: "Ditta (prova)", status: "final", notice_number: "2024000001", review: { ...REVIEW, category: null, subject_id: null, checks: [HOLD, { ...HOLD, message: "2024: riesame" }, TEXT] } },
     { ...NOTICE, id: "n3", name: "Ente (prova)", review: undefined },
   ];
-  api.readScarichi.mockImplementation(async () => ({ items }));
+  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/notices" ? { items } : { message_saved: true, items: [{ notice_id: "n2", message: null, poste: null, blocker: null }] }));
   api.readScarichiPdf.mockResolvedValue(new Blob());
   URL.createObjectURL = vi.fn(() => "blob:avviso");
   URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const panel = (revision = 0) => <NoticesPanel access={VIEWER} revision={revision} onChange={vi.fn()} />;
+const panel = (revision = 0) => <Practices access={VIEWER} revision={revision} onChange={vi.fn()} nav={{ prepare: vi.fn(), drafts: vi.fn(), data: vi.fn(), fix: vi.fn() }} />;
 async function open(position = 0) {
-  fireEvent.click((await screen.findAllByRole("button", { name: "Anteprima" }))[position]);
+  fireEvent.click((await screen.findAllByTitle("Apri l'anteprima dell'avviso"))[position]);
   return screen.getByRole("dialog");
 }
 

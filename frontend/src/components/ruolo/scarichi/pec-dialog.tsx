@@ -79,7 +79,7 @@ function PecComposer({ token, notice, message, extra, draft, onDirty, onSent }: 
     <div className="min-w-0 flex-1 bg-[#f4f7f5] p-3 lg:overflow-auto"><ComposerAttachments token={token} message={message} canReview onRender={composer.onRender} /></div>
     <aside aria-label="Messaggio PEC" className="space-y-3 p-4 lg:w-[30rem] lg:overflow-auto">
       <p className="text-sm"><span className="block text-xs text-slate-500">Da</span>{message.sender}</p>
-      <p className="break-words text-sm"><span className="block text-xs text-slate-500">A (si cambia in Gestione dati, scheda Invii)</span><strong>{message.recipient}</strong></p>
+      <p className="break-words text-sm"><span className="block text-xs text-slate-500">A (si cambia in Riparto e dati, Annualità, scheda Invii)</span><strong>{message.recipient}</strong></p>
       <fieldset disabled={!editable || busy} className="space-y-3">
         <label className="block text-sm">Oggetto<input className="mt-1 w-full rounded-lg border p-2" maxLength={250} value={form.subject} onChange={(event) => composer.change("subject", event.target.value)} /></label>
         <MessageBodyEditor value={form.body} subject={form.subject} rows={14} onChange={(body) => composer.change("body", body)} />

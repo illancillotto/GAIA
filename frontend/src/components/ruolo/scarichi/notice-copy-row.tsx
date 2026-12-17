@@ -13,11 +13,6 @@ export function CopyBadge({ notice }: { notice: ScarichiNotice }) {
   return null;
 }
 
-/** The notice number; a copy sits indented under its original. */
-export function NoticeNumberCell({ notice }: { notice: ScarichiNotice }) {
-  return <td className={notice.copy_of_id ? "pl-6" : undefined}>{notice.notice_number ?? "—"}<CopyBadge notice={notice} /></td>;
-}
-
 /** «Modifica destinatario» on a final original: Utenze chooses the recipient of the copy. */
 export function RecipientCopyAction({ notice, access, command }: { notice: ScarichiNotice; access: Access; command: Command }) {
   const [open, setOpen] = useState(false);

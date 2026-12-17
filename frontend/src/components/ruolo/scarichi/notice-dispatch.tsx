@@ -6,6 +6,7 @@ import { useState, type ChangeEvent } from "react";
 import { previewScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { NoticeDelivery, ScarichiAttachment, ScarichiNotice } from "@/types/ruolo-scarichi";
 import { KINDS } from "./attachments-panel";
+import { messageLabel } from "./pec-status";
 import { message, useResource, type Command } from "./shared";
 
 export const UNAVAILABLE = "Funzione non ancora disponibile";
@@ -34,46 +35,36 @@ export function sendable(notice: ScarichiNotice): boolean {
   return inForce(notice) && Boolean(notice.protocol_reference);
 }
 
-type Channel = "pec" | "email";
 type Addresses = "primary" | "second" | "both";
 type LotOptions = { includeMaps: boolean; addresses: Addresses };
 const ADDRESSES: Record<Addresses, string> = { primary: "indirizzo dell'avviso", second: "secondo indirizzo", both: "entrambi gli indirizzi" };
 
+export const POSTE_PATH = "/ruolo/tributi/solleciti/poste";
 export const messagePath = (id: string) => `/ruolo/scarichi/comunicazioni/${id}`;
-type Outcome = { text: string; href: string; link: string };
 
-export function useDispatch(token: string, command: Command) {
+/** The registered letters being prepared: the operator sends them from Posta Online. */
+export function useLot(token: string, command: Command) {
   const [selected, setSelected] = useState<string[]>([]);
-  const [channel, setChannel] = useState<Channel>("pec");
   const [options, setOptions] = useState<LotOptions>({ includeMaps: true, addresses: "primary" });
   const [title, setTitle] = useState("");
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
-  const preparePec = (notice: ScarichiNotice) => void command.run(async () => {
-    const draft = await available(sendScarichi<{ id: string }>(token, "POST", `/notices/${notice.id}/pec`, { channel }));
-    setOutcome({
-      text: `Bozza ${channel === "pec" ? "PEC" : "email"} creata per ${notice.notice_number ?? notice.tax_code}. Va verificata e approvata prima dell'invio.`,
-      href: messagePath(draft.id), link: "Apri la bozza",
-    });
-  });
-  const prepareLot = () => void command.run(async () => {
+  const [prepared, setPrepared] = useState<number | null>(null);
+  const select = (ids: string[]) => { setPrepared(null); setSelected(ids); };
+  const toggle = (id: string) => select(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
+  const prepare = () => void command.run(async () => {
     const lot = await available(sendScarichi<{ items: unknown[] }>(token, "POST", "/poste/lots", { notice_ids: selected, include_maps: options.includeMaps, addresses: options.addresses, title: title.trim() || null }));
-    setOutcome({
-      text: `Lotto di ${lot.items.length} raccomandate creato. Le bozze si controllano e si inviano dall'operatore su Posta Online.`,
-      href: "/ruolo/tributi/solleciti/poste", link: "Apri Posta Online",
-    });
+    setPrepared(lot.items.length);
     setSelected([]);
     setTitle("");
   });
-  return { selected, toggle, channel, setChannel, options, setOptions, title, setTitle, outcome, preparePec, prepareLot };
+  return { selected, select, toggle, options, setOptions, title, setTitle, prepared, prepare };
 }
 
-export type Dispatch = ReturnType<typeof useDispatch>;
+export type Lot = ReturnType<typeof useLot>;
 
 const addressOption = ([value, label]: [string, string]) => <option key={value} value={value}>{label}</option>;
 
-function LotChoices({ dispatch }: { dispatch: Dispatch }) {
-  const { options, setOptions } = dispatch;
+function LotChoices({ lot }: { lot: Lot }) {
+  const { options, setOptions } = lot;
   const chooseAddresses = (event: ChangeEvent<HTMLSelectElement>) => setOptions({ ...options, addresses: event.target.value as Addresses });
   const toggleMaps = () => setOptions({ ...options, includeMaps: !options.includeMaps });
   return <>
@@ -84,19 +75,22 @@ function LotChoices({ dispatch }: { dispatch: Dispatch }) {
   </>;
 }
 
-export function DispatchBar({ dispatch, busy }: { dispatch: Dispatch; busy: boolean }) {
-  return <fieldset className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
-    <legend className="px-1 font-medium">Preparazione invii</legend>
-    <p className="text-slate-600">GAIA prepara soltanto: la PEC parte dopo l&apos;approvazione nel modulo Comunicazioni, la raccomandata la invia l&apos;operatore su Posta Online.</p>
+/** It appears with the first notice chosen; nothing leaves from here. */
+export function LotPanel({ lot, notices, busy }: { lot: Lot; notices: ScarichiNotice[]; busy: boolean }) {
+  if (lot.prepared !== null) return <p role="status" className="text-sm text-emerald-800">Lotto di {lot.prepared} raccomandate creato. Le bozze si controllano e si inviano dall&apos;operatore su Posta Online. <Link className="underline" href={POSTE_PATH}>Apri Posta Online</Link></p>;
+  if (notices.length === 0) return null;
+  return <fieldset className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/40 p-4 text-sm">
+    <legend className="px-1 font-medium">Raccomandate da preparare</legend>
+    <ul className="flex flex-wrap gap-2">{notices.map((notice) => <li key={notice.id} className="rounded-full border border-slate-300 bg-white px-3 py-1">
+      {notice.recipient_name ?? notice.name} <button type="button" aria-label={`Togli ${notice.recipient_name ?? notice.name}`} onClick={() => lot.toggle(notice.id)}>×</button>
+    </li>)}</ul>
     <div className="flex flex-wrap items-center gap-3">
-      <label>Canale per «Prepara PEC» <select className="form-control w-48" value={dispatch.channel} onChange={(event) => dispatch.setChannel(event.target.value as Channel)}>
-        <option value="pec">PEC</option><option value="email">Email di cortesia</option>
-      </select></label>
-      <LotChoices dispatch={dispatch} />
-      <input aria-label="Titolo del lotto (facoltativo)" placeholder="Titolo del lotto (facoltativo)" className="form-control w-56" value={dispatch.title} onChange={(event) => dispatch.setTitle(event.target.value)} />
-      <button type="button" className="btn-primary" disabled={busy || dispatch.selected.length === 0} onClick={dispatch.prepareLot}>Prepara raccomandate ({dispatch.selected.length})</button>
+      <LotChoices lot={lot} />
+      <input aria-label="Titolo del lotto (facoltativo)" placeholder="Titolo del lotto (facoltativo)" className="form-control w-56" value={lot.title} onChange={(event) => lot.setTitle(event.target.value)} />
+      <button type="button" className="btn-primary" disabled={busy} onClick={lot.prepare}>Prepara raccomandate ({notices.length})</button>
+      <button type="button" className="btn-secondary" onClick={() => lot.select([])}>Annulla</button>
     </div>
-    {dispatch.outcome && <p role="status" className="text-emerald-800">{dispatch.outcome.text} <Link className="underline" href={dispatch.outcome.href}>{dispatch.outcome.link}</Link></p>}
+    <p className="text-slate-600">GAIA prepara soltanto: le raccomandate le invia l&apos;operatore su Posta Online.</p>
   </fieldset>;
 }
 
@@ -115,13 +109,13 @@ export function DeliveryDetails({ token, id, revision }: { token: string; id: st
   const { pec, email, poste } = data.channels;
   const messages = [...pec, ...email];
   return <div aria-label="Stato consegna" className="text-xs">
-    <p>Notifica: {data.notification_state ?? "nessuna evidenza"}</p>
+    <p>Registro notifiche: {(data.notification_state ?? "nessuna evidenza").replaceAll("_", " ")}</p>
     {data.pec.blocker && <p className="text-amber-800">PEC: {data.pec.blocker}</p>}
     {messages.length + poste.length === 0 && <p>Nessun invio preparato.</p>}
     <ul>
       {messages.map((item) => <li key={item.id}>
-        <Link className="underline" href={messagePath(item.id)}>{item.channel.toUpperCase()}</Link>: {item.state}{item.recipient && ` a ${item.recipient}`}
-        {item.last_receipt && ` · ricevuta ${item.last_receipt.kind}`}
+        <Link className="underline" href={messagePath(item.id)}>{item.channel.toUpperCase()}</Link>: {messageLabel(item.outcome)}{item.recipient && ` a ${item.recipient}`}
+        {item.last_receipt && ` · ricevuta del ${new Date(item.last_receipt.at).toLocaleDateString("it-IT")}`}
       </li>)}
       {poste.map((item) => <li key={item.id}>Raccomandata: {item.status}{item.tracking_number && `, ${item.tracking_number}`}</li>)}
     </ul>
