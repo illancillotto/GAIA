@@ -102,10 +102,10 @@ export function FieldsForm({ label, fields, busy, onSubmit }: {
 }
 
 /** Sensitive command: nothing happens until the operator writes why. */
-export function ReasonButton({ label, busy, onConfirm, prompt = "Motivazione" }: { label: string; busy: boolean; onConfirm: (reason: string) => void; prompt?: string }) {
+export function ReasonButton({ label, busy, onConfirm, prompt = "Motivazione", look = "btn-secondary" }: { label: string; look?: "btn-primary" | "btn-secondary"; busy: boolean; onConfirm: (reason: string) => void; prompt?: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
-  if (!open) return <button type="button" className="btn-secondary" disabled={busy} onClick={() => setOpen(true)}>{label}</button>;
+  if (!open) return <button type="button" className={look} disabled={busy} onClick={() => setOpen(true)}>{label}</button>;
   return <span className="inline-flex flex-wrap items-center gap-2">
     <input aria-label={`${prompt}: ${label}`} placeholder={prompt} value={reason} onChange={(event) => setReason(event.target.value)} className="form-control w-56" />
     <button type="button" className="btn-primary" disabled={busy || !reason.trim()} onClick={() => { onConfirm(reason.trim()); setOpen(false); setReason(""); }}>Conferma {label.toLowerCase()}</button>

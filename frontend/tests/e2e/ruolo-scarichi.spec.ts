@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type {
-  ImportPreview, ImportSummary, Matrix, MatrixCell, RunPayer, RunSummary, ScarichiArea, ScarichiNotice, ScarichiRun, ScarichiYear, ScarichiYearDetail,
+  DispatchRow, ImportPreview, ImportSummary, Matrix, MatrixCell, RunPayer, RunSummary, ScarichiArea, ScarichiNotice, ScarichiRun, ScarichiYear, ScarichiYearDetail,
 } from "../../src/types/ruolo-scarichi";
 
 /**
@@ -25,7 +25,7 @@ type YearState = {
   requested?: { tax_code: string; amount: string; reference: string };
 };
 type Notice = ScarichiNotice & { template_version: string };
-type Server = { years: Record<number, YearState>; notices: Notice[]; commands: { call: string; body: unknown }[]; rejected: string[] };
+type Server = { years: Record<number, YearState>; notices: Notice[]; dispatch: DispatchRow[]; commands: { call: string; body: unknown }[]; rejected: string[] };
 type Reply = { status: number; json: unknown };
 
 const EMPTY: YearState = { amount: null, source: null, act: null, verified: false, imported: null, run: null };
@@ -130,18 +130,6 @@ function addNotice(server: Server, code: string, years: number[], layout: string
   return notice;
 }
 
-function createNotices(server: Server, body: { tax_code: string; years: number[]; layout: string }): Reply {
-  const years = [...body.years].sort();
-  for (const year of years) {
-    const state = server.years[year];
-    if (state.requested?.tax_code === body.tax_code) return conflict(`${year}: importo già richiesto (${state.requested.reference})`);
-    if (state.run !== "approved") return conflict(`${year}: nessun riparto approvato per ${body.tax_code}`);
-    if (activeNotice(server, year, body.tax_code)) return conflict("Esiste già un avviso attivo per una delle annualità selezionate");
-  }
-  const groups = body.layout === "separate" ? years.map((year) => [year]) : [years];
-  return ok({ items: groups.map((group) => ({ ...addNotice(server, body.tax_code, group, body.layout), existing: false })) });
-}
-
 function approve(year: number, state: YearState): Reply {
   if (state.run !== "calculated") return conflict("Solo un riparto calcolato può essere approvato");
   if (!state.act || !state.source) return conflict("Indicare fonte dell'importo e atto di riferimento prima di approvare");
@@ -184,7 +172,6 @@ function command(server: Server, call: string, body: never): Reply | null {
       return ok(yearSummary(year, state));
     case "POST /runs": return calculate(server, (body as { years: number[] }).years);
     case "POST /runs/:id/approve": return approve(year, state);
-    case "POST /notices": return createNotices(server, body);
     default: return null;
   }
 }
@@ -200,6 +187,7 @@ function read(server: Server, path: string): unknown {
   if (path.endsWith("/audit")) return { items: [{ id: 1, action: "create", entity: "year", before: null, after: null, reason: null, actor_id: 1, created_at: CREATED_AT }], total: 1 };
   if (path.startsWith("/runs/")) return runDetail(year, state);
   if (path.startsWith("/imports/")) return preview(year, state.imported!);
+  if (path === "/dispatch") return { message_saved: true, items: server.dispatch };
   // Lists added later to the page start empty instead of breaking these scenarios.
   return { items: [] };
 }
@@ -210,7 +198,7 @@ function payload(request: Request): never {
 }
 
 async function open(page: Page, keys: string[], years: Record<number, YearState>) {
-  const server: Server = { years, notices: [], commands: [], rejected: [] };
+  const server: Server = { years, notices: [], dispatch: [], commands: [], rejected: [] };
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (entry) => { if (entry.type() === "error") errors.push(entry.text()); });
@@ -232,8 +220,15 @@ async function open(page: Page, keys: string[], years: Record<number, YearState>
     return route.fulfill(reply ?? { status: 404, json: { detail: "Not Found" } });
   });
   await page.goto("/ruolo/scarichi");
-  await expect(page.getByRole("region", { name: "Annualità", exact: true })).toBeVisible();
+  await expect(region(page, "Pratiche degli scarichi")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Da inviare/ })).toBeVisible();
   return { server, errors };
+}
+
+/** From the practices to one of the views of «Riparto e dati». */
+async function openData(page: Page, view: string) {
+  await page.getByRole("button", { name: "Riparto e dati", exact: true }).click();
+  await tab(page, view).click();
 }
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
@@ -250,7 +245,7 @@ async function confirmWithReason(page: Page, label: string, reason: string) {
 
 /** The shell clips horizontal overflow, so the document width alone would hide cut content. */
 async function expectNoPageOverflow(page: Page) {
-  const wide = await page.getByRole("tablist", { name: "Sezioni scarichi" }).evaluate((start) => {
+  const wide = await page.getByRole("tablist").first().evaluate((start) => {
     const found: string[] = [];
     for (let node = start.parentElement; node; node = node.parentElement) {
       if (node.scrollWidth > node.clientWidth) found.push(`${node.tagName}.${node.className}: ${node.scrollWidth} > ${node.clientWidth}`);
@@ -265,6 +260,7 @@ for (const width of [1440, 390]) {
   test(`dall'anno alla bozza di avviso a ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const { server, errors } = await open(page, ["view", "manage", "approve"], { 2023: { ...READY } });
+    await openData(page, "Annualità");
     const years = region(page, "Annualità");
 
     await years.getByRole("textbox", { name: "Nuovo anno" }).fill("2024");
@@ -319,33 +315,24 @@ for (const width of [1440, 390]) {
     await expect(town).toContainText("925,92 €");
     await expect(town).toContainText("2.250,00 €");
     await expect(town).toContainText("3.175,92 €");
-    await expect(positions.getByRole("button", { name: /^Prepara bozze/ })).toBeDisabled();
-    await positions.getByRole("checkbox", { name: `Seleziona ${TOWN.name}` }).check();
-    await positions.getByRole("checkbox", { name: "Anno 2023" }).check();
-    await positions.getByRole("checkbox", { name: "Anno 2024" }).check();
-    await positions.getByRole("combobox", { name: "Formato avvisi" }).selectOption({ label: "Avviso cumulativo" });
     await expectNoPageOverflow(page);
-    await positions.getByRole("button", { name: "Prepara bozze per 1 contribuenti" }).click();
-    await expect(positions.getByText("1 pronti, 0 non preparati.")).toBeVisible();
-    await expect(town.getByText("Bozza", { exact: true })).toHaveCount(2);
 
-    await tab(page, "Avvisi").click();
-    const notice = region(page, "Avvisi").getByRole("row").filter({ hasText: TOWN.tax_code });
+    addNotice(server, TOWN.tax_code, [2023, 2024], "cumulative");
+    await page.getByRole("button", { name: "← Torna alle pratiche" }).click();
+    const notice = region(page, "Pratiche degli scarichi").getByRole("row").filter({ hasText: TOWN.tax_code });
     await expect(notice).toHaveCount(1);
-    await expect(notice.getByRole("cell", { name: "2023, 2024", exact: true })).toBeVisible();
-    await expect(notice.getByRole("cell", { name: "3.175,92 €", exact: true })).toBeVisible();
-    await expect(notice.getByRole("cell", { name: "Bozza", exact: true })).toBeVisible();
+    for (const text of ["2023, 2024", "3.175,92 €", "Bozza da confermare"]) await expect(notice).toContainText(text);
+    await expect(notice.getByRole("button", { name: "Controlla e conferma" })).toBeVisible();
     await expectNoPageOverflow(page);
 
     expect(server.commands).toEqual([
       { call: "POST /years", body: { year: 2024 } },
       { call: "POST /years/2024/imports", body: FILE },
       { call: `POST /imports/${importId(2024)}/confirm`, body: {} },
-      { call: "PATCH /years/2024", body: { amount: "3000", amount_source: `${FILE} (aaaaaaaaaaaa)`, act_reference: "Atto finto 2", reason: "Atto inventato per la prova", notice_text: null, payment_text: null } },
+      { call: "PATCH /years/2024", body: { amount: "3000", amount_source: `${FILE} (aaaaaaaaaaaa)`, act_reference: "Atto finto 2", reason: "Atto inventato per la prova" } },
       { call: "POST /years/2024/verify", body: { reason: "Dati inventati controllati" } },
       { call: "POST /runs", body: { years: [2024] } },
       { call: `POST /runs/${runId(2024)}/approve`, body: { reason: "Riparto inventato controllato" } },
-      { call: "POST /notices", body: { tax_code: TOWN.tax_code, years: [2023, 2024], layout: "cumulative" } },
     ]);
     expect(server.rejected).toEqual([]);
     expect(errors).toEqual([]);
@@ -353,7 +340,7 @@ for (const width of [1440, 390]) {
 }
 
 const COMMANDS = /^(Salva|Crea|Calcola|Copia|Conferma|Approva|Annulla|Autorizza|Revoca|Segna|Chiudi|Riapri|Modifica|Nuov|Simula|Prepara|Rendi|Registra)/;
-const READ_ONLY_VIEWS = ["Storico"];
+const READ_ONLY_VIEWS = ["Storico", "Posizioni pluriennali"];
 
 /** Opens every section at 390px, with data in the states that offer the most commands. */
 async function commandsByView(page: Page, keys: string[]) {
@@ -367,6 +354,8 @@ async function commandsByView(page: Page, keys: string[]) {
     found[name] = await workspace.getByRole("button", { name: COMMANDS }).count() + await workspace.getByLabel("File del riparto (.xlsx)").count();
     await expectNoPageOverflow(page);
   };
+  await visit("Pratiche");
+  await openData(page, "Annualità");
   await visit("Annualità");
   await region(page, "Annualità").getByRole("button", { name: "2024", exact: true }).click();
   for (const name of ["Dati e atti", "Importazione", "Superfici", "Contribuenti", "Bacini e indici", "Riparti", "Storico"]) {
@@ -386,7 +375,7 @@ async function commandsByView(page: Page, keys: string[]) {
     found[name] = await panel.getByRole("button", { name: COMMANDS }).count() + await panel.getByLabel("File del riparto (.xlsx)").count();
     await expectNoPageOverflow(page);
   }
-  for (const name of ["Posizioni pluriennali", "Avvisi"]) {
+  for (const name of ["Posizioni pluriennali"]) {
     await tab(page, name).click();
     await expect(region(page, name).getByRole("row").filter({ hasText: TOWN.name })).toBeVisible();
     await visit(name);
@@ -398,10 +387,20 @@ async function commandsByView(page: Page, keys: string[]) {
 }
 
 test("la sola consultazione non offre comandi di modifica o approvazione", async ({ page }) => {
-  const found = await commandsByView(page, ["view"]);
-  expect(Object.keys(found)).toHaveLength(10);
-  expect(Object.entries(found).filter(([, count]) => count > 0)).toEqual([]);
-  await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { server, errors } = await open(page, ["view"], { 2023: { ...READY } });
+  addNotice(server, TOWN.tax_code, [2023], "separate");
+  await page.reload();
+  const commands = page.locator(".ruolo-module-content").getByRole("button", { name: COMMANDS });
+  await page.getByRole("button", { name: `Altro: ${TOWN.name}` }).click();
+  await expect(page.getByRole("button", { name: "PDF", exact: true })).toBeVisible();
+  await expect(commands).toHaveCount(0);
+  await page.getByRole("button", { name: "Riparto e dati", exact: true }).click();
+  await expect(page.getByRole("tablist", { name: "Riparto e dati" }).getByRole("tab")).toHaveText(["Riparto"]);
+  await expect(page.getByRole("article", { name: "Annualità 2023" })).toBeVisible();
+  await expect(commands).toHaveCount(0);
+  expect(server.commands).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test("con tutti i permessi ogni sezione modificabile offre comandi ed entra in 390px", async ({ page }) => {
@@ -409,45 +408,36 @@ test("con tutti i permessi ogni sezione modificabile offre comandi ed entra in 3
   expect(Object.entries(found).filter(([, count]) => count === 0).map(([name]) => name)).toEqual(READ_ONLY_VIEWS);
 });
 
-test("un importo già richiesto viene spiegato senza perdere la selezione", async ({ page }) => {
-  const requested = { tax_code: TOWN.tax_code, amount: "925.92", reference: "Nota finta 12/2023" };
-  const { server } = await open(page, ["view", "manage"], { 2023: { ...READY, requested }, 2024: { ...READY, amount: "3000" } });
-  await tab(page, "Posizioni pluriennali").click();
+test("a 390px gli anni restano visibili con quattro annualità", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, ["view", "manage", "approve"], { 2021: { ...EMPTY }, 2022: { ...EMPTY }, 2023: { ...READY }, 2024: { ...READY, amount: "3000" } });
+  await openData(page, "Posizioni pluriennali");
   const positions = region(page, "Posizioni pluriennali");
-  const check = (name: string) => positions.getByRole("checkbox", { name, exact: true });
-  const chosen = [`Seleziona ${TOWN.name}`, `Seleziona ${ROADS.name}`, "Anno 2023", "Anno 2024"];
-  for (const name of chosen) await check(name).check();
-  const layout = positions.getByRole("combobox", { name: "Formato avvisi" });
-  await layout.selectOption({ label: "Avviso cumulativo" });
-  await positions.getByRole("button", { name: "Prepara bozze per 2 contribuenti" }).click();
-
-  const failures = positions.getByRole("list", { name: "Avvisi non preparati" });
-  await expect(positions.getByText("1 pronti, 1 non preparati.")).toBeVisible();
-  // The refreshed matrix shows the draft of the other payer: the selection survives the reload too.
-  await expect(positions.getByRole("row").filter({ hasText: ROADS.name }).getByText("Bozza", { exact: true })).toHaveCount(2);
-  await expect(failures.getByRole("listitem")).toHaveText([`${TOWN.tax_code}: 2023: importo già richiesto (Nota finta 12/2023)`]);
-  for (const name of chosen) await expect(check(name)).toBeChecked();
-  await expect(layout).toHaveValue("cumulative");
-
-  // Same selection, without what was already handled: the remaining year goes through.
-  await check("Anno 2023").uncheck();
-  await check(`Seleziona ${ROADS.name}`).uncheck();
-  await positions.getByRole("button", { name: "Prepara bozze per 1 contribuenti" }).click();
-  await expect(positions.getByText("1 pronti, 0 non preparati.")).toBeVisible();
-  await expect(failures.getByRole("listitem")).toHaveCount(0);
-  expect(server.commands.map(({ body }) => body)).toEqual([
-    { tax_code: TOWN.tax_code, years: [2023, 2024], layout: "cumulative" },
-    { tax_code: ROADS.tax_code, years: [2023, 2024], layout: "cumulative" },
-    { tax_code: TOWN.tax_code, years: [2024], layout: "cumulative" },
-  ]);
-  expect(server.rejected).toEqual([]);
+  await expect(positions.getByRole("row").filter({ hasText: TOWN.name })).toBeVisible();
+  await expect(positions.getByRole("columnheader", { name: "2024", exact: true })).toBeVisible();
+  await expectNoPageOverflow(page);
 });
 
-test("a 390px gli anni restano selezionabili con quattro annualità", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, ["view", "manage"], { 2021: { ...EMPTY }, 2022: { ...EMPTY }, 2023: { ...READY }, 2024: { ...READY, amount: "3000" } });
-  await tab(page, "Posizioni pluriennali").click();
-  const positions = region(page, "Posizioni pluriennali");
-  await expect(positions.getByRole("checkbox", { name: `Seleziona ${TOWN.name}` })).toBeVisible();
-  await expect(positions.getByRole("checkbox", { name: "Anno 2024" })).toBeVisible({ timeout: 3_000 });
+test("le pratiche inviate stanno separate da quelle da inviare", async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const { server, errors } = await open(page, ["view", "manage", "approve"], { 2023: { ...READY }, 2024: { ...READY, amount: "3000" } });
+    addNotice(server, TOWN.tax_code, [2023], "separate", "final");
+    const sent = addNotice(server, ROADS.tax_code, [2023], "separate", "final");
+    addNotice(server, ROADS.tax_code, [2024], "separate");
+    server.dispatch.push({ notice_id: sent.id, poste: null, blocker: null, message: { id: uuid(9, 1), state: "delivered", unverified: true, recipient: "ente@pec.example.org", sent_at: CREATED_AT } });
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Da inviare 2" })).toBeVisible();
+    await expectNoPageOverflow(page);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/da-inviare-${width}.png`, fullPage: true });
+    await page.getByRole("tab", { name: "Inviate 1" }).click();
+    const row = page.getByRole("row").filter({ hasText: ROADS.name });
+    await expect(row).toContainText("ente@pec.example.org");
+    await expect(row).toContainText("PEC consegnata");
+    await page.getByRole("button", { name: `Altro: ${ROADS.name}` }).click();
+    await expectNoPageOverflow(page);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/inviate-${width}.png`, fullPage: true });
+    expect(server.commands).toEqual([]);
+    expect(errors).toEqual([]);
+  }
 });

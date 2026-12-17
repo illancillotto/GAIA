@@ -1,17 +1,13 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { ScarichiYear } from "@/types/ruolo-scarichi";
 import { DataManagement } from "./data-management";
-import { RipartoDashboard } from "./dashboard";
-import { NoticesPanel } from "./notices-panel";
+import { Practices, type PracticeNav } from "./practices";
 import { ErrorNote, useResource, type Access } from "./shared";
 import { NoticeWizard } from "./wizard";
-
-const TABS = { prepara: "Prepara gli avvisi", riparto: "Riparto", avvisi: "Avvisi", dati: "Gestione dati" };
-type Tab = keyof typeof TABS;
 
 export function ScarichiAccess() {
   const session = useSessionBootstrap();
@@ -26,28 +22,39 @@ function usesUtenze(user: { role: string; enabled_modules: string[] } | null): b
   return user?.role === "super_admin" || Boolean(user?.enabled_modules.includes("utenze"));
 }
 
-type ViewProps = { access: Access; years?: ScarichiYear[]; revision: number; onChange: () => void };
+type View = { name: "pratiche" } | { name: "prepara"; drafts: boolean } | { name: "dati"; year?: number };
+const HOME: View = { name: "pratiche" };
 
-/** What each tab shows; the first two need the years already loaded. */
-const VIEWS: Record<Tab, (props: ViewProps) => ReactNode> = {
-  prepara: ({ years, ...props }) => years && <NoticeWizard years={years} {...props} />,
-  riparto: ({ years, ...props }) => years && <RipartoDashboard years={years} {...props} />,
-  avvisi: ({ access, revision, onChange }) => <NoticesPanel access={access} revision={revision} onChange={onChange} />,
-  dati: (props) => <DataManagement {...props} />,
-};
-
+/** It opens on the practices; preparing new notices and the data of the years are pages to come back from. */
 function ScarichiWorkspace({ access }: { access: Access }) {
-  const [tab, setTab] = useState<Tab>("prepara");
+  const [view, setView] = useState<View>(HOME);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
-  const years = useResource<{ items: ScarichiYear[] }>(access.token, "/years", revision);
-  const tabs = (Object.keys(TABS) as Tab[]).filter((key) => key !== "dati" || access.canApprove);
-  return <div className="space-y-6">
-    <div role="tablist" aria-label="Sezioni scarichi" className="flex flex-wrap gap-2">
-      {tabs.map((key) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`${tab === key ? "btn-primary" : "btn-secondary"}${key === "dati" ? " sm:ml-auto" : ""}`} onClick={() => setTab(key)}>{TABS[key]}</button>)}
-    </div>
+  const nav: PracticeNav = {
+    prepare: () => setView({ name: "prepara", drafts: false }), drafts: () => setView({ name: "prepara", drafts: true }),
+    data: () => setView({ name: "dati" }), fix: (year) => setView({ name: "dati", year }),
+  };
+  return <CurrentView access={access} revision={revision} onChange={refresh} view={view} nav={nav} onDone={() => setView(HOME)} />;
+}
+
+type ViewProps = { access: Access; revision: number; onChange: () => void; view: View; onDone: () => void };
+
+function CurrentView({ nav, ...props }: ViewProps & { nav: PracticeNav }) {
+  if (props.view.name === "pratiche") return <Practices access={props.access} revision={props.revision} onChange={props.onChange} nav={nav} />;
+  return <div className="space-y-4">
+    <button type="button" className="btn-secondary" onClick={props.onDone}>← Torna alle pratiche</button>
     <p className="text-sm text-slate-600">GAIA calcola e prepara i documenti. Protocollo, invio e valutazione delle somme dovute restano agli uffici.</p>
-    <ErrorNote error={years.error} />
-    {VIEWS[tab]({ access, years: years.data?.items, revision, onChange: refresh })}
+    <YearsPage {...props} />
   </div>;
+}
+
+/** The two pages that need the years already loaded. */
+function YearsPage({ view, onDone, ...props }: ViewProps) {
+  const { data, error } = useResource<{ items: ScarichiYear[] }>(props.access.token, "/years", props.revision);
+  return <>
+    <ErrorNote error={error} />
+    {!data && !error && <p role="status" className="text-sm text-slate-600">Carico le annualità…</p>}
+    {data && view.name === "prepara" && <NoticeWizard {...props} years={data.items} drafts={view.drafts} onDone={onDone} />}
+    {data && view.name === "dati" && <DataManagement {...props} years={data.items} focus={view.year} />}
+  </>;
 }

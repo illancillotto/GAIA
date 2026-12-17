@@ -1,14 +1,55 @@
 # Guida operativa
 
-Schede di `/ruolo/scarichi`: **Prepara gli avvisi** (quella iniziale), **Riparto** e
-**Avvisi**. **Gestione dati**, a destra, compare solo a chi ha il permesso di
-approvazione e contiene **Annualità** (importazione, superfici, indici, contribuenti,
-allegati, storico) e **Posizioni pluriennali** (consultazione per anni e importi già
-richiesti).
+`/ruolo/scarichi` si apre sulle **pratiche**, divise in **Da inviare** e **Inviate**. In alto a
+destra ci sono **Prepara nuovi avvisi** (la procedura guidata) e **Riparto e dati**, da cui si
+torna con **← Torna alle pratiche**. Riparto e dati contiene **Riparto** e, per chi ha il
+permesso di approvazione, **Annualità** (importazione, superfici, indici, contribuenti,
+allegati, destinatari, storico) e **Posizioni pluriennali** (consultazione per anni e importi
+già richiesti).
+
+## Le pratiche
+
+Ogni avviso sta in un solo elenco, con il numero di pratiche accanto al titolo:
+
+- **Da inviare**: che cosa manca e un solo pulsante per farlo. I problemi vengono per primi, poi
+  l'ordine è alfabetico.
+- **Inviate**: a chi e quando è partito l'avviso, l'esito e le **Ricevute** (per le raccomandate il
+  numero di spedizione).
+- **Annullate e sostituite**: le versioni rifatte e gli originali sostituiti dalle copie per
+  destinatario. Compare solo se ce ne sono.
+
+| Che cosa manca | Pulsante |
+| --- | --- |
+| Bozza da confermare | **Controlla e conferma** apre la procedura guidata al suo ultimo passaggio |
+| Da protocollare | **Registra protocollo** (numero e data) |
+| PEC da scrivere, o un'altra PEC oltre alla principale | **Scrivi PEC** |
+| Da raccomandata (contribuente senza PEC) | **Prepara raccomandata** |
+| Raccomandata in preparazione | **Apri Posta Online** |
+| PEC non consegnata, o due PEC diverse | **Correggi indirizzo** apre la scheda **Invii** dell'anno |
+| Da verificare (esito incerto) | Nessuno: si guardano le ricevute |
+
+Appena una PEC parte, la pratica passa da sola tra le **Inviate**; se l'indirizzo la respinge
+torna tra quelle **Da inviare**. **Aggiorna lo stato** rilegge gli esiti. Se all'avviso manca solo
+una PEC aggiuntiva, la pratica resta da inviare finché non è scritta.
+
+«PEC consegnata» viene dalla ricevuta del gestore. Finché GAIA non ne verifica la firma, la riga
+aperta con **Altro** lo dice.
+
+I pulsanti sopra la tabella (per esempio «PEC da scrivere: 12») lasciano solo quelle pratiche. La
+ricerca guarda nome, codice fiscale o partita IVA, numero dell'avviso, intestatario e protocollo:
+più parole devono comparire tutte, maiuscole e accenti non contano. Ricerca e **Anno** valgono su
+tutti gli elenchi, e se il risultato è nell'altro un collegamento ci porta.
+
+**Altro**, su ogni riga, apre il resto: **Anteprima**, **PDF**, **Scarica pratica**, allegati, invii
+già fatti, **Cambia protocollo**, **Rendi definitivo** (bozze), **Prepara raccomandata** anche per chi
+ha la PEC, **Modifica destinatario**, **Annulla avviso**.
+
+In fondo, **Strumenti** raccoglie ciò che vale per tutti: **Messaggio PEC**, **PEC di prova a un
+collega**, **Scarica tutti gli avvisi**, **Scarica ZIP solo PDF**, **Aggiorna le bozze**.
 
 ## Dashboard del riparto
 
-La scheda **Riparto** mostra le annualità dal 2021
+In **Riparto e dati**, la scheda **Riparto** mostra le annualità dal 2021
 al 2026, una per riquadro. Se ne manca qualcuna, **Predisponi …** le crea tutte con
 un clic.
 
@@ -38,7 +79,7 @@ Nel dettaglio di ogni anno, accanto a ciascun soggetto, scegli **Comune**, **Ent
 **Salva classificazione (N)**. La classe serve a due cose:
 
 - sceglie il testo dell'avviso: Comuni, altri enti e privati ricevono ciascuno il
-  proprio testo, scritto dall'ufficio in **Prepara gli avvisi**;
+  proprio testo, scritto dall'ufficio in **Prepara nuovi avvisi**;
 - negli anni **Solo privati** decide chi paga.
 
 Le scelte in corsivo sono proposte di GAIA dal nome: «Comune …» come Comune;
@@ -53,7 +94,8 @@ solito sul 2024. Gli anni chiusi e le scelte diverse già fatte non cambiano.
 
 ## Preparare un'annualità
 
-Si lavora in **Gestione dati → Annualità**.
+Si lavora in **Riparto e dati → Annualità**. La colonna **Avvisi** dice, per ogni anno, quanti
+sono inviati e quanti da inviare.
 
 1. Crea l'anno.
 2. Carica l'Excel e controlla le segnalazioni. Gli errori bloccano la conferma:
@@ -81,7 +123,7 @@ approvazione. Il riparto precedente resta consultabile come «Superato».
 
 ## Caricare gli importi già richiesti
 
-1. In **Gestione dati → Posizioni pluriennali**, riquadro **Importi già richiesti**, scarica il modello.
+1. In **Riparto e dati → Posizioni pluriennali**, riquadro **Importi già richiesti**, scarica il modello.
 2. Compila una riga per contribuente e anno. Esempio inventato:
 
    | CF/P.IVA | Anno | Importo | Riferimento |
@@ -97,16 +139,12 @@ Anni e contribuenti devono già esistere. Una riga viene scartata anche se
 l'annualità è chiusa o se GAIA ha un avviso attivo, bozze comprese. Il CSV usa il
 punto e virgola e la codifica UTF-8. Nel CSV `1.234` vale milleduecentotrentaquattro.
 
-## Prepara gli avvisi (procedura guidata)
+## Prepara nuovi avvisi (procedura guidata)
 
-È la prima scheda della pagina Scarichi, pensata per chi non conosce GAIA. Parte dai
-riparti già approvati: tre passaggi portano agli avvisi confermati, poi l'**invio** ha una
-schermata a sé. Si va avanti solo quando il passaggio è completo e si può sempre tornare indietro.
-
-La scheda si apre dove c'è lavoro da fare: su **Controlla e conferma** se ci sono bozze, sull'**Invio**
-se gli avvisi sono già tutti confermati, altrimenti dal primo passaggio. Dall'invio si torna ai
-passaggi con **Prepara altri avvisi** (per un nuovo anno o per rifare un avviso) e dai passaggi
-all'invio con **Torna all'invio**.
+Si apre dal pulsante omonimo quando c'è da chiedere un nuovo anno o da rifare un avviso, ed è
+pensata per chi non conosce GAIA. Parte dai riparti già approvati: tre passaggi portano agli avvisi
+confermati. Si va avanti solo quando il passaggio è completo e si può sempre tornare indietro. Dopo
+la conferma si torna da soli alle pratiche da inviare.
 
 1. **Anni**: si scelgono le annualità con riparto approvato (le altre non sono
    selezionabili). Ogni contribuente riceve un solo avviso con tutti gli anni che
@@ -128,23 +166,18 @@ all'invio con **Torna all'invio**.
    ci sono tutte. Un avviso confermato si corregge da **Avvisi confermati**, in fondo, con
    **Annulla e rifai la bozza**, scrivendo il motivo: resta traccia dell'annullamento.
 
-### L'invio
+## Scrivere e inviare una PEC
 
-In alto c'è il riepilogo, per esempio «59 avvisi · Da inviare con PEC: 50 · Da raccomandata: 6 ·
-Inviati: 3»: ogni voce è un pulsante che lascia nell'elenco solo quegli avvisi. **Da verificare**
-raccoglie le PEC da decidere, non consegnate o con esito incerto. Gli originali **Sostituiti dalle
-copie** non entrano nel totale. Se ci sono bozze da confermare, un avviso porta a controllarle.
+Se una PEC risulta **non consegnata**, leggi il motivo nelle ricevute (**Altro**, voce Invii), correggi
+la PEC nella scheda del contribuente in Utenze, poi premi **Correggi indirizzo** e, in **Invii →
+Destinatari**, scegli **Usa PEC Utenze**. Con un indirizzo nuovo la pratica si può scrivere di nuovo:
+**Scrivi PEC** prepara un'altra bozza da controllare e inviare. La PEC respinta resta nello storico
+con le sue ricevute.
 
-Se una PEC risulta **non consegnata**, leggi il motivo in **Ricevute** e correggi l'indirizzo del
-contribuente in **Gestione dati**, scheda **Invii** (e in Utenze, se lì ce n'è uno diverso). Con un
-indirizzo nuovo l'avviso torna tra quelli da inviare: **Scrivi PEC** prepara un'altra bozza da
-controllare e inviare. La PEC respinta resta nello storico con le sue ricevute.
-
-**Messaggio PEC** apre oggetto e testo comuni senza lasciare l'invio: valgono per le PEC ancora da
+**Strumenti → Messaggio PEC** apre oggetto e testo comuni senza lasciare le pratiche: valgono per le PEC ancora da
 scrivere. In una PEC già scritta il testo nuovo entra con **Riparti dal messaggio comune**.
 
-L'elenco degli avvisi confermati con lo stato di ciascuno (manca il
-protocollo, pronto, scritta, in coda, consegnata, da raccomandata). **Scrivi PEC**
+**Scrivi PEC**
 apre una finestra con l'avviso e gli allegati a sinistra e il messaggio già
 compilato a destra.
 - Se manca il protocollo, la finestra lo chiede per primo.
@@ -161,12 +194,11 @@ compilato a destra.
   principale manca o è da decidere (la finestra lo segnala), ma l'avviso risulta
   notificato solo con la consegna alla PEC principale: nell'elenco il loro stato è a
   parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere»).
-- **Scarica ZIP**, su ogni riga, scarica l'avviso con i suoi allegati: gli stessi file
-  che partirebbero con la PEC (come **Scarica pratica** nella scheda **Avvisi**). **Scarica tutti gli avvisi**, in fondo, scarica un solo
-  ZIP con una cartella per avviso. Gli avvisi annullati non ci sono.
+- **Strumenti → Scarica tutti gli avvisi** scarica un solo ZIP con una cartella per avviso. Gli
+  avvisi annullati non ci sono.
 
-Per far controllare la PEC ai colleghi c'è il pulsante **PEC di prova a un collega**,
-sopra l'elenco: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
+Per far controllare la PEC ai colleghi c'è **Strumenti → PEC di prova a un
+collega**: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
 indirizzo dell'elenco o, con «Altro indirizzo», a uno scritto a mano (le PEC dei
 contribuenti vengono rifiutate). L'oggetto inizia per «[TEST GAIA – NON È UNA
 NOTIFICA]», il contribuente non riceve nulla e l'avviso resta da inviare. Serve il
@@ -174,30 +206,27 @@ permesso di approvazione.
 
 Si invia un avviso alla volta: non esiste un invio di massa.
 
-Le raccomandate si preparano dalla scheda **Avvisi**.
+## Preparare le raccomandate
 
-## Avvisi
+**Prepara raccomandata**, sulla riga, aggiunge l'avviso al riquadro **Raccomandate da preparare**;
+**Prepara tutte le raccomandate (N)** ci mette insieme quelle di chi non ha la PEC. Nel riquadro si
+scelgono indirizzo, mappe e titolo, poi **Prepara raccomandate (N)** crea il lotto. GAIA non spedisce:
+l'operatore controlla e preme INVIA su Posta Online.
 
-Sopra la tabella, la barra di ricerca restringe l'elenco mentre scrivi: cerca nel nome e nel
-codice fiscale o partita IVA del contribuente, nel numero dell'avviso, nell'intestatario (erede o
-nuovo intestatario) e nel protocollo. Più parole devono comparire tutte; maiuscole e accenti non
-contano. Sotto la barra compare quanti avvisi restano su quelli totali.
+## Anteprima e documenti
 
-Gli avvisi annullati (le versioni rifatte) non compaiono nell'elenco né nello scorrimento
-dell'anteprima: **Mostra annullati (N)** li aggiunge per consultare lo storico, **Nascondi
-annullati** li toglie di nuovo. La ricerca vale sugli avvisi mostrati.
-
-Su ogni riga **Anteprima** apre l'avviso in una finestra, senza scaricarlo: a sinistra il
+Il nome del contribuente (o **Altro → Anteprima**) apre l'avviso in una
+finestra, senza scaricarlo: a sinistra il
 PDF, a destra i punti da controllare, i recapiti e gli importi del contribuente. **Precedente** e
 **Successivo** scorrono gli avvisi dell'elenco; **Chiudi** o il tasto Esc tornano alla tabella.
 
 Per scaricare:
 
-- **PDF**, su ogni riga, scarica il solo avviso (`scarichi_<CF>_<nome>.pdf`).
-- **Scarica pratica**, su ogni riga di bozze e definitivi, scarica uno ZIP con l'avviso e
+- **Altro → PDF** scarica il solo avviso (`scarichi_<CF>_<nome>.pdf`).
+- **Altro → Scarica pratica**, su bozze e definitivi, scarica uno ZIP con l'avviso e
   i suoi allegati, gli stessi file che partirebbero con la PEC
   (`avviso_<numero o BOZZA>_<CF>_<nome>.zip`). Sugli avvisi annullati non compare.
-- **Scarica ZIP solo PDF (N)**, sopra l'elenco, scarica in un solo ZIP i PDF degli avvisi
+- **Strumenti → Scarica ZIP solo PDF (N)** scarica in un solo ZIP i PDF degli avvisi
   non annullati, senza allegati.
 
 Nei nomi dei file il nome del contribuente è senza accenti né simboli e al massimo di 40
@@ -240,7 +269,7 @@ Contribuente», riporta il testo dell'avviso, la tabella degli importi, le modal
 di pagamento e la firma. Il modello è in [MODELLO_LETTERA.md](MODELLO_LETTERA.md).
 
 Le bozze conservano il PDF di quando sono state create. Dopo aver cambiato i
-testi, o con una nuova grafica, premi **Aggiorna le bozze** in **Avvisi**: GAIA
+testi, o con una nuova grafica, premi **Aggiorna le bozze** in **Strumenti**: GAIA
 ridisegna tutte le bozze con grafica e testi attuali. Gli avvisi definitivi non
 cambiano.
 
@@ -253,7 +282,7 @@ graffe vengono rifiutate al salvataggio. Ogni testo può avere 20.000 caratteri.
 
 ### Quali avvisi crea la procedura guidata
 
-Le bozze si creano solo da **Prepara gli avvisi**, sempre come avviso cumulativo. Al
+Le bozze si creano solo da **Prepara nuovi avvisi**, sempre come avviso cumulativo. Al
 passaggio **Controlla e conferma** l'anteprima mostra un avviso per contribuente con i soli anni che
 deve (negli anni a soli privati Comuni ed enti non compaiono), classe, totale e stato.
 Le bozze già pronte non compaiono nell'anteprima e non si ricreano; «Avviso diverso già attivo» va annullato prima; gli
@@ -274,7 +303,7 @@ numero e data, per esempio «15801 del 16/12/2026». Un avviso già spedito non 
 
 ## Invii
 
-Prima di tutto, in **Gestione dati → Annualità**, nell'anno, scheda **Invii**:
+Prima di tutto, in **Riparto e dati → Annualità**, nell'anno, scheda **Invii**:
 
 1. **Allegati**: carica i PDF delle planimetrie e dei dettagli aree, anche dentro
    ZIP, fino a 120 MB per file. Si fa una volta sola, da un anno qualsiasi: valgono
@@ -295,12 +324,11 @@ Prima di tutto, in **Gestione dati → Annualità**, nell'anno, scheda **Invii**
    Utenze. **Ritira** chiede il motivo: le PEC già partite restano nello storico,
    quelle scritte e non ancora partite non partono più.
 
-Poi, nella scheda **Avvisi**, solo per avvisi definitivi e protocollati:
+Poi, dalle pratiche **Da inviare**, solo per avvisi definitivi e protocollati:
 
 | Canale | Cosa fa GAIA | Cosa fa l'ufficio |
 | --- | --- | --- |
-| PEC | *Prepara PEC* crea la bozza con avviso, dettaglio e mappe | Apre la bozza, controlla ogni PDF, approva e accoda |
-| Email | Solo cortesia, stessa procedura | Come sopra |
+| PEC | *Scrivi PEC* crea la bozza con avviso, dettaglio e mappe | Controlla ogni PDF e conferma l'invio |
 | Raccomandata | *Prepara raccomandate* crea un lotto Posta Online con un PDF A4 per avviso (mappe ridotte, oltre 7 MB rifiuta); «Raccomandate a» sceglie l'indirizzo dell'avviso, il secondo indirizzo o entrambi | Controlla indirizzi e bozze e preme INVIA su Posta Online |
 
 PEC e raccomandata possono partire per lo stesso avviso. Ricevute PEC e
@@ -349,7 +377,7 @@ avviso intestato a un erede o nuovo intestatario lo ignora.
 
 ### Modificare il destinatario di un avviso definitivo
 
-In **Avvisi**, sulla riga di un avviso definitivo, **Modifica destinatario** (permesso di
+Sulla riga di un avviso definitivo, **Altro → Modifica destinatario** (permesso di
 approvazione e accesso a Utenze):
 
 1. Cerca o crea il destinatario in Utenze e scegli la qualifica; per Comuni ed enti
@@ -357,8 +385,8 @@ approvazione e accesso a Utenze):
 2. **Genera anteprima** e controlla il PDF: destinatario, qualifica e «Intestatario:
    nome – CF»; numero, importi e allegati sono quelli dell'avviso. Se il contribuente è
    registrato come «NOME eredi», la qualifica degli eredi dice «erede di NOME».
-3. **Salva copia e ritira originale**. La copia compare sotto l'originale, che diventa
-   «Sostituito dalle copie»: le sue bozze PEC e raccomandata non partite vengono
+3. **Salva copia e ritira originale**. La copia compare tra le pratiche da inviare; l'originale passa
+   tra le **Annullate e sostituite** come «Sostituito dalle copie»: le sue bozze PEC e raccomandata non partite vengono
    annullate, gli invii già fatti restano nello storico. Se la raccomandata
    dell'originale si sta eliminando su Posta Online, la copia potrà partire dopo.
 4. Per un altro erede: **Aggiungi un destinatario**.
@@ -384,7 +412,7 @@ Una copia non partita si annulla da sola; l'originale si annulla solo se nessuna
 | «Al massimo 3 PEC aggiuntive attive per contribuente» | Ritira una PEC aggiuntiva prima di aggiungerne un'altra |
 | Indirizzo postale «Incompleto» | Leggi «Manca: …» in Invii → Destinatari; per la provincia usa *Usa provincia XX* o la scheda del contribuente |
 | «Classificare il contribuente come Comune, altro ente o privato» | Classificalo nel dettaglio dell'anno, scheda Riparto |
-| «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Scrivi quel testo in Prepara gli avvisi, passaggio 2 |
+| «testo dell'avviso per gli altri enti (o per i privati) … mancanti» | Scrivi quel testo in Prepara nuovi avvisi, passaggio 2 |
 | «allegati oltre 70 MB non riducibili» | Ghostscript manca nel container backend: ricostruisci l'immagine |
 | Lotto Poste rifiutato oltre 7 MB | Usa la PEC o crea il lotto senza mappe |
 | «Scegliere l'account Poste del lotto» | Indica l'account Posta Online |

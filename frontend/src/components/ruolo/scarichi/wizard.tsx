@@ -5,66 +5,47 @@ import { useState } from "react";
 import type { ScarichiNotice, ScarichiYear } from "@/types/ruolo-scarichi";
 import { ErrorNote, useResource, type Access } from "./shared";
 import { ReviewStep } from "./wizard-notices";
-import { SendStep } from "./wizard-send";
 import { TextsStep } from "./wizard-texts";
 
 const STEPS = ["Anni", "Testo", "Controlla e conferma"];
 const REVIEW = 2;
-const SEND = STEPS.length;
-
-/** Where the work is: drafts to check first, then the sending, else from the beginning. */
-function startStep(notices: ScarichiNotice[]): number {
-  if (notices.some((notice) => notice.status === "draft")) return REVIEW;
-  return notices.some((notice) => notice.status === "final") ? SEND : 0;
-}
-
-/** The current step: null until the notices have loaded, then the operator decides. */
-function useSteps(loaded: boolean, notices: ScarichiNotice[]) {
-  const [step, setStep] = useState<number | null>(null);
-  const [reached, setReached] = useState(0);
-  const go = (next: number) => { setStep(next); setReached((value) => Math.max(value, next)); };
-  if (step === null && loaded) go(startStep(notices));
-  // The sending lasts for days: once there are final notices every step stays open.
-  const started = notices.some((notice) => notice.status === "final");
-  return { step, started, unlocked: started ? REVIEW : reached, go, back: () => setStep((value) => Number(value) - 1) };
-}
 
 const inYears = (notices: ScarichiNotice[], years: number[]) => notices.filter((notice) => notice.status !== "cancelled" && notice.positions.some((row) => years.includes(row.year)));
 
-/** «Prepara gli avvisi»: three steps up to the confirmation, then the sending on its own screen.
- * It opens where there is work to do, chosen once when the notices have loaded.
+type Props = { access: Access; years: ScarichiYear[]; revision: number; onChange: () => void; drafts: boolean; onDone: () => void };
+
+/** «Prepara nuovi avvisi»: three steps up to the confirmation; then the practices are to send.
+ * It starts from the years, or from the drafts still to confirm.
  * The amounts come from the approved riparti; only the Comunicazioni texts can change. */
-export function NoticeWizard({ access, years, revision, onChange }: { access: Access; years: ScarichiYear[]; revision: number; onChange: () => void }) {
+export function NoticeWizard({ access, years, revision, onChange, drafts, onDone }: Props) {
   const usable = years.filter((year) => year.approved_run_id && !year.closed).map((year) => year.year).sort();
   const [chosen, setChosen] = useState<number[]>(usable);
+  const [step, setStep] = useState(drafts ? REVIEW : 0);
+  const [reached, setReached] = useState(step);
   const notices = useResource<{ items: ScarichiNotice[] }>(access.token, "/notices", revision);
-  // The sending shows every open year, whatever is being prepared.
+  const go = (next: number) => { setStep(next); setReached((value) => Math.max(value, next)); };
+  const back = () => setStep((value) => value - 1);
   const open = inYears(notices.data?.items ?? [], usable);
   const latest = years.find((year) => year.year === chosen[chosen.length - 1]);
-  const { step, started, unlocked, go, back } = useSteps(Boolean(notices.data || notices.error), open);
-  if (step === null) return <p role="status" className="text-sm text-slate-600">Carico gli avvisi…</p>;
+  if (!notices.data && !notices.error) return <p role="status" className="text-sm text-slate-600">Carico gli avvisi…</p>;
 
-  return <section aria-label={step === SEND ? "Invio degli avvisi" : "Prepara gli avvisi"} className="space-y-5 rounded-[28px] border border-[#d8dfd3] bg-white p-5 shadow-panel">
-    {step < SEND && <StepBar step={step} unlocked={unlocked} onStep={go} onSend={started ? () => go(SEND) : null} />}
+  return <section aria-label="Prepara gli avvisi" className="space-y-5 rounded-[28px] border border-[#d8dfd3] bg-white p-5 shadow-panel">
+    <StepBar step={step} unlocked={open.some((notice) => notice.status === "final") ? REVIEW : reached} onStep={go} />
     <ErrorNote error={notices.error} />
     {step === 0 && <YearsStep years={years} chosen={chosen} onChoose={setChosen} onNext={() => go(1)} />}
     {step === 1 && latest && <TextsStep key={chosen.join("-")} access={access} years={chosen} source={latest} onSaved={onChange} nav={{ back, next: () => go(REVIEW) }} />}
-    {step === REVIEW && <ReviewStep access={access} years={years.filter((year) => chosen.includes(year.year))} chosen={chosen} notices={inYears(open, chosen)} revision={revision} onChange={onChange} nav={{ back, next: () => go(SEND) }} />}
-    {step === SEND && <SendStep access={access} notices={open} revision={revision} onChange={onChange} onPrepare={() => go(0)} onDrafts={() => { setChosen(usable); go(REVIEW); }} />}
+    {step === REVIEW && <ReviewStep access={access} years={years.filter((year) => chosen.includes(year.year))} chosen={chosen} notices={inYears(open, chosen)} revision={revision} onChange={onChange} nav={{ back, next: onDone }} />}
   </section>;
 }
 
-function StepBar({ step, unlocked, onStep, onSend }: { step: number; unlocked: number; onStep: (step: number) => void; onSend: (() => void) | null }) {
-  return <div className="flex flex-wrap items-start justify-between gap-2">
-    <ol aria-label="Passaggi" className="flex flex-wrap gap-2">
-      {STEPS.map((label, index) => <li key={label}>
-        <button type="button" aria-current={index === step ? "step" : undefined} disabled={index > unlocked} onClick={() => onStep(index)} className={index === step ? "btn-primary" : "btn-secondary"}>
-          {index + 1}. {label}
-        </button>
-      </li>)}
-    </ol>
-    {onSend && <button type="button" className="btn-secondary" onClick={onSend}>Torna all&apos;invio</button>}
-  </div>;
+function StepBar({ step, unlocked, onStep }: { step: number; unlocked: number; onStep: (step: number) => void }) {
+  return <ol aria-label="Passaggi" className="flex flex-wrap gap-2">
+    {STEPS.map((label, index) => <li key={label}>
+      <button type="button" aria-current={index === step ? "step" : undefined} disabled={index > unlocked} onClick={() => onStep(index)} className={index === step ? "btn-primary" : "btn-secondary"}>
+        {index + 1}. {label}
+      </button>
+    </li>)}
+  </ol>;
 }
 
 function YearsStep({ years, chosen, onChoose, onNext }: { years: ScarichiYear[]; chosen: number[]; onChoose: (years: number[]) => void; onNext: () => void }) {

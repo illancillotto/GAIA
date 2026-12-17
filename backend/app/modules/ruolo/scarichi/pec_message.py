@@ -76,6 +76,6 @@ def template_id(db: Session, body: schemas.PecInput):
     value = _current(db)
     if value is None:
         raise Conflict(
-            "Manca il messaggio PEC: va salvato in «Prepara gli avvisi», passaggio Testo"
+            "Manca il messaggio PEC: va salvato in Scarichi, «Strumenti», «Messaggio PEC»"
         )
     return value.id

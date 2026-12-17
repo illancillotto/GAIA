@@ -116,8 +116,10 @@ export type ExtraPec = {
   id: string; tax_code: string; address: string; label: string; reference: string; reason: string; state: "active" | "revoked";
   actor_id: number; created_at: string; revoked_by: number | null; revoked_at: string | null; revoke_reason: string | null;
 };
+/** A PEC in the lists: «unverified» when its state comes from a receipt whose signature is not checked. */
+export type SentMessage = { id: string; state: string; unverified?: boolean; recipient?: string | null; sent_at?: string | null };
 /** An active additional PEC of a notice and its latest message, if any. */
-export type ExtraDispatch = { id: string; address: string; label: string; message: { id: string; state: string } | null };
+export type ExtraDispatch = { id: string; address: string; label: string; message: SentMessage | null };
 
 export type SubjectPlan = {
   tax_code: string; name: string; action: "link" | "create_company" | "create_person" | "manual";
@@ -126,6 +128,8 @@ export type SubjectPlan = {
 
 export type DeliveryMessage = {
   id: string; channel: "pec" | "email"; state: string; recipient: string | null;
+  /** The state told by the receipts, even when their signature is not checked. */
+  outcome: string;
   last_event: { kind: string; at: string } | null; last_receipt: { kind: string; at: string } | null;
 };
 
@@ -142,7 +146,8 @@ export type NoticeDelivery = {
 export type PecMessage = { subject: string; body: string; saved: boolean };
 /** Where the sending of one final notice stands. */
 export type DispatchRow = {
-  notice_id: string; message: { id: string; state: string } | null; poste: string | null; blocker: string | null;
+  notice_id: string; message: SentMessage | null; poste: string | null; blocker: string | null;
+  poste_sent_at?: string | null; poste_tracking?: string | null;
   /** Additional PECs: they never change the state of the notice, which follows its main PEC. */
   extras?: ExtraDispatch[];
   /** The main PEC came back and the taxpayer now has another address: a new one can be written. */

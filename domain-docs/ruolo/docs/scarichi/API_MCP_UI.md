@@ -65,19 +65,20 @@ dell'utente. Nessuno strumento scrive, approva o genera avvisi.
 
 ## Interfaccia
 
-- **Prepara gli avvisi** (scheda iniziale): tre passaggi (anni, testo, controlla e conferma) e, a
-  parte, la schermata di invio. È l'unico punto dell'interfaccia che modifica i testi e crea le bozze.
-- **Riparto**: un riquadro per anno dal 2021 al 2026 con cifra,
-  anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
-  Comune, ente o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
-- **Gestione dati** (solo con `ruolo.scarichi.approve`; filtro di interfaccia, i permessi
-  delle API non cambiano):
-  - **Annualità**: riepilogo, calcolo multiplo, dettaglio con dati e atti, importazione,
-    superfici, contribuenti, indici, riparti, storico e **Invii** (allegati e destinatari,
-    con le PEC aggiuntive: aggiunta e ritiro con motivo, solo con `ruolo.scarichi.approve`);
-  - **Posizioni pluriennali**: contribuenti per anni in consultazione e caricamento degli
-    importi già richiesti.
-- **Avvisi**: PDF, *Scarica pratica* (avviso e allegati) per riga, *Scarica ZIP solo PDF*, definitivo, protocollo, annullamento, stato di consegna,
-  preparazione di PEC/email e lotti di raccomandate.
+- **Pratiche** (vista iniziale, `practices.tsx`): elenchi *Da inviare*, *Inviate* e, se servono,
+  *Annullate e sostituite*. Posto, passo successivo ed esito di ogni avviso li decide `practice.ts`
+  da `GET /notices` e `GET /dispatch`; il server resta l'unico a permettere o rifiutare un comando.
+- **Prepara nuovi avvisi** (`wizard.tsx`): tre passaggi (anni, testo, controlla e conferma). È
+  l'unico punto dell'interfaccia che modifica i testi e crea le bozze.
+- **Riparto e dati** (`data-management.tsx`):
+  - **Riparto**: un riquadro per anno dal 2021 al 2026 con cifra,
+    anteprima immediata, calcolo e approvazione; dettaglio dei soggetti e classificazione
+    Comune, ente o privato. Vedi [GUIDA_OPERATIVA.md](GUIDA_OPERATIVA.md#dashboard-del-riparto).
+  - **Annualità** (solo con `ruolo.scarichi.approve`; filtro di interfaccia, i permessi
+    delle API non cambiano): riepilogo con avvisi inviati e da inviare, calcolo multiplo,
+    dettaglio con dati e atti, importazione, superfici, contribuenti, indici, riparti, storico e
+    **Invii** (allegati e destinatari, con le PEC aggiuntive: aggiunta e ritiro con motivo);
+  - **Posizioni pluriennali** (solo con `ruolo.scarichi.approve`): contribuenti per anni in
+    consultazione e caricamento degli importi già richiesti.
 - **Comunicazione** (`/ruolo/scarichi/comunicazioni/{id}`): verifica, approvazione
   e accodamento della singola PEC o email.

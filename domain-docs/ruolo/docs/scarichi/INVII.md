@@ -93,7 +93,7 @@ Prefisso `/ruolo/scarichi`. Lettura con `ruolo.scarichi.view`, comandi con
 | `POST /notices/{id}/pec/test` | approve | PEC di prova reale: `{account_id, recipient, expected_preview_fingerprint, idempotency_key}`; 201 con la prova accodata, la stessa chiave con la stessa richiesta restituisce la stessa prova, con richiesta diversa 409 |
 | `GET /notices/{id}/pec/tests` | approve | Prove dell'avviso, dalla più recente: data, autore, account, destinatario, stato e codice d'errore |
 | `GET /notices/{id}/pec/tests/{test_id}` | approve | Una prova con le ricevute (`receipts`, `pending`) |
-| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC principale non annullata, ultima raccomandata, motivo che blocca la PEC, `extras` (PEC aggiuntive attive con l'ultimo messaggio), `rewritable` (PEC respinta e indirizzo corretto) |
+| `GET /dispatch` | view | Per ogni avviso definitivo: ultima PEC principale non annullata, ultima raccomandata, motivo che blocca la PEC, `extras` (PEC aggiuntive attive con l'ultimo messaggio), `rewritable` (PEC respinta e indirizzo corretto). Ogni messaggio porta l'esito delle ricevute (`state`), `unverified` se la firma non è verificata, `recipient` e `sent_at`; la raccomandata `poste_sent_at` e `poste_tracking` |
 | `GET /pec/options` | approve | Account e modelli approvati utilizzabili per PEC ed email scarichi |
 | `POST /poste/lots` | approve | Crea un lotto Posta Online da avvisi protocollati (vedi [Raccomandate](#raccomandate)) |
 
@@ -105,7 +105,7 @@ lotto Poste quelli di `/ruolo/tributi/poste` (indirizzi, bozze, controllo, INVIA
 
 Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/`.
 
-- **Gestione dati → Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
+- **Riparto e dati → Annualità → Invii** (`attachments-panel.tsx`, `recipients-panel.tsx`).
   - *Allegati*: trascinamento o scelta di più PDF/ZIP; l'interfaccia invia un file
     per richiesta e mostra «Caricamento N di M» e gli errori per file. La tabella
     riporta contribuente, tipo, pagine, metodo e nota di abbinamento, con il filtro
@@ -123,35 +123,33 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
     *Intestazione* (`holder.tsx`): destinatario attivo con qualifica, PEC, indirizzo e
     motivo; con `approve` e accesso a Utenze *Intesta a un destinatario* (ricerca in
     Utenze o «Crea destinatario in Utenze», qualifica, motivo, conferma per Comuni ed
-    enti), con `approve` *Ritira intestazione*. In Avvisi e nell'anteprima l'avviso
+    enti), con `approve` *Ritira intestazione*. Nelle pratiche e nell'anteprima l'avviso
     intestato mostra «Intestato a …» e la PEC del destinatario in Utenze.
-- **Prepara gli avvisi → Invio** (`wizard-send.tsx`, `send-summary.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
+- **Pratiche → Scrivi PEC** (`practices.tsx`, `practice.ts`, `practice-row.tsx`, `pec-dialog.tsx`, `use-pec-draft.ts`):
   finestra «Scrivi PEC» sui comandi esistenti di `/communications` (stessa attestazione di
   lettura dei PDF, stessa approvazione). La bozza nasce da un clic, mai dall'apertura di una
   pagina, e un messaggio si mostra solo sotto il proprio avviso. Senza testo nella richiesta
   `POST /notices/{id}/pec` usa il messaggio comune; per l'email di cortesia non ne esiste uno.
-  Su ogni riga *Scarica ZIP* (`notice-zip.tsx`) scarica l'avviso con i suoi allegati; in fondo
-  *Scarica tutti gli avvisi* scarica in un solo ZIP tutti gli avvisi definitivi dell'elenco,
-  anche quelli nascosti dal filtro. Il download passa il token nella richiesta, mai
+  La finestra resta aperta mentre la pratica passa tra le inviate, anche se un aggiornamento
+  degli elenchi fallisce (`use-practices.ts` conserva l'ultima risposta buona).
+- **Pratiche → Altro** (`practice-row.tsx`, `notice-dispatch.tsx`, `notice-zip.tsx`): allegati
+  congelati con anteprima, invii per canale, PDF e *Scarica pratica* (l'avviso con i suoi
+  allegati; basta il permesso di lettura). Il download passa il token nella richiesta, mai
   nell'indirizzo; il pulsante resta disattivato con «Preparazione dello ZIP...» e mostra
-  l'errore sotto di sé. Basta il permesso di lettura.
-- **Avvisi** (`notices-panel.tsx`, `notice-dispatch.tsx`): numero avviso, allegati
-  congelati con anteprima e stato di consegna su richiesta (*Consegna*). Su ogni riga non
-  annullata *Scarica pratica* è lo stesso `NoticeZip` del passo Invio (stesso endpoint,
-  attesa ed errore, permesso di lettura); sopra l'elenco *Scarica ZIP solo PDF (N)* resta
-  `POST /notices/archive`, i soli PDF. I nomi dei file scaricati portano il nome del
+  l'errore sotto di sé. I nomi dei file scaricati portano il nome del
   contribuente con la stessa regola del server (`filenames.ts` ↔ `component()` di
   `notice_attachment_name.py`, troncato a 40 caratteri); i nomi dei file dentro la PEC
-  (`avviso_scarichi_<n>.pdf`, `allegati_avviso_…zip`, `NN_….pdf`) non cambiano. Con
-  `approve`, solo per avvisi definitivi con protocollo: *Prepara PEC* (canale PEC
-  o email di cortesia) e selezione multipla per *Prepara raccomandate* (mappe
-  incluse a scelta, titolo facoltativo). Dopo la bozza PEC la pagina rimanda a
-  `/ruolo/scarichi/comunicazioni/{id}`, che riusa il compositore di
-  Comunicazioni con gli account ammessi per gli scarichi (verifica dei PDF,
-  approvazione, accodamento); lo stato di consegna collega ogni messaggio alla
-  stessa pagina. Dopo il lotto a `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA.
+  (`avviso_scarichi_<n>.pdf`, `allegati_avviso_…zip`, `NN_….pdf`) non cambiano.
+- **Pratiche → raccomandate** (`LotPanel` in `notice-dispatch.tsx`): con `approve`, solo per avvisi
+  definitivi con protocollo, una alla volta o tutte quelle senza PEC (indirizzo, mappe
+  incluse a scelta, titolo facoltativo). Dopo il lotto la pagina rimanda a
+  `/ruolo/tributi/solleciti/poste`, dove l'operatore preme INVIA. L'email di cortesia resta
+  disponibile solo via API, con oggetto e testo espliciti.
+- **Pratiche → Strumenti** (`practice-tools.tsx`): messaggio PEC comune, PEC di prova, *Scarica
+  tutti gli avvisi* (uno ZIP con tutti i definitivi e i loro allegati), *Scarica ZIP solo PDF (N)*
+  (`POST /notices/archive`) e *Aggiorna le bozze*.
 - **Anteprima avviso → Anteprima PEC** (`notice-preview.tsx`, `pec-preview.tsx`,
-  `pec-test-dialog.tsx`): scheda visibile a chi ha `approve`, in Avvisi e nella procedura
+  `pec-test-dialog.tsx`): scheda visibile a chi ha `approve`, nelle pratiche e nella procedura
   guidata. Mostra mittente, PEC ufficiale prevista, oggetto, testo, versione del messaggio,
   PDF e contenuto dello ZIP con pesi e impronte, peso del MIME sul limite dell'account e
   cosa blocca la prova; per le bozze avvisa che gli allegati non sono ancora congelati.
@@ -204,7 +202,7 @@ account utilizzabili dall'utente per `scarichi` e i modelli approvati del modulo
 
 `GET /ruolo/scarichi/notices/{id}/delivery` restituisce lo stato della PEC
 (destinatario o blocco), i messaggi per canale con ultimo evento e ultima
-ricevuta, le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
+ricevuta, `outcome` (l'esito delle ricevute anche se la firma non è verificata), le prenotazioni Poste (`lot_id`, `status`, `tracking_number`) e lo
 stato di notifica del Registro. `extras` elenca le PEC aggiuntive attive con
 l'ultimo messaggio non annullato (`id`, `state`) ed `extras_missing` quante sono
 ancora da scrivere (nessun messaggio o ultimo fallito).
@@ -220,8 +218,9 @@ scriverne una nuova, ma solo dopo aver corretto l'indirizzo del contribuente
   è verificata lo stato del messaggio resta `submitted`: la ricevuta è un indizio che abilita
   solo la riscrittura e non produce prove né notifiche nel Registro;
 - `GET /dispatch` la riporta come `not_delivered` con `rewritable`: `false` finché
-  l'indirizzo è lo stesso (gruppo «Da verificare»), `true` quando è diverso (gruppo «Da
-  inviare con PEC», pulsante «Scrivi PEC»);
+  l'indirizzo è lo stesso (pratica da inviare, «Correggi indirizzo»), `true` quando è diverso
+  (pulsante «Scrivi PEC»). L'indirizzo si corregge in Utenze e poi, in Invii → Destinatari, con
+  «Usa PEC Utenze»;
 - la nuova bozza libera la prenotazione (`active_key`) della vecchia, che conserva stato,
   ricevute e PDF; l'evento `undelivered_rewritten` le collega;
 - la nuova PEC passa dalla solita lettura, approvazione e conferma: nulla parte da solo;
@@ -375,7 +374,7 @@ test automatici (SMTP finto).
    `SCARICHI_PEC_TEST_ENABLED=true`, poi riavviare entrambi. Controllare che
    l'account PEC scarichi sia attivo, non sospeso e con `max_bytes` corretto e che
    `COMMUNICATIONS_TRANSPORT_ENABLED` sia vero.
-3. **Messaggio comune.** Verificare che in «Prepara gli avvisi», pulsante «Messaggio PEC» dell'invio, il
+3. **Messaggio comune.** Verificare che in «Strumenti», «Messaggio PEC», il
    messaggio PEC sia salvato: senza, la prova non parte.
 4. **Anteprima.** Aprire un avviso (prima una bozza, poi un definitivo con
    protocollo), scheda *Anteprima PEC*: controllare mittente, oggetto, testo,
@@ -385,7 +384,7 @@ test automatici (SMTP finto).
    chi approva può anche scrivere un indirizzo a mano. Backend e worker rifiutano le
    PEC dei contribuenti scarichi: Excel di ogni anno, Utenze dei soggetti collegati,
    PEC aggiuntive attive e contatti dell'avviso.
-5. **Invio.** Dalla stessa scheda, o in «Prepara gli avvisi», schermata di invio, pulsante
+5. **Invio.** Dalla stessa scheda, o in «Strumenti», pulsante
    *PEC di prova a un collega* (si sceglie l'avviso): *Invia una PEC di prova*, scegliere la casella, leggere l'avviso,
    spuntare la conferma e inviare una sola volta. Lo storico mostra «In coda»,
    poi «Inviata, in attesa delle ricevute».
