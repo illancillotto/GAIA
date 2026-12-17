@@ -132,8 +132,11 @@ Pagina `/ruolo/scarichi`, componenti in `frontend/src/components/ruolo/scarichi/
   `POST /notices/{id}/pec` usa il messaggio comune; per l'email di cortesia non ne esiste uno.
   La finestra resta aperta mentre la pratica passa tra le inviate, anche se un aggiornamento
   degli elenchi fallisce (`use-practices.ts` conserva l'ultima risposta buona).
-- **Pratiche → Altro** (`practice-row.tsx`, `notice-dispatch.tsx`, `notice-zip.tsx`): allegati
-  congelati con anteprima, invii per canale, PDF e *Scarica pratica* (l'avviso con i suoi
+- **Pratiche → Ricevute** (`receipts-dialog.tsx`): finestra con le PEC partite dell'avviso, esito e
+  ricevute (`ReceiptList` di `notice-receipts.tsx`, la stessa della pagina del messaggio), e il
+  collegamento a `/ruolo/scarichi/comunicazioni/{id}`.
+- **Pratiche → Altro** (`practice-panel.tsx`, `notice-zip.tsx`): allegati
+  congelati con anteprima, invii per canale (le bozze annullate a parte), PDF e *Scarica pratica* (l'avviso con i suoi
   allegati; basta il permesso di lettura). Il download passa il token nella richiesta, mai
   nell'indirizzo; il pulsante resta disattivato con «Preparazione dello ZIP...» e mostra
   l'errore sotto di sé. I nomi dei file scaricati portano il nome del

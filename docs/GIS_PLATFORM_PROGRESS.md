@@ -986,7 +986,8 @@ La terza slice separa le responsabilita prima concentrate nel catalogo:
   contestuale della mappa;
 - `/gis/strumenti` per import shapefile guidati, coda persistente, anteprima,
   publish/reject, progetto QGIS e piano OGC;
-- `/gis/amministrazione` per creazione layer, metadata, lifecycle, export,
+- `/gis/amministrazione` («Chi vede le mappe»: persona e spunte; il resto è in
+  «Strumenti tecnici») per creazione layer, metadata, lifecycle, export,
   permessi, governance QGIS e consultazione audit;
 - `GET /gis/imports`, `GET /gis/exports`, `GET /gis/audit` e
   `GET /gis/runtime-health` per continuita operativa e monitoraggio reale.
