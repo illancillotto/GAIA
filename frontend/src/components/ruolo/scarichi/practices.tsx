@@ -67,7 +67,7 @@ function PracticeList({ access, practices, revision, command, nav, canWrite, onC
     <PlaceTabs practices={view.found} value={view.place} onChange={view.go} />
     <PracticeSearch practices={practices} value={view.search} onChange={view.setSearch} shown={view.found.length} />
     <GroupFilter practices={view.items} value={view.group} onChange={view.setGroup} />
-    {access.canApprove && <Mailing lot={lot} items={view.items} practices={practices} busy={command.busy} />}
+    {access.canApprove && <Mailing token={access.token} lot={lot} items={view.items} practices={practices} busy={command.busy} />}
     {view.shown.length === 0
       ? <Nothing view={view} empty={practices.length === 0} />
       : <ReviewedList key={view.place} token={access.token} canApprove={access.canApprove} checks={view.place === "todo"} items={view.shown.map((item) => item.notice)} head={HEADS[view.place]} row={(notice, shared, onPreview) =>
@@ -100,11 +100,11 @@ function useWriting(token: string, practices: Practice[], onChange: () => void) 
 }
 
 /** The registered letters: one from its row, or all those without a PEC together. */
-function Mailing({ lot, items, practices, busy }: { lot: Lot; items: Practice[]; practices: Practice[]; busy: boolean }) {
+function Mailing({ token, lot, items, practices, busy }: { token: string; lot: Lot; items: Practice[]; practices: Practice[]; busy: boolean }) {
   const post = items.filter((item) => item.group === "post").map((item) => item.notice.id);
   const chosen: ScarichiNotice[] = practices.map((item) => item.notice).filter((notice) => lot.selected.includes(notice.id));
   return <>
     {post.length > 1 && lot.selected.length === 0 && <button type="button" className="btn-secondary" disabled={busy} onClick={() => lot.select(post)}>Prepara tutte le raccomandate ({post.length})</button>}
-    <LotPanel lot={lot} notices={chosen} busy={busy} />
+    <LotPanel token={token} lot={lot} notices={chosen} busy={busy} />
   </>;
 }

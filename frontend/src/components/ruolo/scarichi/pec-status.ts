@@ -29,13 +29,16 @@ const posted = (status: string): PecStatus => (status === "sent"
   ? { label: "Raccomandata inviata", tone: "bg-emerald-100 text-emerald-900", writable: false, sent: true }
   : stopped("Raccomandata in preparazione", "Si controlla e si invia da Posta Online."));
 
+/** The PEC of who receives the notice: a notice addressed to a holder never goes to the taxpayer's. */
+export const addresseePec = ({ recipient_name: holder, review }: ScarichiNotice) => (holder ? review?.recipient_pec : review?.pec) ?? null;
+
 export function pecStatus(notice: ScarichiNotice, row: DispatchRow | undefined): PecStatus {
   if (!row) return stopped("Stato non disponibile");
   if (row.poste && refused(row)) return posted(row.poste);
   if (row.message && !OPEN.has(row.message.state) && row.message.state !== "failed") return messageStatus(row.message.state, Boolean(row.rewritable));
   if (row.poste) return posted(row.poste);
   if (notice.replaced_at) return stopped("Sostituito dalle copie", "Partono le copie intestate ai destinatari.");
-  if (row.blocker) return stopped(notice.review?.pec ? "PEC da decidere" : "Da raccomandata", row.blocker);
+  if (row.blocker) return stopped(addresseePec(notice) ? "PEC da decidere" : "Da raccomandata", row.blocker);
   if (row.message?.state === "failed") return todo("Invio non riuscito", "bg-rose-100 text-rose-800", "La PEC va riscritta e inviata di nuovo.");
   if (row.message) return todo("PEC scritta, da inviare", "bg-sky-100 text-sky-900");
   if (!notice.protocol_reference) return todo("Manca il protocollo", AMBER);
