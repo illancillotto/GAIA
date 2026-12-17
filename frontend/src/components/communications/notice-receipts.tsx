@@ -44,7 +44,8 @@ export function NoticeReceipts({ token, message }: Props) {
   </section>;
 }
 
-function ReceiptList({ token, message }: Props) {
+/** The receipts of one message, with the original to download. */
+export function ReceiptList({ token, message }: { token: string; message: Pick<Communication, "id" | "channel"> }) {
   const [status, setStatus] = useState<ReceiptStatus | null>(null);
   const [error, setError] = useState("");
   const [downloadError, setDownloadError] = useState("");
