@@ -4,8 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NoticeZip } from "@/components/ruolo/scarichi/notice-zip";
 import { pecStatus } from "@/components/ruolo/scarichi/pec-status";
-import { sendGroup } from "@/components/ruolo/scarichi/send-summary";
-import { SendStep } from "@/components/ruolo/scarichi/wizard-send";
+import { Practices } from "@/components/ruolo/scarichi/practices";
 import type { DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichi: vi.fn(), downloadScarichi: vi.fn() }));
@@ -35,9 +34,9 @@ let overview: { message_saved: boolean; items: DispatchRow[] };
 let items: ScarichiNotice[];
 
 beforeEach(() => {
-  items = [notice("b", "Bianchi"), notice("a", "Abate"), notice("d", "Bozza", { status: "draft" })];
+  items = [notice("b", "Bianchi"), notice("a", "Abate"), notice("d", "Vuota", { status: "draft" })];
   overview = { message_saved: true, items: [dispatch("a"), dispatch("b")] };
-  api.readScarichi.mockImplementation(async () => overview);
+  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/notices" ? { items } : overview));
   api.sendScarichi.mockImplementation(async (_token: string, method: string, path: string) => (method === "POST" ? message(path.split("/")[2]) : {}));
   comm.communications.mockImplementation(async (_token: string, path: string) => {
     const id = path.split("/")[2].replace("m-", "");
@@ -48,13 +47,13 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function show(access = ACCESS) {
   const onChange = vi.fn();
-  const onPrepare = vi.fn();
-  const onDrafts = vi.fn();
-  const step = (revision: number) => <SendStep access={access} notices={items} revision={revision} onChange={onChange} onPrepare={onPrepare} onDrafts={onDrafts} />;
+  const nav = { prepare: vi.fn(), drafts: vi.fn(), data: vi.fn(), fix: vi.fn() };
+  const step = (revision: number) => <Practices access={access} revision={revision} onChange={onChange} nav={nav} />;
   const view = render(step(0));
   const refresh = () => view.rerender(step(1));
-  return { onChange, onPrepare, onDrafts, refresh };
+  return { onChange, nav, refresh };
 }
+const loaded = () => screen.findByRole("tab", { name: /Da inviare/ });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const openFirst = async () => fireEvent.click((await screen.findAllByRole("button", { name: "Scrivi PEC" }))[0]);
 const dialog = (name: string) => screen.findByRole("dialog", { name: `Scrivi PEC ${name}` });
@@ -83,7 +82,7 @@ describe("stato dell'invio", () => {
 describe("Invio", () => {
   it("lists the final notices and sends one PEC after a confirmation", async () => {
     const { onChange } = show();
-    expect(await screen.findByText("2 avvisi")).toBeInTheDocument();
+    expect(await loaded()).toHaveTextContent("Da inviare 3");
     expect(screen.getAllByRole("row")[1]).toHaveTextContent("Abate");
     expect(api.sendScarichi).not.toHaveBeenCalled();
     await openFirst();
@@ -111,14 +110,14 @@ describe("Invio", () => {
   it("offers the test PEC to approvers, without the originals replaced by copies", async () => {
     items = [notice("a", "Abate"), notice("b", "Bianchi", { replaced_at: "2026-12-15T10:00:00Z" })];
     show();
-    await screen.findByText("1 avviso");
+    await loaded();
     expect(screen.queryByLabelText("Avviso da provare")).toBeNull();
     click("PEC di prova a un collega");
     const choice = screen.getByLabelText("Avviso da provare");
     expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["Scegli un avviso", "Abate · 2024-a"]);
     cleanup();
     show({ ...ACCESS, canApprove: false });
-    await screen.findByText("1 avviso");
+    await loaded();
     expect(screen.queryByRole("button", { name: "PEC di prova a un collega" })).toBeNull();
   });
 
@@ -154,24 +153,26 @@ describe("Invio", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("asks for the protocol first", async () => {
-    items = [notice("a", "Abate", { protocol_reference: null })];
+  it("asks for the protocol in the row, or in the window when it comes next", async () => {
+    items = [notice("a", "Abate"), notice("b", "Bianchi", { protocol_reference: null })];
     const { onChange, refresh } = show();
     await openFirst();
-    const box = await dialog("Abate");
+    await screen.findByText("a@pec.example.org");
+    api.sendScarichi.mockClear();
+    click("Avviso successivo");
+    const box = await dialog("Bianchi");
     expect(box).toHaveTextContent("senza protocollo");
-    expect(within(box).getByRole("button", { name: "Avviso successivo" })).toBeDisabled();
     expect(api.sendScarichi).not.toHaveBeenCalled();
     fireEvent.change(within(box).getByLabelText("Protocollo (numero e data)"), { target: { value: " 123 del 2026 " } });
     api.sendScarichi.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Manca il messaggio PEC"));
     fireEvent.submit(within(box).getByRole("form", { name: "Protocollo" }));
     expect(await within(box).findByRole("alert")).toHaveTextContent("Manca il messaggio PEC");
-    expect(api.sendScarichi).toHaveBeenCalledWith("t", "PUT", "/notices/a/protocol", { reference: "123 del 2026" });
+    expect(api.sendScarichi).toHaveBeenCalledWith("t", "PUT", "/notices/b/protocol", { reference: "123 del 2026" });
     expect(onChange).toHaveBeenCalled();
-    items = [notice("a", "Abate", { protocol_reference: "123 del 2026" })];
+    items = [items[0], notice("b", "Bianchi", { protocol_reference: "123 del 2026" })];
     refresh();
-    click("Scrivi la PEC");
-    expect(await within(box).findByText("a@pec.example.org")).toBeInTheDocument();
+    fireEvent.click(await within(box).findByRole("button", { name: "Scrivi la PEC" }));
+    expect(await within(box).findByText("b@pec.example.org")).toBeInTheDocument();
   });
 
   it("reopens a written PEC and can start again from the common message", async () => {
@@ -209,72 +210,25 @@ describe("Invio", () => {
     expect(screen.queryByText("b@pec.example.org")).not.toBeInTheDocument();
   });
 
-  it("only reads without the approval permission, the common message or the state", async () => {
-    overview = { message_saved: false, items: [dispatch("a", { message: { id: "m-a", state: "delivered" } }), dispatch("b", { blocker: "PEC da decidere" })] };
-    const { onPrepare, onDrafts, onChange } = show();
+  it("writes nothing without the common message or the approval permission", async () => {
+    overview.message_saved = false;
+    const { nav, onChange } = show();
+    expect(screen.getByRole("status")).toHaveTextContent("Carico le pratiche");
     expect(await screen.findByText(/Manca il messaggio PEC/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Inviati: 1" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Da verificare: 1" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ricevute" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m-a");
     expect(screen.queryByRole("button", { name: "Scrivi PEC" })).not.toBeInTheDocument();
-    click("Prepara altri avvisi"); click("Controlla e conferma"); click("Aggiorna lo stato");
-    expect(onPrepare).toHaveBeenCalled();
-    expect(onDrafts).toHaveBeenCalled();
-    expect(onChange).toHaveBeenCalled();
+    click("Prepara nuovi avvisi"); click("Controlla e conferma"); click("Riparto e dati"); click("Aggiorna lo stato");
+    for (const called of [nav.prepare, nav.drafts, nav.data, onChange]) expect(called).toHaveBeenCalled();
     cleanup();
-    overview = { message_saved: true, items: [dispatch("a")] };
+    overview.message_saved = true;
     show({ ...ACCESS, canApprove: false });
     expect(await screen.findByText(/serve il permesso di approvazione/)).toBeInTheDocument();
-    await act(async () => {});
+    await loaded();
     expect(screen.queryByRole("button", { name: "Scrivi PEC" })).not.toBeInTheDocument();
     cleanup();
     api.readScarichi.mockRejectedValue(new Error("Servizio fermo"));
     show();
     expect(await screen.findByRole("alert")).toHaveTextContent("Servizio fermo");
-  });
-});
-
-describe("a che punto è l'invio", () => {
-  const texts = () => screen.getAllByRole("row").slice(1).map((row) => row.textContent);
-
-  it.each([
-    [undefined, {}, "check"],
-    [dispatch("a"), {}, "todo"],
-    [dispatch("a", { message: { id: "m", state: "failed" } }), {}, "todo"],
-    [dispatch("a", { message: { id: "m", state: "delivered" } }), {}, "sent"],
-    [dispatch("a", { poste: "sent" }), {}, "sent"],
-    [dispatch("a", { message: { id: "m", state: "not_delivered" } }), {}, "check"],
-    [dispatch("a", { message: { id: "m", state: "not_delivered" }, rewritable: true }), {}, "todo"],
-    [dispatch("a", { message: { id: "m", state: "uncertain" } }), {}, "check"],
-    [dispatch("a", { poste: "draft_created" }), {}, "post"],
-    [dispatch("a", { blocker: "manca" }), { review: { ...REVIEW, pec: null } }, "post"],
-    [dispatch("a", { blocker: "manca" }), { review: undefined }, "post"],
-    [dispatch("a", { blocker: "diverse" }), {}, "check"],
-    [dispatch("a", { blocker: "sostituito" }), { replaced_at: "2026-12-15T10:00:00Z" }, "replaced"],
-  ])("%#: mette l'avviso in un solo gruppo", (row, extra, group) => {
-    expect(sendGroup(notice("a", "Abate", extra as Partial<ScarichiNotice>), row as DispatchRow | undefined)).toBe(group);
-  });
-
-  it("counts the notices in force and keeps one group until it is empty", async () => {
-    items = [notice("a", "Abate"), notice("b", "Bianchi"), notice("c", "Carta", { review: { ...REVIEW, pec: null } }), notice("e", "Vecchio", { replaced_at: "2026-12-15T10:00:00Z" })];
-    overview.items = [dispatch("a"), dispatch("b", { message: { id: "m-b", state: "delivered" } }), dispatch("c", { blocker: "Senza PEC" }), dispatch("e", { blocker: "Sostituito" })];
-    const { refresh } = show();
-    const bar = within(await screen.findByRole("group", { name: "A che punto è l'invio" }));
-    expect(bar.getAllByRole("button").map((button) => button.textContent)).toEqual(["Da inviare con PEC: 1", "Da raccomandata: 1", "Inviati: 1", "Sostituiti dalle copie: 1"]);
-    expect(bar.getByText("3 avvisi")).toBeInTheDocument();
-    expect(texts()).toHaveLength(4);
-    click("Da raccomandata: 1");
-    expect(texts()).toEqual([expect.stringContaining("Carta")]);
-    click("Da raccomandata: 1");
-    expect(texts()).toHaveLength(4);
-    click("Da inviare con PEC: 1"); click("Vedi tutti");
-    expect(texts()).toHaveLength(4);
-    click("Da inviare con PEC: 1");
-    expect(texts()).toEqual([expect.stringContaining("Abate")]);
-    overview = { ...overview, items: overview.items.map((row) => (row.notice_id === "a" ? dispatch("a", { message: { id: "m-a", state: "queued" } }) : row)) };
-    refresh();
-    await screen.findByRole("button", { name: "Inviati: 2" });
-    expect(texts()).toHaveLength(4);
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("keeps the PEC being written when the list cannot be read again", async () => {
@@ -292,15 +246,16 @@ describe("a che punto è l'invio", () => {
 describe("messaggio PEC comune", () => {
   it("is changed from the sending without losing the text by mistake", async () => {
     const common = { subject: "Oggetto comune", body: "Testo comune", saved: true };
-    api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/pec/message" ? common : overview));
+    api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/pec/message" ? common : path === "/notices" ? { items } : overview));
     const { onChange } = show();
+    await loaded();
     click("Messaggio PEC");
     const panel = within(screen.getByRole("region", { name: "Messaggio PEC" }));
     fireEvent.change(await panel.findByLabelText("Oggetto"), { target: { value: "Nuovo" } });
-    expect(screen.getByRole("button", { name: "Prepara altri avvisi" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Prepara nuovi avvisi" })).toBeDisabled();
     click("Chiudi senza salvare");
     expect(screen.queryByRole("region", { name: "Messaggio PEC" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Prepara altri avvisi" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Prepara nuovi avvisi" })).toBeEnabled();
     expect(onChange).not.toHaveBeenCalled();
     click("Messaggio PEC");
     const again = within(screen.getByRole("region", { name: "Messaggio PEC" }));
@@ -334,10 +289,9 @@ describe("ZIP degli avvisi", () => {
   it("downloads one notice with its files, showing the wait and the error", async () => {
     let finish: () => void = () => {};
     api.downloadScarichi.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-    show();
-    await screen.findByText("2 avvisi");
-    const first = within(screen.getAllByRole("row")[1]);
-    fireEvent.click(first.getByRole("button", { name: "Scarica ZIP" }));
+    render(<NoticeZip token="t" notice={items[1]} />);
+    const first = within(document.body);
+    click("Scarica ZIP");
     expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/a/documents.zip", "avviso_2024_a_CF_a_Abate.zip", undefined);
     expect(first.getByRole("button", { name: "Preparazione dello ZIP..." })).toBeDisabled();
     await act(async () => finish());
@@ -352,7 +306,7 @@ describe("ZIP degli avvisi", () => {
     vi.setSystemTime(new Date(2026, 11, 4, 9, 0));
     api.downloadScarichi.mockResolvedValue(undefined);
     show();
-    await screen.findByText("2 avvisi");
+    await loaded();
     click("Scarica tutti gli avvisi");
     expect(api.downloadScarichi).toHaveBeenCalledWith("t", "/notices/documents.zip", "avvisi_scarichi_20261204.zip", ["a", "b"]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Scarica tutti gli avvisi" })).toBeEnabled());
@@ -362,7 +316,7 @@ describe("ZIP degli avvisi", () => {
   it("offers no archive without final notices and keeps a nameless draft as BOZZA", async () => {
     items = [notice("d", "Bozza", { status: "draft" })];
     show();
-    await screen.findByText("0 avvisi");
+    await loaded();
     expect(screen.queryByRole("button", { name: "Scarica tutti gli avvisi" })).not.toBeInTheDocument();
     cleanup();
     api.downloadScarichi.mockResolvedValue(undefined);

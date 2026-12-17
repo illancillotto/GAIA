@@ -726,11 +726,12 @@ def test_courtesy_email_has_no_common_message(api):
 def test_overview_tells_where_every_final_notice_stands(api):
     path = "/ruolo/scarichi/dispatch"
     empty = {"notice_id": str(api.notice_id), "message": None, "poste": None, "blocker": None}
-    empty |= {"extras": [], "rewritable": False}
+    empty |= {"extras": [], "rewritable": False, "poste_sent_at": None, "poste_tracking": None}
     assert api.call("GET", path, user=2) == {"message_saved": False, "items": [empty]}
     value = draft(api)
     [row] = api.call("GET", path)["items"]
-    assert row["message"] == {"id": value["id"], "state": "draft"}
+    message = {"id": value["id"], "state": "draft", "recipient": value["recipient"]}
+    assert row["message"] == message | {"unverified": False, "sent_at": None}
     cancel = f"/communications/messages/{value['id']}/cancel"
     api.call("POST", cancel, json={"expected_version": value["version"]})
     with api.session() as db:

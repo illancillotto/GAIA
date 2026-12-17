@@ -21,8 +21,8 @@ const PANELS: Record<View, (props: DetailProps) => JSX.Element> = {
   dati: DataPanel, import: ImportPanel, superfici: AreasPanel, contribuenti: PayersPanel, indici: IndexesPanel, riparti: RunsPanel, invii: InviiPanel, storico: AuditPanel,
 };
 
-export function YearDetail({ access, year, revision, onChange }: { access: Access; year: number; revision: number; onChange: () => void }) {
-  const [view, setView] = useState<View>("dati");
+export function YearDetail({ access, year, initial = "dati", revision, onChange }: { access: Access; year: number; initial?: View; revision: number; onChange: () => void }) {
+  const [view, setView] = useState<View>(initial);
   const { data: detail, error } = useResource<ScarichiYearDetail>(access.token, `/years/${year}`, revision);
   if (!detail) return error ? <ErrorNote error={error} /> : <p role="status">Caricamento {year}...</p>;
   const props = { access, detail, revision, onChange };
@@ -37,7 +37,7 @@ export function YearDetail({ access, year, revision, onChange }: { access: Acces
 
 function InviiPanel(props: DetailProps) {
   return <>
-    <p className="text-sm text-slate-600">Qui si preparano allegati e destinatari. PEC e raccomandate si preparano dalla scheda Avvisi, solo per avvisi definitivi e protocollati.</p>
+    <p className="text-sm text-slate-600">Qui si preparano allegati e destinatari. PEC e raccomandate si preparano dalle pratiche da inviare, solo per avvisi definitivi e protocollati.</p>
     <AttachmentsPanel {...props} />
     <RecipientsPanel {...props} />
   </>;
@@ -62,7 +62,7 @@ function DataPanel({ access, detail, onChange }: DetailProps) {
     <p className="text-sm text-slate-600">{detail.notices_cleared ? `Avvisi autorizzati: ${detail.clearance_note}` : "Avvisi non autorizzati: si possono preparare solo bozze."}</p>
     {!access.canApprove && <dl className="text-sm"><dt>Atto di riferimento</dt><dd>{detail.act_reference ?? "Non indicato"}</dd><dt>Fonte dell&apos;importo</dt><dd>{detail.amount_source ?? "Non indicata"}</dd></dl>}
     {access.canApprove && <>
-      <p className="text-sm text-slate-600">Il testo degli avvisi si scrive nella scheda «Prepara gli avvisi».</p>
+      <p className="text-sm text-slate-600">Il testo degli avvisi si scrive in «Prepara nuovi avvisi».</p>
       <FieldsForm key={JSON.stringify(yearFields(detail).map((field) => field.value))} label="Salva dati annualità" busy={command.busy} onSubmit={(values) => send("PATCH", "", { ...values, amount: values.amount && values.amount.replace(",", ".") })} fields={yearFields(detail)} />
       <div className="flex flex-wrap gap-2">
         <ReasonButton label="Segna dati verificati" busy={command.busy || detail.unverified === 0} onConfirm={(reason) => send("POST", "/verify", { reason })} />

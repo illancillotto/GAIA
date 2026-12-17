@@ -51,15 +51,17 @@ const NOTICE = {
 const NOTICES = { items: [
   NOTICE,
   { ...NOTICE, id: "n2", notice_number: "220262400001", status: "final", protocol_reference: "1/2026", register_document_id: "d1", attachments: [FILE, { ...FILE, id: "f4", kind: "map", pages: 1 }] },
-  { ...NOTICE, id: "n4", tax_code: "00000000022", status: "final", protocol_reference: "3/2026", attachments: [] },
-  { ...NOTICE, id: "n5", notice_number: "220262400002", status: "final" },
+  { ...NOTICE, id: "n4", name: "Ente Strade", tax_code: "00000000022", status: "final", protocol_reference: "3/2026", attachments: [] },
+  { ...NOTICE, id: "n5", name: "Finale Terzo", notice_number: "220262400002", status: "final" },
 ] };
+const NO_PEC = { message: null, poste: null, blocker: "Contribuente senza PEC" };
+const DISPATCH = { message_saved: true, items: [{ notice_id: "n2", ...NO_PEC }, { notice_id: "n4", ...NO_PEC }, { notice_id: "n5", ...NO_PEC }] };
 const DELIVERY = {
   notification_state: "nessuna_evidenza",
   pec: { recipient: null, blocker: "PEC da decidere" },
   channels: {
-    pec: [{ id: "m1", channel: "pec", state: "draft", recipient: "excel@example.test", last_event: null, last_receipt: { kind: "delivered", at: "2026-12-09" } }],
-    email: [{ id: "m2", channel: "email", state: "queued", recipient: null, last_event: null, last_receipt: null }],
+    pec: [{ id: "m1", channel: "pec", state: "submitted", outcome: "delivered", recipient: "excel@example.test", last_event: null, last_receipt: { kind: "delivered", at: "2026-12-09" } }],
+    email: [{ id: "m2", channel: "email", state: "queued", outcome: "queued", recipient: null, last_event: null, last_receipt: null }],
     poste: [{ id: "p1", lot_id: "l1", status: "draft", tracking_number: "RR000" }, { id: "p2", lot_id: "l1", status: "draft", tracking_number: null }],
   },
 };
@@ -73,7 +75,7 @@ function grant(...keys: string[]) {
 beforeEach(() => {
   grant("view", "manage", "approve");
   responses = {
-    "/years": { items: [YEAR] }, "/years/2024": DETAIL, "/years/2024/attachments": FILES, "/years/2024/recipients": RECIPIENTS, "/notices": NOTICES,
+    "/years": { items: [YEAR] }, "/years/2024": DETAIL, "/years/2024/attachments": FILES, "/years/2024/recipients": RECIPIENTS, "/notices": NOTICES, "/dispatch": DISPATCH,
     "/notices/n2/delivery": DELIVERY, "/notices/n4/delivery": new ApiError("Not Found", undefined, 404),
   };
   api.readScarichi.mockImplementation(async (_token: string, path: string) => {
@@ -87,13 +89,14 @@ beforeEach(() => {
 
 function showYears() {
   render(<ScarichiPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "Gestione dati" }));
+  fireEvent.click(screen.getByRole("button", { name: "Riparto e dati" }));
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 async function openInvii() {
   showYears();
+  fireEvent.click(await screen.findByRole("tab", { name: "Annualità" }));
   fireEvent.click(await screen.findByRole("button", { name: "2024" }));
   fireEvent.click(await screen.findByRole("tab", { name: "Invii" }));
   return { files: await screen.findByRole("region", { name: "Allegati" }), recipients: await screen.findByRole("region", { name: "Destinatari 2024" }) };
@@ -101,8 +104,7 @@ async function openInvii() {
 
 async function openNotices() {
   render(<ScarichiPage />);
-  fireEvent.click(await screen.findByRole("tab", { name: "Avvisi" }));
-  await screen.findByText("220262400001");
+  await screen.findByText(/avviso n. 220262400001/);
 }
 
 const sent = (method: string, path: string, body?: unknown) => waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("token", method, path, ...(body === undefined ? [] : [body])));
@@ -290,98 +292,81 @@ describe("additional PECs", () => {
   });
 });
 
-describe("notice dispatch", () => {
-  it("shows numbers, frozen attachments and delivery state", async () => {
-    await openNotices();
-    const rows = screen.getAllByRole("row");
-    expect(within(rows[1]).getByText("—", { selector: "td" })).toBeInTheDocument();
-    fireEvent.click(within(rows[2]).getByRole("button", { name: "Planimetria" }));
-    await waitFor(() => expect(api.previewScarichi).toHaveBeenCalledWith("token", "/attachments/f4/pdf"));
-    expect(within(rows[2]).getByText("Dettaglio aree")).toBeInTheDocument();
+describe("practice dispatch", () => {
+  const more = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Altro: ${name}` }));
+    return within(screen.getByRole("region", { name: `Altro su ${name}` }));
+  };
 
-    fireEvent.click(within(rows[2]).getByRole("button", { name: "Consegna" }));
-    expect(within(rows[2]).getByRole("status")).toHaveTextContent("Caricamento consegna");
-    const delivery = await within(rows[2]).findByLabelText("Stato consegna");
-    expect(delivery).toHaveTextContent("Notifica: nessuna_evidenza");
-    expect(delivery).toHaveTextContent("PEC: draft a excel@example.test · ricevuta delivered");
+  it("shows the frozen attachments and the delivery state under «Altro»", async () => {
+    NOTICES.items[1].name = "Comune Due";
+    await openNotices();
+    const box = more("Comune Due");
+    fireEvent.click(box.getByRole("button", { name: "Planimetria" }));
+    await waitFor(() => expect(api.previewScarichi).toHaveBeenCalledWith("token", "/attachments/f4/pdf"));
+    expect(box.getByText("Dettaglio aree")).toBeInTheDocument();
+    const delivery = await box.findByLabelText("Stato consegna");
+    expect(delivery).toHaveTextContent("Registro notifiche: nessuna evidenza");
+    expect(delivery).toHaveTextContent("PEC: PEC consegnata a excel@example.test · ricevuta del 09/12/2026");
     expect(delivery).toHaveTextContent("PEC: PEC da decidere");
     expect(within(delivery).getByRole("link", { name: "PEC" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m1");
-    expect(delivery).toHaveTextContent("EMAIL: queued");
+    expect(delivery).toHaveTextContent("EMAIL: PEC in coda");
     expect(delivery).toHaveTextContent("Raccomandata: draft, RR000");
-    fireEvent.click(within(rows[2]).getByRole("button", { name: "Consegna" }));
-    expect(within(rows[2]).queryByLabelText("Stato consegna")).toBeNull();
-
-    fireEvent.click(within(rows[3]).getByRole("button", { name: "Consegna" }));
-    expect(await within(rows[3]).findByRole("alert")).toHaveTextContent(UNAVAILABLE);
-    responses["/notices/n4/delivery"] = { notification_state: null, pec: { recipient: "a@example.test", blocker: null }, channels: { pec: [], email: [], poste: [] } };
+    fireEvent.click(screen.getByRole("button", { name: "Altro: Comune Due" }));
+    expect(screen.queryByLabelText("Stato consegna")).toBeNull();
+    expect(await more("Ente Strade").findByRole("alert")).toHaveTextContent(UNAVAILABLE);
     cleanup();
+    responses["/notices/n4/delivery"] = { notification_state: null, pec: { recipient: "a@example.test", blocker: null }, channels: { pec: [], email: [], poste: [] } };
     await openNotices();
-    fireEvent.click(within(screen.getAllByRole("row")[3]).getByRole("button", { name: "Consegna" }));
-    const empty = await screen.findByLabelText("Stato consegna");
-    expect(empty).toHaveTextContent("Notifica: nessuna evidenza");
+    const empty = await more("Ente Strade").findByLabelText("Stato consegna");
+    expect(empty).toHaveTextContent("Registro notifiche: nessuna evidenza");
     expect(empty).toHaveTextContent("Nessun invio preparato.");
   });
 
-  it("prepares PEC drafts and registered-mail lots and points to the owning pages", async () => {
+  it("prepares the registered letters one by one or all together", async () => {
     await openNotices();
-    expect(screen.getByText(/GAIA prepara soltanto/)).toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox", { name: /per raccomandata/ })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Prepara PEC" })).toHaveLength(2);
-    api.sendScarichi.mockResolvedValueOnce({ id: "m7" }).mockResolvedValueOnce({ id: "m8" });
-    fireEvent.click(screen.getAllByRole("button", { name: "Prepara PEC" })[0]);
-    await sent("POST", "/notices/n2/pec", { channel: "pec" });
-    expect(await screen.findByRole("status")).toHaveTextContent("Bozza PEC creata per 220262400001");
-    expect(screen.getByRole("link", { name: "Apri la bozza" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m7");
-
-    fireEvent.change(screen.getByLabelText("Canale per «Prepara PEC»"), { target: { value: "email" } });
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Prepara PEC" })[1]).toBeEnabled());
-    fireEvent.click(screen.getAllByRole("button", { name: "Prepara PEC" })[1]);
-    await sent("POST", "/notices/n4/pec", { channel: "email" });
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Bozza email creata per 00000000022"));
-    expect(screen.getByRole("link", { name: "Apri la bozza" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m8");
-
-    const lot = screen.getByRole("button", { name: "Prepara raccomandate (0)" });
-    expect(lot).toBeDisabled();
-    fireEvent.click(screen.getByLabelText("Seleziona 220262400001 per raccomandata"));
-    fireEvent.click(screen.getByLabelText("Seleziona 00000000022 per raccomandata"));
-    fireEvent.click(screen.getByLabelText("Seleziona 00000000022 per raccomandata"));
-    fireEvent.click(screen.getByLabelText("Seleziona 00000000022 per raccomandata"));
+    expect(screen.queryByRole("group", { name: "Raccomandate da preparare" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Prepara raccomandata" })[1]);
+    const panel = within(screen.getByRole("group", { name: "Raccomandate da preparare" }));
+    expect(panel.getByRole("button", { name: "Prepara raccomandate (1)" })).toBeEnabled();
+    fireEvent.click(panel.getByRole("button", { name: "Togli Ente Strade" }));
+    expect(screen.queryByRole("group", { name: "Raccomandate da preparare" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Prepara tutte le raccomandate (2)" }));
+    expect(screen.getAllByRole("button", { name: "Togli dalle raccomandate" })).toHaveLength(2);
     fireEvent.click(screen.getByLabelText("Includi le mappe nelle raccomandate"));
     fireEvent.change(screen.getByLabelText("Titolo del lotto (facoltativo)"), { target: { value: " Scarichi 2024 " } });
     fireEvent.change(screen.getByLabelText("Raccomandate a"), { target: { value: "both" } });
-    api.sendScarichi.mockResolvedValueOnce({ items: [{}, {}, {}] });
-    fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (2)" }));
-    await sent("POST", "/poste/lots", { notice_ids: ["n2", "n4"], include_maps: false, addresses: "both", title: "Scarichi 2024" });
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Lotto di 3 raccomandate creato"));
+    api.sendScarichi.mockRejectedValueOnce(new ApiError("Not Found", undefined, 404)).mockRejectedValueOnce(new ApiError("Avviso non protocollato", undefined, 409)).mockResolvedValueOnce({ items: [{}, {}, {}] });
+    const prepare = () => fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (2)" }));
+    prepare();
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNAVAILABLE);
+    prepare();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Avviso non protocollato"));
+    prepare();
+    expect(await screen.findByText(/Lotto di 3 raccomandate creato/)).toBeInTheDocument();
+    const chosen = api.sendScarichi.mock.calls.at(-1)?.[3];
+    expect(chosen).toEqual({ notice_ids: expect.arrayContaining(["n2", "n4"]), include_maps: false, addresses: "both", title: "Scarichi 2024" });
     expect(screen.getByRole("link", { name: "Apri Posta Online" })).toHaveAttribute("href", "/ruolo/tributi/solleciti/poste");
-    expect(screen.getByRole("button", { name: "Prepara raccomandate (0)" })).toBeDisabled();
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]);
     expect(screen.getByLabelText("Titolo del lotto (facoltativo)")).toHaveValue("");
-
-    fireEvent.click(screen.getByLabelText("Seleziona 220262400001 per raccomandata"));
-    fireEvent.change(screen.getByLabelText("Raccomandate a"), { target: { value: "second" } });
     api.sendScarichi.mockResolvedValueOnce({ items: [{}] });
     fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (1)" }));
-    await sent("POST", "/poste/lots", { notice_ids: ["n2"], include_maps: false, addresses: "second", title: null });
-  });
-
-  it("reports routes that the backend does not offer yet", async () => {
-    api.sendScarichi.mockRejectedValueOnce(new ApiError("Not Found", undefined, 404)).mockRejectedValueOnce(new ApiError("Avviso non protocollato", undefined, 409));
-    await openNotices();
-    fireEvent.click(screen.getAllByRole("button", { name: "Prepara PEC" })[0]);
-    expect(await screen.findByRole("alert")).toHaveTextContent(UNAVAILABLE);
-    fireEvent.click(screen.getByLabelText("Seleziona 220262400001 per raccomandata"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Prepara raccomandate (1)" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Prepara raccomandate (1)" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Avviso non protocollato"));
-    expect(screen.queryByRole("link")).toBeNull();
+    await waitFor(() => expect(api.sendScarichi.mock.calls.at(-1)?.[3]).toMatchObject({ title: null }));
+    await screen.findByText(/Lotto di 1 raccomandate creato/);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.queryByRole("group", { name: "Raccomandate da preparare" })).toBeNull();
     expect(availability("Method Not Allowed")).toBe(UNAVAILABLE);
   });
 
-  it("hides dispatch commands from users who cannot approve", async () => {
+  it("hides the commands from users who cannot approve", async () => {
     grant("view");
     await openNotices();
-    expect(screen.queryByRole("button", { name: /Prepara/ })).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Consegna" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /Prepara|Registra|Controlla e conferma/ })).toBeNull();
+    const box = more("Ente Strade");
+    expect(box.queryByRole("button", { name: /Annulla|Cambia|Rendi/ })).toBeNull();
+    expect(box.getByRole("button", { name: "Scarica pratica" })).toBeInTheDocument();
   });
 });

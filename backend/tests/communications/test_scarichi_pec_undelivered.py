@@ -87,13 +87,13 @@ def test_a_delivered_waiting_or_undecided_pec_is_never_written_again(api, monkey
     old = sent(api, monkeypatch)
     receipt(api, old, "accepted")
     correct(api)
-    assert outcome(api) == ("submitted", False)
+    assert outcome(api) == ("accepted", False)
     receipt(api, old, "not_delivered")
     correct(api, None)
     assert outcome(api) == ("not_delivered", False)
     correct(api)
     receipt(api, old, "delivered")
-    assert outcome(api) == ("submitted", False)
+    assert outcome(api) == ("delivered", False)
     assert "già una comunicazione" in draft(api, 409)["detail"]
 
 
@@ -103,3 +103,29 @@ def test_additional_pecs_keep_their_own_rule(api, monkeypatch):
     run_job(api, dispatch(api, extra), monkeypatch, smtp=FakeSMTP())
     receipt(api, extra, "not_delivered")
     assert "già una comunicazione" in extra_draft(api, address=EXTRA, expected=409)["detail"]
+
+
+def test_the_list_tells_recipient_date_and_whether_the_receipt_is_verified(api, monkeypatch):
+    path = "/ruolo/scarichi/dispatch"
+    old = sent(api, monkeypatch)
+    [item] = api.call("GET", path)["items"]
+    assert (item["message"]["recipient"], item["message"]["unverified"]) == (PEC, False)
+    assert item["message"]["sent_at"]
+    receipt(api, old, "accepted", "delivered")
+    [item] = api.call("GET", path)["items"]
+    assert (item["message"]["state"], item["message"]["unverified"]) == ("delivered", True)
+    [pec] = api.call("GET", f"{api.notice_path}/delivery")["channels"]["pec"]
+    assert (pec["state"], pec["outcome"]) == ("submitted", "delivered")
+    receipt(api, old, state="delivered")
+    [item] = api.call("GET", path)["items"]
+    assert (item["message"]["state"], item["message"]["unverified"]) == ("delivered", False)
+
+
+def test_an_additional_pec_tells_its_own_outcome(api, monkeypatch):
+    add(api)
+    extra = approve(api, extra_draft(api))
+    run_job(api, dispatch(api, extra), monkeypatch, smtp=FakeSMTP())
+    receipt(api, extra, "accepted", "delivered")
+    [item] = api.call("GET", "/ruolo/scarichi/dispatch")["items"]
+    assert item["message"] is None
+    assert item["extras"][0]["message"]["state"] == "delivered"

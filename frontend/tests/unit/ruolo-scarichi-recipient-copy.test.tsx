@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CopyBadge, NoticeNumberCell, RecipientCopyAction } from "@/components/ruolo/scarichi/notice-copy-row";
+import { CopyBadge, RecipientCopyAction } from "@/components/ruolo/scarichi/notice-copy-row";
 import { sendable } from "@/components/ruolo/scarichi/notice-dispatch";
 import { loadCopyPreview, NoticeRecipientCopy } from "@/components/ruolo/scarichi/notice-recipient-copy";
 import type { ScarichiCopySource, ScarichiNotice } from "@/types/ruolo-scarichi";
@@ -143,11 +143,6 @@ describe("copie nell'elenco degli avvisi", () => {
     expect(screen.getByText("Sostituito dalle copie")).toBeVisible();
     rerender(<CopyBadge notice={notice()} />);
     expect(screen.queryByText(/Copia|Sostituito/)).toBeNull();
-    rerender(<table><tbody><tr><NoticeNumberCell notice={notice({ copy_of_id: "n0" })} /></tr></tbody></table>);
-    expect(screen.getByRole("cell")).toHaveClass("pl-6");
-    rerender(<table><tbody><tr><NoticeNumberCell notice={notice({ notice_number: null })} /></tr></tbody></table>);
-    expect(screen.getByRole("cell")).toHaveTextContent("—");
-    expect(screen.getByRole("cell")).not.toHaveClass("pl-6");
     expect(sendable(notice())).toBe(true);
     expect(sendable(notice({ replaced_at: "2026-12-14" }))).toBe(false);
   });

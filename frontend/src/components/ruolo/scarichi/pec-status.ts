@@ -6,11 +6,11 @@ export type PecStatus = { label: string; tone: string; detail?: string; writable
 const OPEN = new Set(["draft", "ready", "approved"]);
 const SENT: Record<string, [string, string]> = {
   queued: ["PEC in coda", "bg-sky-100 text-sky-900"], sending: ["PEC in invio", "bg-sky-100 text-sky-900"],
-  submitted: ["PEC inviata, in attesa di ricevute", "bg-emerald-100 text-emerald-900"], accepted: ["PEC accettata dal gestore", "bg-emerald-100 text-emerald-900"],
+  submitted: ["PEC inviata, in attesa di ricevute", "bg-sky-100 text-sky-900"], accepted: ["PEC accettata, in attesa di consegna", "bg-sky-100 text-sky-900"],
   delivered: ["PEC consegnata", "bg-emerald-100 text-emerald-900"], not_delivered: ["PEC non consegnata", "bg-rose-100 text-rose-800"],
   uncertain: ["Esito da verificare", "bg-amber-100 text-amber-900"],
 };
-const HINTS: Record<string, string> = { not_delivered: "Leggi le ricevute e correggi la PEC del contribuente: poi potrai scriverla di nuovo." };
+const HINTS: Record<string, string> = { not_delivered: "Correggi la PEC nella scheda Utenze, poi scegli «Usa PEC Utenze»: la PEC si potrà scrivere di nuovo." };
 const AMBER = "bg-amber-100 text-amber-900";
 
 const todo = (label: string, tone: string, detail?: string): PecStatus => ({ label, tone, detail, writable: true, sent: false });
@@ -23,10 +23,17 @@ function messageStatus(state: string, rewritable: boolean): PecStatus {
   return { label, tone, detail: HINTS[state], writable: false, sent: true };
 }
 
+/** A PEC that came back may be replaced by a registered letter: from then on that one counts. */
+const refused = (row: DispatchRow) => row.message?.state === "not_delivered";
+const posted = (status: string): PecStatus => (status === "sent"
+  ? { label: "Raccomandata inviata", tone: "bg-emerald-100 text-emerald-900", writable: false, sent: true }
+  : stopped("Raccomandata in preparazione", "Si controlla e si invia da Posta Online."));
+
 export function pecStatus(notice: ScarichiNotice, row: DispatchRow | undefined): PecStatus {
   if (!row) return stopped("Stato non disponibile");
+  if (row.poste && refused(row)) return posted(row.poste);
   if (row.message && !OPEN.has(row.message.state) && row.message.state !== "failed") return messageStatus(row.message.state, Boolean(row.rewritable));
-  if (row.poste) return { ...stopped(row.poste === "sent" ? "Raccomandata inviata" : "Raccomandata in preparazione"), sent: row.poste === "sent" };
+  if (row.poste) return posted(row.poste);
   if (notice.replaced_at) return stopped("Sostituito dalle copie", "Partono le copie intestate ai destinatari.");
   if (row.blocker) return stopped(notice.review?.pec ? "PEC da decidere" : "Da raccomandata", row.blocker);
   if (row.message?.state === "failed") return todo("Invio non riuscito", "bg-rose-100 text-rose-800", "La PEC va riscritta e inviata di nuovo.");

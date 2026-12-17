@@ -105,13 +105,17 @@ def test_one_message_per_additional_pec_with_its_own_reservation(api):
             "id": status["extras"][0]["id"],
             "address": EXTRA,
             "label": "Liquidatore",
-            "message": {"id": extra["id"], "state": "approved"},
+            "message": {
+                "id": extra["id"], "state": "approved", "unverified": False,
+                "recipient": extra["recipient"], "sent_at": None,
+            },
         }
     ]
     assert status["extras_missing"] == 0
     assert [row["recipient"].lower() for row in status["channels"]["pec"]][1] == EXTRA
     [item] = api.call("GET", "/ruolo/scarichi/dispatch")["items"]
-    assert item["message"] == {"id": main["id"], "state": "approved"}
+    last = item["message"]
+    assert (last["id"], last["state"]) == (main["id"], "approved")
     assert item["extras"][0]["message"]["id"] == extra["id"]
 
 

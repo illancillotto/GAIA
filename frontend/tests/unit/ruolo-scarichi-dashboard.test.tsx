@@ -72,11 +72,11 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const sent = (method: string, path: string, body?: unknown) => waitFor(() => expect(api.sendScarichi).toHaveBeenCalledWith("token", method, path, body ?? expect.anything()));
 
-/** The page opens on «Prepara gli avvisi»: these tests start from the Riparto tab. */
+/** The page opens on the practices: these tests start from «Riparto e dati». */
 function showRiparto() {
   render(<ScarichiPage />);
-  const tab = screen.queryByRole("tab", { name: "Riparto" });
-  if (tab) fireEvent.click(tab);
+  const button = screen.queryByRole("button", { name: "Riparto e dati" });
+  if (button) fireEvent.click(button);
 }
 
 function tile(year: number) {

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { extrasSummary, extrasToWrite, messageLabel } from "@/components/ruolo/scarichi/pec-status";
-import { SendStep } from "@/components/ruolo/scarichi/wizard-send";
+import { Practices } from "@/components/ruolo/scarichi/practices";
 import type { DispatchRow, ExtraDispatch, ScarichiNotice } from "@/types/ruolo-scarichi";
 
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), readScarichiPdf: vi.fn(), previewScarichi: vi.fn(), downloadScarichi: vi.fn() }));
@@ -34,7 +34,7 @@ let row: DispatchRow;
 
 beforeEach(() => {
   row = { notice_id: "a", message: null, poste: null, blocker: null, extras: [extra("e1", LIQUIDATORE, "Liquidatore"), extra("e2", CURATORE, "Curatore", "approved")] };
-  api.readScarichi.mockImplementation(async () => ({ message_saved: true, items: [row] }));
+  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/notices" ? { items: [notice] } : path.endsWith("/delivery") ? { notification_state: null, pec: { recipient: null, blocker: null }, channels: { pec: [], email: [], poste: [] } } : { message_saved: true, items: [row] }));
   api.sendScarichi.mockImplementation(async (_token: string, _method: string, _path: string, body: { additional?: boolean; recipient?: string }) => (
     body.additional ? additional("m-e1", body.recipient ?? "") : message("m-a", "a@pec.example.org", { purpose: "pec_notice" })
   ));
@@ -48,9 +48,10 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const ACCESS = { token: "t", canManage: true, canApprove: true };
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-async function open() {
-  render(<SendStep access={ACCESS} notices={[notice]} revision={0} onChange={vi.fn()} back={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Scrivi PEC" }));
+async function open(button = "Scrivi PEC") {
+  render(<Practices access={ACCESS} revision={0} onChange={vi.fn()} nav={{ prepare: vi.fn(), drafts: vi.fn(), data: vi.fn(), fix: vi.fn() }} />);
+  if (button !== "Scrivi PEC") fireEvent.click(await screen.findByRole("button", { name: "Altro: Abate" }));
+  fireEvent.click(await screen.findByRole("button", { name: button }));
   return screen.findByRole("dialog", { name: "Scrivi PEC Abate" });
 }
 
@@ -96,7 +97,7 @@ describe("Altre PEC", () => {
 
   it("lets the additional PECs leave when the main PEC is missing, with a warning", async () => {
     row = { ...row, blocker: "Contribuente senza PEC: usare la raccomandata", extras: [extra("e1", LIQUIDATORE, "Liquidatore", "failed")] };
-    const box = await open();
+    const box = await open("Scrivi l'altra PEC");
     expect(within(box).getByRole("alert")).toHaveTextContent("La PEC principale non può partire: Contribuente senza PEC");
     expect(within(box).getByRole("status")).toHaveTextContent("PEC principale: Contribuente senza PEC");
     expect(within(box).queryByRole("button", { name: "Scrivi la PEC" })).toBeNull();

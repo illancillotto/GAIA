@@ -7,7 +7,7 @@ export default function RuoloScarichiPage() {
   return (
     <RuoloModulePage
       title="Scarichi — Riparti e avvisi"
-      description="Riparto dei contributi di scarico per annualità, posizioni pluriennali e bozze di avviso."
+      description="Gli avvisi degli scarichi da inviare e quelli già inviati."
       breadcrumb="Scarichi"
       requiredSection="ruolo.scarichi.view"
     >
