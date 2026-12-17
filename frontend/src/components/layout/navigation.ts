@@ -35,7 +35,7 @@ import type { CurrentUser } from "@/types/api";
 import { elaborazioniNavigationSections } from "./elaborazioni-navigation";
 import { presenzeNavigationSections } from "./presenze-navigation";
 import { riordinoNavigationSections } from "./riordino-navigation";
-import { ruoloNavigationSections } from "./ruolo-navigation";
+import { getRuoloNavigationSections } from "./ruolo-navigation";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -68,11 +68,15 @@ export type NavigationItem = {
   disabled?: boolean;
   inactiveWhenHash?: string;
   inactivePathPrefixes?: string[];
+  /** Pagine raccolte sotto la voce: nella sidebar compaiono solo quando una di loro è aperta. */
+  subItems?: NavigationItem[];
 };
 
 export type NavigationSection = {
   label: string;
   items: NavigationItem[];
+  /** Sezione chiusa all'apertura, salvo quando contiene la pagina corrente. */
+  collapsible?: boolean;
 };
 
 export type PlatformModule = {
@@ -442,7 +446,7 @@ export function getModuleSections({
     case "riordino":
       return riordinoNavigationSections;
     case "ruolo":
-      return ruoloNavigationSections;
+      return getRuoloNavigationSections(grantedSectionKeys);
     case "presenze":
       return presenzeNavigationSections;
     case "organigramma":

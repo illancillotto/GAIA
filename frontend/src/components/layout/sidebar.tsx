@@ -173,7 +173,7 @@ function SidebarContent({
         {canManageGaiaUsers && currentModuleKey !== "gaia" ? (
           <div className="mb-3 border-b border-gray-100 pb-3 md:mb-0 md:border-b-0 md:border-t md:py-3">
             <p className="pb-1 text-[10px] font-medium uppercase tracking-widest text-gray-600">
-              Amministrazione
+              Amministrazione GAIA
             </p>
             <Link
               href="/gaia/users"
