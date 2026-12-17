@@ -19,6 +19,7 @@ from app.modules.presenze.services.punch_reminder_job import (
     reminder_input,
 )
 from app.modules.presenze.services.punch_reminder_pending import blocked_days
+from app.modules.presenze.services.punch_reminder_roles import fallback_contact
 from app.modules.presenze.services.punch_reminders import (
     PunchReminder,
     ReminderDay,
@@ -48,9 +49,8 @@ def manual_candidate(db: Session, record_id: UUID) -> PunchReminder:
         today=today, include_missing_punches=True, opted_out_user_ids=load_opted_out_user_ids(db)
     )
     contacts = load_reminder_contacts(db, {item.application_user_id})
-    reason, phone = _contact_outcome(
-        item.application_user_id, contacts.get(item.application_user_id), policy
-    )
+    contact = contacts.get(item.application_user_id)
+    reason, phone = _contact_outcome(item.application_user_id, contact, policy)
     if reason in {"operator_profile_missing", "phone_missing", "phone_invalid"}:
         raise HTTPException(
             409,
@@ -71,7 +71,7 @@ def manual_candidate(db: Session, record_id: UUID) -> PunchReminder:
         raise HTTPException(409, "Nessuna anomalia comunicabile: verificare il dettaglio INAZ")
     day = ReminderDay(record.work_date, "manual_anomaly", "; ".join(dict.fromkeys(reasons)))
     return PunchReminder(
-        collaborator.id, collaborator.name, item.application_user_id, phone, (day,)
+        collaborator.id, collaborator.name, item.application_user_id, phone, (day,), contact.role
     )
 
 
@@ -96,7 +96,7 @@ def manual_text(reminder: PunchReminder, reason: str) -> str:
         f"{reason.strip()}\n\n"
         "Accedi a INAZ, apri la giornata indicata e verifica le timbrature e i giustificativi. "
         "Inserisci la richiesta di correzione appropriata in base alle ore effettivamente "
-        "lavorate o all'assenza. Se non riesci, contatta il tuo responsabile.\n"
+        f"lavorate o all'assenza. {fallback_contact(reminder.role)}\n"
         "Avviso GAIA. Rispondi STOP per non ricevere piu questi avvisi."
     )
 

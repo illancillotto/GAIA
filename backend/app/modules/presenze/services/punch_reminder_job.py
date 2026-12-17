@@ -20,7 +20,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.models.application_user import ApplicationUser
 from app.modules.operazioni.models.organizational import OperatorProfile
 from app.modules.presenze.models import (
     PresenzeCollaborator,
@@ -44,6 +43,7 @@ from app.modules.presenze.services.punch_reminder_pending import (
     pending_keys,
     reconcile_pending,
 )
+from app.modules.presenze.services.punch_reminder_roles import load_recipient_roles
 from app.modules.presenze.services.punch_reminders import (
     PunchPair,
     PunchReminder,
@@ -249,16 +249,15 @@ def load_reminder_contacts(
     ids = sorted({user_id for user_id in user_ids if user_id is not None})
     if not ids:
         return {}
-    rows = db.execute(
-        select(OperatorProfile, ApplicationUser)
-        .join(ApplicationUser, ApplicationUser.id == OperatorProfile.user_id)
-        .where(OperatorProfile.user_id.in_(ids))
-    ).all()
+    profiles = db.scalars(select(OperatorProfile).where(OperatorProfile.user_id.in_(ids))).all()
+    roles = load_recipient_roles(db, ids)
     # Conta il profilo operatore, non l'accesso a GAIA: molti operai hanno l'utente
     # disattivato perché non entrano in GAIA, ma restano collaboratori attivi in INAZ.
     return {
-        profile.user_id: ReminderContact(profile.user_id, profile.phone, profile.is_active)
-        for profile, _user in rows
+        profile.user_id: ReminderContact(
+            profile.user_id, profile.phone, profile.is_active, roles[profile.user_id]
+        )
+        for profile in profiles
     }
 
 

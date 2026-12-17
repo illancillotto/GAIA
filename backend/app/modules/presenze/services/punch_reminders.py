@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, time
 from uuid import UUID
 
+from app.modules.presenze.services.punch_reminder_roles import ROLE_WORKER, reminder_instruction
 from app.modules.presenze.services.whatsapp_phone import normalize_whatsapp_phone
 
 PROBLEM_MISSING_PUNCHES = "missing_punches"
@@ -53,6 +54,7 @@ class ReminderContact:
     application_user_id: int
     phone: str | None
     active: bool
+    role: str = ROLE_WORKER
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class PunchReminder:
     application_user_id: int
     phone_e164: str
     days: tuple[ReminderDay, ...]
+    role: str = ROLE_WORKER
 
 
 @dataclass(frozen=True)
@@ -158,7 +161,7 @@ def build_punch_reminder_text(reminder: PunchReminder) -> str:
     ]
     lines += [
         "",
-        "Rivolgiti al tuo capo squadra per regolarizzarla.",
+        reminder_instruction(reminder.role),
         "Messaggio automatico GAIA. Rispondi STOP per non ricevere più questi avvisi.",
     ]
     return "\n".join(lines)
@@ -174,14 +177,11 @@ def _append_candidate(
     user_id = item.application_user_id
     contact = contacts.get(user_id) if user_id is not None else None
     reason, phone = _contact_outcome(user_id, contact, policy)
+    identity = (item.collaborator_id, item.collaborator_name, user_id)
     if reason is not None:
-        selection.skipped.append(
-            ReminderSkip(item.collaborator_id, item.collaborator_name, user_id, reason, days)
-        )
+        selection.skipped.append(ReminderSkip(*identity, reason, days))
         return
-    selection.reminders.append(
-        PunchReminder(item.collaborator_id, item.collaborator_name, user_id, phone, days)
-    )
+    selection.reminders.append(PunchReminder(*identity, phone, days, contact.role))
 
 
 def _contact_outcome(
