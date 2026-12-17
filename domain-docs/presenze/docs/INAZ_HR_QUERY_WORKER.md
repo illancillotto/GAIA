@@ -141,7 +141,20 @@ Le richieste vengono da `ev_rapp_eventi` (stato e fascia, in minuti) e
 dell'approvazione. `kRappeventi` è lo stesso ID salvato dallo scraper. Una
 richiesta di più giorni compare in ciascun giorno del mese. Gli eventi `ANN` e
 `STO` sono esclusi perché nel cartellino di novembre non compaiono: va
-confermato dal confronto. Le variazioni di timbratura non sono incluse.
+confermato dal confronto.
+
+Le timbrature inserite con richiesta non sono in `pr_rapp_timbrature` finché INAZ
+non le elabora: `timbrature_richieste.sql` le legge da `wwpr_rapp_timbric`
+(`orario` è `HH:MM`, `krichiesta` è l'`idTimbRic` dello scraper). Valgono gli
+inserimenti (`INS`) approvati o in attesa, come nel cartellino; una
+cancellazione (`CANC`) approvata toglie la timbratura. Le righe `FATTO` sono già
+elaborate e si trovano tra le timbrature normali. Nello stesso minuto l'uscita
+che chiude una coppia aperta viene prima dell'entrata. Giorni con timbrature
+uguali allo scraper: 5.313 su 5.349 a novembre 2026, 5.681 su 5.734 a ottobre.
+
+Le anomalie con `nascondiss = SI` (STRNA, ECCEV) sono escluse, come nel
+cartellino self-service. Eccezione non spiegata: due letture di novembre
+dell'azienda 999, del 9 e dell'11 dicembre 2026, mostrano STRNA in 41 giorni.
 
 Per i dipendenti letti anche dallo scraper il comando confronta le due
 giornate passandole nello stesso parser GAIA: minuti (teorico, ordinarie,
@@ -171,7 +184,8 @@ Per chi non ha il buono, `avvisi` segnala senza cambiare il conteggio:
 La policy ComSql è quella della riconciliazione: `rapp_lavoro_ris`,
 `ris_umane`, `rapp_qualifica`, `qual`, `pr_rapp_giornortp`, `pr_rapp_riepgio`,
 `pr_causali`, `pr_orari`, `pr_rapp_timbrature`, `pr_rapp_giornortp_stato`,
-`pr_anomaliegiornata`, `ev_rapp_eventi`, `ev_eventi` e `wf_instances`. Collaudo:
+`pr_anomaliegiornata`, `ev_rapp_eventi`, `ev_eventi`, `wf_instances` e
+`wwpr_rapp_timbric`. Collaudo:
 
 ```bash
 cd backend

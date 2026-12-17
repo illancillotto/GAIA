@@ -1,7 +1,7 @@
 """INAZ event requests by day, in the shape of the time card's request grid.
 
 ``kRappeventi`` is the key the scraper stores too, so a request can be matched
-one to one. Punch changes ("Var. Timbrature") are not events and are not here.
+one to one. Punch changes ("Var. Timbrature") are not events: see timbrature_richieste.sql.
 """
 
 from collections import defaultdict

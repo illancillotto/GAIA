@@ -80,6 +80,7 @@ def inaz_data():
             stamp("10", 1090, "U", "", "SW"),
             stamp("10", "x", "E", "", "TR"),
         ],
+        "timbrature_richieste": [],
         "anomalie": [
             {
                 "rapporto": "10",
@@ -95,6 +96,14 @@ def inaz_data():
                 "codice": "OREM",
                 "dalle": "",
                 "alle": "",
+                "nascosta_self_service": "NO",
+            },
+            {
+                "rapporto": "10",
+                "giorno": "2026-11-02",
+                "codice": "STRNA",
+                "dalle": "1080",
+                "alle": "1200",
                 "nascosta_self_service": "SI",
             },
         ],
@@ -236,6 +245,60 @@ def test_pairs_keep_lone_exits_and_open_entries():
         {"entry": "03:00", "exit": "04:00"},
         {"entry": None, "exit": "05:00"},
     ]
+
+
+def punch_request(hour, verso, kind="INS"):
+    return {
+        "rapporto": "10",
+        "giorno": "2026-11-02",
+        "ora": hour,
+        "verso": verso,
+        "tipo": kind,
+    }
+
+
+def test_requested_punches_complete_the_day():
+    data = inaz_data()
+    data["timbrature"] = [
+        stamp("10", 480, "E", "", "TR"),
+        stamp("10", 600, "E", "U", "TR"),
+        stamp("10", 1080, "U", "", "TR"),
+    ]
+    data["timbrature_richieste"] = [
+        punch_request("14:00", "U"),
+        punch_request("14:30", "e"),
+        punch_request("10:00", "U", "CANC"),
+        punch_request("18:00", "E", "CANC"),
+        punch_request("", "E"),
+        punch_request("x:10", "E"),
+        punch_request("10:x", "E"),
+    ]
+    monday = rows.build_rows(data, "2026-11")[("10", "2026-11-02")]
+    assert monday["punches"] == [
+        {"entry": "08:00", "exit": "14:00"},
+        {"entry": "14:30", "exit": "18:00"},
+    ]
+    assert [row["TipoTimbratura"] for row in monday["detail_punch_rows"]] == [
+        "TR",
+        "RIC",
+        "RIC",
+        "TR",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stamps", "expected"),
+    [
+        (
+            [(480, "E"), (840, "E"), (840, "U"), (1080, "U")],
+            [("08:00", "14:00"), ("14:00", "18:00")],
+        ),
+        ([(480, "U"), (480, "E"), (840, "U")], [("08:00", "08:00"), (None, "14:00")]),
+    ],
+)
+def test_same_minute_punches_close_the_open_pair_first(stamps, expected):
+    kept = rows.card_punches([(minute, verso, "", "TR") for minute, verso in stamps])
+    assert [(pair["entry"], pair["exit"]) for pair in rows.pairs(kept)] == expected
 
 
 def session_factory():

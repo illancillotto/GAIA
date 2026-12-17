@@ -7,12 +7,14 @@ summary is keyed by causale description, as on the time card.
 
 from collections import defaultdict
 from datetime import date
+from itertools import groupby
 
 from .inaz_hr_punch_match import collapse
-from .inaz_hr_reconciliation import anomaly_rows, index_inaz, punch_stamps, text
+from .inaz_hr_reconciliation import anomaly_rows, index_inaz, parse_day, punch_stamps, text
 from .inaz_hr_requests import clock, requests_by_day
 
 SOURCE = "inaz_sql"
+REQUESTED = "RIC"
 WEEKDAYS = "LMMGVSD"
 GROUP = "CARTELLINO Gruppo Ore "
 # Causali of each card group, by code or by catalog description. They reproduce the card
@@ -77,6 +79,34 @@ def pairs(kept):
     return result
 
 
+def punch_changes(rows):
+    """Punches inserted and cancelled by request: INAZ keeps them apart, with the time as HH:MM."""
+    changes = {"INS": [], "CANC": []}
+    for row in rows:
+        hours, _, minutes = text(row["ora"]).partition(":")
+        if hours.isdigit() and minutes.isdigit():
+            minute = int(hours) * 60 + int(minutes)
+            stamp = (text(row["rapporto"]), parse_day(row["giorno"]), minute)
+            changes[row["tipo"]].append((*stamp, text(row["verso"]).upper(), "", REQUESTED))
+    return changes["INS"], {stamp[:4] for stamp in changes["CANC"]}
+
+
+def month_stamps(data):
+    """Badge reads without the cancelled ones, plus the inserted punches."""
+    inserted, cancelled = punch_changes(data["timbrature_richieste"])
+    reads = [s for s in punch_stamps(data["timbrature"]) if (*s[:3], s[4] or s[3]) not in cancelled]
+    return reads + inserted
+
+
+def card_order(reads):
+    """In the same minute the exit that closes an open entry comes first."""
+    ordered = []
+    for _minute, group in groupby(reads, key=lambda read: read[0]):
+        inside = bool(ordered) and ordered[-1][1] != "U"
+        ordered += sorted(group, key=lambda read: (read[1] == "U") != inside)
+    return ordered
+
+
 def card_punches(stamps):
     """Assigned direction wins; repeated reads collapse as on the card."""
     reads = [
@@ -84,7 +114,7 @@ def card_punches(stamps):
         for minute, verso, assigned, kind in stamps
         if minute is not None
     ]
-    return collapse(reads)[0]
+    return card_order(collapse(reads)[0])
 
 
 def day_summary(moves, names):
@@ -111,9 +141,11 @@ def card_totals(moves, names):
 
 
 def day_anomalies(anomalies):
+    """INAZ hides some codes (STRNA, ECCEV) from the time card the scraper reads."""
     return [
         {"anomaliagiornata": code, "dalle": clock(start or 0), "alle": clock(end or 0)}
-        for code, start, end, _hidden in sorted(anomalies, key=lambda a: (a[1] or 0, a[0]))
+        for code, start, end, hidden in sorted(anomalies, key=lambda a: (a[1] or 0, a[0]))
+        if not hidden
     ]
 
 
@@ -147,7 +179,7 @@ def build_rows(data, month):
         "causali": {text(c["codice"]): text(c["descrizione"]) for c in data["causali"]},
     }
     found = {
-        "timbrature": by_day(punch_stamps(data["timbrature"])),
+        "timbrature": by_day(month_stamps(data)),
         "anomalie": by_day(anomaly_rows(data["anomalie"])),
         "richieste": requests_by_day(data["richieste"], month),
     }

@@ -33,6 +33,7 @@ DATASETS = (
     "orari",
     "causali",
     "timbrature",
+    "timbrature_richieste",
     "anomalie",
     "richieste",
 )

@@ -32,7 +32,10 @@ CATALOGS = {
     "contatori": "id_riga rapporto contatore tipo causale giorno quantita unita",
     "conti": "id_contatore codice descrizione",
 }
-DAY_ROWS = {"richieste": "id_evento rapporto id_tipo_evento codice descrizione stato inizio fine dalle alle approvazione"}
+DAY_ROWS = {
+    "richieste": "id_evento rapporto id_tipo_evento codice descrizione stato inizio fine dalle alle approvazione",
+    "timbrature_richieste": "id_riga rapporto giorno ora verso tipo",
+}
 GROUPS = {
     "I": "impiegati",
     "Q": "impiegati",
