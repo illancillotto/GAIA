@@ -1,5 +1,5 @@
 import type { DispatchRow, ScarichiNotice } from "@/types/ruolo-scarichi";
-import { extrasToWrite, pecStatus, type PecStatus } from "./pec-status";
+import { addresseePec, extrasToWrite, pecStatus, type PecStatus } from "./pec-status";
 
 /** Where a practice is shown: still to send, sent, or out of the way (cancelled, replaced by its copies). */
 export type Place = "todo" | "sent" | "archive";
@@ -36,7 +36,7 @@ function beforeSending(notice: ScarichiNotice, row: DispatchRow | undefined, sta
   if (row.poste) return "lot";
   if (!notice.protocol_reference) return "protocol";
   if (status.writable) return "write";
-  return notice.review?.pec ? "fix" : "post";
+  return addresseePec(notice) ? "fix" : "post";
 }
 
 /** Every notice is in one place only, with one next step. */
