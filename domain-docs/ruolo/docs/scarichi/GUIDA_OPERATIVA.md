@@ -32,17 +32,24 @@ Appena una PEC parte, la pratica passa da sola tra le **Inviate**; se l'indirizz
 torna tra quelle **Da inviare**. **Aggiorna lo stato** rilegge gli esiti. Se all'avviso manca solo
 una PEC aggiuntiva, la pratica resta da inviare finché non è scritta.
 
-«PEC consegnata» viene dalla ricevuta del gestore. Finché GAIA non ne verifica la firma, la riga
-aperta con **Altro** lo dice.
+**Ricevute** apre una finestra sopra l'elenco con le PEC partite (dalla più recente), l'esito e le
+risposte del gestore. **Apri la pagina della PEC**, per chi vuole tutto il dettaglio, si apre in una
+nuova scheda. «PEC consegnata» viene dalla ricevuta del gestore: finché GAIA non ne verifica la
+firma, accanto alla ricevuta c'è scritto «da verificare».
 
 I pulsanti sopra la tabella (per esempio «PEC da scrivere: 12») lasciano solo quelle pratiche. La
 ricerca guarda nome, codice fiscale o partita IVA, numero dell'avviso, intestatario e protocollo:
 più parole devono comparire tutte, maiuscole e accenti non contano. Ricerca e **Anno** valgono su
 tutti gli elenchi, e se il risultato è nell'altro un collegamento ci porta.
 
-**Altro**, su ogni riga, apre il resto: **Anteprima**, **PDF**, **Scarica pratica**, allegati, invii
-già fatti, **Cambia protocollo**, **Rendi definitivo** (bozze), **Prepara raccomandata** anche per chi
-ha la PEC, **Modifica destinatario**, **Annulla avviso**.
+**Altro**, su ogni riga, apre il resto in tre riquadri:
+
+- **Documenti**: **Anteprima**, **PDF**, **Scarica pratica** e gli allegati;
+- **Protocollo e invii**: protocollo, PEC e raccomandate con il loro esito; le bozze annullate, mai
+  inviate, sono solo contate e si aprono con un clic;
+- **Modifiche** (permesso di approvazione): **Cambia protocollo**, **Rendi definitivo** (bozze),
+  **Prepara raccomandata** anche per chi ha la PEC, **Modifica destinatario**, **Annulla avviso**.
+  Un avviso già partito non si può annullare e il comando non compare.
 
 In fondo, **Strumenti** raccoglie ciò che vale per tutti: **Messaggio PEC**, **PEC di prova a un
 collega**, **Scarica tutti gli avvisi**, **Scarica ZIP solo PDF**, **Aggiorna le bozze**.
@@ -168,7 +175,7 @@ la conferma si torna da soli alle pratiche da inviare.
 
 ## Scrivere e inviare una PEC
 
-Se una PEC risulta **non consegnata**, leggi il motivo nelle ricevute (**Altro**, voce Invii), correggi
+Se una PEC risulta **non consegnata**, leggi il motivo in **Altro → Vedi le ricevute**, correggi
 la PEC nella scheda del contribuente in Utenze, poi premi **Correggi indirizzo** e, in **Invii →
 Destinatari**, scegli **Usa PEC Utenze**. Con un indirizzo nuovo la pratica si può scrivere di nuovo:
 **Scrivi PEC** prepara un'altra bozza da controllare e inviare. La PEC respinta resta nello storico

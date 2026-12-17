@@ -60,9 +60,10 @@ const DELIVERY = {
   notification_state: "nessuna_evidenza",
   pec: { recipient: null, blocker: "PEC da decidere" },
   channels: {
-    pec: [{ id: "m1", channel: "pec", state: "submitted", outcome: "delivered", recipient: "excel@example.test", last_event: null, last_receipt: { kind: "delivered", at: "2026-12-09" } }],
+    pec: [{ id: "m1", channel: "pec", state: "submitted", outcome: "delivered", recipient: "excel@example.test", last_event: null, last_receipt: null },
+      { id: "m0", channel: "pec", state: "cancelled", outcome: "cancelled", recipient: "excel@example.test", last_event: null, last_receipt: null }],
     email: [{ id: "m2", channel: "email", state: "queued", outcome: "queued", recipient: null, last_event: null, last_receipt: null }],
-    poste: [{ id: "p1", lot_id: "l1", status: "draft", tracking_number: "RR000" }, { id: "p2", lot_id: "l1", status: "draft", tracking_number: null }],
+    poste: [{ id: "p1", lot_id: "l1", status: "sent", tracking_number: "RR000" }, { id: "p2", lot_id: "l1", status: "draft", tracking_number: null }],
   },
 };
 
@@ -298,29 +299,26 @@ describe("practice dispatch", () => {
     return within(screen.getByRole("region", { name: `Altro su ${name}` }));
   };
 
-  it("shows the frozen attachments and the delivery state under «Altro»", async () => {
+  it("shows documents and sendings under «Altro», the latest first", async () => {
     NOTICES.items[1].name = "Comune Due";
     await openNotices();
     const box = more("Comune Due");
-    fireEvent.click(box.getByRole("button", { name: "Planimetria" }));
+    fireEvent.click(box.getByRole("button", { name: "Apri Planimetria" }));
     await waitFor(() => expect(api.previewScarichi).toHaveBeenCalledWith("token", "/attachments/f4/pdf"));
     expect(box.getByText("Dettaglio aree")).toBeInTheDocument();
-    const delivery = await box.findByLabelText("Stato consegna");
-    expect(delivery).toHaveTextContent("Registro notifiche: nessuna evidenza");
-    expect(delivery).toHaveTextContent("PEC: PEC consegnata a excel@example.test · ricevuta del 09/12/2026");
-    expect(delivery).toHaveTextContent("PEC: PEC da decidere");
-    expect(within(delivery).getByRole("link", { name: "PEC" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m1");
-    expect(delivery).toHaveTextContent("EMAIL: PEC in coda");
-    expect(delivery).toHaveTextContent("Raccomandata: draft, RR000");
+    const lines = within(await box.findByRole("list", { name: "Invii" })).getAllByRole("listitem").map((line) => line.textContent);
+    expect(lines).toEqual(["PEC in coda", "PEC consegnataexcel@example.test", "Raccomandata: Spedito · n. RR000", "Raccomandata: draft"]);
+    expect(box.getByText("PEC: PEC da decidere")).toBeInTheDocument();
+    expect(box.getByText("Bozze annullate, mai inviate (1)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Altro: Comune Due" }));
-    expect(screen.queryByLabelText("Stato consegna")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Invii" })).toBeNull();
     expect(await more("Ente Strade").findByRole("alert")).toHaveTextContent(UNAVAILABLE);
     cleanup();
     responses["/notices/n4/delivery"] = { notification_state: null, pec: { recipient: "a@example.test", blocker: null }, channels: { pec: [], email: [], poste: [] } };
     await openNotices();
-    const empty = await more("Ente Strade").findByLabelText("Stato consegna");
-    expect(empty).toHaveTextContent("Registro notifiche: nessuna evidenza");
-    expect(empty).toHaveTextContent("Nessun invio preparato.");
+    const empty = more("Ente Strade");
+    expect(await empty.findByText("Nessun invio preparato.")).toBeInTheDocument();
+    expect(empty.queryByRole("button", { name: "Vedi le ricevute" })).toBeNull();
   });
 
   it("prepares the registered letters one by one or all together", async () => {

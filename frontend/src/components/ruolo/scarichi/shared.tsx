@@ -101,8 +101,10 @@ export function FieldsForm({ label, fields, busy, onSubmit }: {
   </form>;
 }
 
+export const day = (value: string) => new Date(value).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+
 /** Sensitive command: nothing happens until the operator writes why. */
-export function ReasonButton({ label, busy, onConfirm, prompt = "Motivazione", look = "btn-secondary" }: { label: string; look?: "btn-primary" | "btn-secondary"; busy: boolean; onConfirm: (reason: string) => void; prompt?: string }) {
+export function ReasonButton({ label, busy, onConfirm, prompt = "Motivazione", look = "btn-secondary" }: { label: string; look?: "btn-primary" | "btn-secondary" | "btn-danger"; busy: boolean; onConfirm: (reason: string) => void; prompt?: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   if (!open) return <button type="button" className={look} disabled={busy} onClick={() => setOpen(true)}>{label}</button>;

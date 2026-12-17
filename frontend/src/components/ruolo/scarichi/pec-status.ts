@@ -56,7 +56,17 @@ export function extrasSummary(row: DispatchRow | undefined): string | null {
   return `Altre PEC: ${delivered} di ${extras.length} consegnate${missing ? ` · ${missing} da scrivere` : ""}`;
 }
 
-/** The state of one message in words, written or sent. */
-export function messageLabel(state: string): string {
-  return OPEN.has(state) ? "PEC scritta, da inviare" : (SENT[state]?.[0] ?? state);
+const UNSENT: Record<string, [string, string]> = {
+  cancelled: ["Bozza annullata", "bg-slate-100 text-slate-700"], failed: ["Invio non riuscito", "bg-rose-100 text-rose-800"],
+};
+
+/** The state of one message in words and its colour, written or sent. */
+export function messageBadge(state: string): [string, string] {
+  if (OPEN.has(state)) return ["PEC scritta, da inviare", "bg-sky-100 text-sky-900"];
+  return SENT[state] ?? UNSENT[state] ?? [state, AMBER];
 }
+
+/** It left GAIA: from then on there may be receipts. */
+export const hasLeft = (state: string) => state in SENT;
+
+export const messageLabel = (state: string) => messageBadge(state)[0];

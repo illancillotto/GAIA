@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useState, type ChangeEvent } from "react";
 
-import { previewScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
-import type { NoticeDelivery, ScarichiAttachment, ScarichiNotice } from "@/types/ruolo-scarichi";
-import { KINDS } from "./attachments-panel";
-import { messageLabel } from "./pec-status";
-import { message, useResource, type Command } from "./shared";
+import { sendScarichi } from "@/lib/ruolo-scarichi-api";
+import type { ScarichiNotice } from "@/types/ruolo-scarichi";
+import { message, type Command } from "./shared";
 
 export const UNAVAILABLE = "Funzione non ancora disponibile";
 const MISSING_ROUTE = new Set(["Not Found", "Method Not Allowed"]);
@@ -92,32 +90,4 @@ export function LotPanel({ lot, notices, busy }: { lot: Lot; notices: ScarichiNo
     </div>
     <p className="text-slate-600">GAIA prepara soltanto: le raccomandate le invia l&apos;operatore su Posta Online.</p>
   </fieldset>;
-}
-
-export function FrozenAttachments({ token, items, command }: { token: string; items: ScarichiAttachment[] | undefined; command: Command }) {
-  if (!items?.length) return <span className="text-slate-500">—</span>;
-  return <ul className="space-y-1">{items.map((item) => <li key={item.id}>
-    <button type="button" className="underline" disabled={command.busy} onClick={() => void command.run(() => previewScarichi(token, `/attachments/${item.id}/pdf`))}>{KINDS[item.kind]}</button>
-    <small> {item.pages} pag.</small>
-  </li>)}</ul>;
-}
-
-export function DeliveryDetails({ token, id, revision }: { token: string; id: string; revision: number }) {
-  const { data, error } = useResource<NoticeDelivery>(token, `/notices/${id}/delivery`, revision);
-  if (error) return <p role="alert" className="text-xs text-rose-800">{availability(error)}</p>;
-  if (!data) return <p role="status" className="text-xs">Caricamento consegna...</p>;
-  const { pec, email, poste } = data.channels;
-  const messages = [...pec, ...email];
-  return <div aria-label="Stato consegna" className="text-xs">
-    <p>Registro notifiche: {(data.notification_state ?? "nessuna evidenza").replaceAll("_", " ")}</p>
-    {data.pec.blocker && <p className="text-amber-800">PEC: {data.pec.blocker}</p>}
-    {messages.length + poste.length === 0 && <p>Nessun invio preparato.</p>}
-    <ul>
-      {messages.map((item) => <li key={item.id}>
-        <Link className="underline" href={messagePath(item.id)}>{item.channel.toUpperCase()}</Link>: {messageLabel(item.outcome)}{item.recipient && ` a ${item.recipient}`}
-        {item.last_receipt && ` · ricevuta del ${new Date(item.last_receipt.at).toLocaleDateString("it-IT")}`}
-      </li>)}
-      {poste.map((item) => <li key={item.id}>Raccomandata: {item.status}{item.tracking_number && `, ${item.tracking_number}`}</li>)}
-    </ul>
-  </div>;
 }

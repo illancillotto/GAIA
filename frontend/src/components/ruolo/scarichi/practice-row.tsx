@@ -3,17 +3,16 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { downloadScarichi, sendScarichi } from "@/lib/ruolo-scarichi-api";
+import { sendScarichi } from "@/lib/ruolo-scarichi-api";
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
-import { noticePdfName } from "./filenames";
 import { NoticeHolder } from "./holder";
 import { CheckBadges } from "./notice-checks";
-import { CopyBadge, RecipientCopyAction } from "./notice-copy-row";
-import { DeliveryDetails, FrozenAttachments, messagePath, POSTE_PATH, sendable } from "./notice-dispatch";
-import { NoticeZip } from "./notice-zip";
-import { extrasSummary, extrasToWrite } from "./pec-status";
+import { CopyBadge } from "./notice-copy-row";
+import { POSTE_PATH } from "./notice-dispatch";
+import { extrasSummary } from "./pec-status";
 import type { Place, Practice } from "./practice";
-import { euro, ReasonButton, type Access, type Command } from "./shared";
+import { PracticePanel } from "./practice-panel";
+import { day, euro, ReasonButton, type Access, type Command } from "./shared";
 
 export const HEADS: Record<Place, string[]> = {
   todo: ["Contribuente", "Anni e totale", "Da controllare", "Che cosa manca", ""],
@@ -22,7 +21,7 @@ export const HEADS: Record<Place, string[]> = {
 };
 
 /** What a row can ask to the page; «write» is null when the PEC cannot be written by this user, or yet. */
-export type RowActions = { write: ((practice: Practice) => void) | null; mail: (notice: ScarichiNotice) => void; confirm: () => void; fix: (year: number) => void };
+export type RowActions = { write: ((practice: Practice) => void) | null; mail: (notice: ScarichiNotice) => void; receipts: (notice: ScarichiNotice) => void; confirm: () => void; fix: (year: number) => void };
 export type RowProps = { practice: Practice; shared: Set<string>; access: Access; revision: number; command: Command; mailing: string[]; actions: RowActions; onPreview: () => void };
 
 /** One practice: what it is, what is missing or how it ended, and one button. The rest is under «Altro». */
@@ -32,7 +31,7 @@ export function PracticeRow(props: RowProps) {
   const { notice, row, status } = practice;
   const extras = extrasSummary(row);
   return <>
-    <tr>
+    <tr className={open ? "bg-slate-50" : undefined}>
       <td><button type="button" className="text-left font-semibold underline-offset-2 hover:underline" title="Apri l'anteprima dell'avviso" onClick={onPreview}>{notice.name}</button>
         <small className="block">{notice.tax_code}{notice.notice_number && ` · avviso n. ${notice.notice_number}`}</small>
         <NoticeHolder name={notice.recipient_name} qualification={notice.qualification} /><CopyBadge notice={notice} /></td>
@@ -45,11 +44,9 @@ export function PracticeRow(props: RowProps) {
         <button type="button" className="btn-secondary" aria-expanded={open} aria-label={`Altro: ${notice.name}`} onClick={() => setOpen(!open)}>{open ? "Chiudi" : "Altro"}</button>
       </div></td>
     </tr>
-    {open && <tr className="bg-slate-50"><td colSpan={5}><More {...props} /></td></tr>}
+    {open && <tr className="bg-slate-50"><td colSpan={5} className="!pb-5"><PracticePanel {...props} /></td></tr>}
   </>;
 }
-
-const day = (value: string) => new Date(value).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
 
 /** The third column: the points to check before sending, or where the notice went and when. */
 function Middle({ practice, shared }: { practice: Practice; shared: Set<string> }) {
@@ -62,8 +59,6 @@ function Middle({ practice, shared }: { practice: Practice; shared: Set<string> 
     {mailed && row.poste_tracking && <small className="block">n. {row.poste_tracking}</small>}
     {sentAt && <small className="block">{day(sentAt)}</small>}</>;
 }
-
-const Receipts = ({ id }: { id: string }) => <Link className="btn-secondary" href={messagePath(id)}>Ricevute</Link>;
 
 /** The one button of the row. */
 function NextStep({ practice, access, command, mailing, actions }: RowProps) {
@@ -80,40 +75,5 @@ function NextStep({ practice, access, command, mailing, actions }: RowProps) {
     fix: () => primary("Correggi indirizzo", () => actions.fix(Math.max(...notice.positions.map((position) => position.year)))),
   };
   const next = access.canApprove ? approver[group]?.() : null;
-  return next ?? (row?.message && practice.status.sent ? <Receipts id={row.message.id} /> : null);
-}
-
-/** Everything else on the practice: documents, corrections and the history of the sending. */
-function More(props: RowProps) {
-  const { practice, access, revision, command, onPreview } = props;
-  const { notice, row } = practice;
-  const download = () => void command.run(() => downloadScarichi(access.token, `/notices/${notice.id}/pdf`, noticePdfName(notice)));
-  return <div role="region" aria-label={`Altro su ${notice.name}`} className="space-y-3 p-2 text-sm">
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="btn-secondary" onClick={onPreview}>Anteprima</button>
-      <button type="button" className="btn-secondary" disabled={command.busy} onClick={download}>PDF</button>
-      {notice.status !== "cancelled" && <NoticeZip token={access.token} notice={notice} label="Scarica pratica" />}
-      {access.canApprove && <Corrections {...props} />}
-    </div>
-    <RecipientCopyAction notice={notice} access={access} command={command} />
-    <dl className="grid gap-3 md:grid-cols-3">
-      <div><dt className="text-xs text-slate-500">Protocollo</dt><dd>{notice.protocol_reference ?? "—"}</dd></div>
-      <div><dt className="text-xs text-slate-500">Allegati</dt><dd><FrozenAttachments token={access.token} items={notice.attachments} command={command} /></dd></div>
-      {notice.protocol_reference && <div><dt className="text-xs text-slate-500">Invii</dt><dd><DeliveryDetails token={access.token} id={notice.id} revision={revision} /></dd></div>}
-    </dl>
-    {row?.message?.unverified && <p className="text-xs text-slate-600">L&apos;esito viene dalla ricevuta del gestore: GAIA non ne ha ancora verificato la firma.</p>}
-  </div>;
-}
-
-/** Approver's commands that are not the next step of the practice. */
-function Corrections({ practice, access, command, mailing, actions }: RowProps) {
-  const { notice, row, group } = practice;
-  const send = (method: "POST" | "PUT", verb: string, body: unknown) => void command.run(() => sendScarichi(access.token, method, `/notices/${notice.id}/${verb}`, body));
-  return <>
-    {notice.status === "draft" && <ReasonButton label="Rendi definitivo" busy={command.busy} onConfirm={(reason) => send("POST", "finalize", { reason })} />}
-    {notice.status === "final" && group !== "protocol" && <ReasonButton label="Cambia protocollo" prompt="Numero e data" busy={command.busy} onConfirm={(reference) => send("PUT", "protocol", { reference })} />}
-    {group === "post" && extrasToWrite(row) > 0 && actions.write && <button type="button" className="btn-secondary" onClick={() => actions.write?.(practice)}>Scrivi l&apos;altra PEC</button>}
-    {sendable(notice) && group !== "post" && <button type="button" className="btn-secondary" disabled={command.busy} onClick={() => actions.mail(notice)}>{mailing.includes(notice.id) ? "Togli dalle raccomandate" : "Prepara raccomandata"}</button>}
-    {notice.status !== "cancelled" && <ReasonButton label="Annulla avviso" busy={command.busy} onConfirm={(reason) => send("POST", "cancel", { reason })} />}
-  </>;
+  return next ?? (row?.message && practice.status.sent ? <button type="button" className="btn-secondary" onClick={() => actions.receipts(notice)}>Ricevute</button> : null);
 }
