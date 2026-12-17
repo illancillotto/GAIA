@@ -137,7 +137,7 @@ describe("layout navigation helpers", () => {
       expect(state.currentModuleLabel).toBe("Ruolo");
       expect(getActivePlatformModule(pathname, admin)?.href).toBe("/ruolo");
       expect(getModuleSections(state).flatMap((section) => section.items)).toContainEqual(
-        expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Invio solleciti" }),
+        expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Solleciti e notifiche" }),
       );
       expect(getActivePlatformModule(pathname, buildUser({ enabled_modules: ["accessi"] }))).toBeUndefined();
     }
@@ -195,12 +195,11 @@ describe("layout navigation helpers", () => {
     }));
   });
 
-  test("lists Invio solleciti right after Tributi in the Ruolo sidebar", () => {
+  test("groups Invio solleciti under Solleciti e notifiche in the Ruolo sidebar", () => {
     const items = getModuleSections({ currentModuleKey: "ruolo" }).flatMap((section) => section.items);
-    const index = items.findIndex((entry) => entry.href === "/ruolo/tributi/solleciti");
+    const group = items.find((entry) => entry.label === "Solleciti e notifiche");
 
-    expect(items[index]).toEqual(expect.objectContaining({ label: "Invio solleciti", match: "prefix" }));
-    expect(items[index - 1]).toEqual(expect.objectContaining({ href: "/ruolo/tributi", label: "Tributi" }));
+    expect(group?.subItems?.[0]).toEqual(expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Invio solleciti" }));
   });
 
   test("exposes the operator straordinari request link from the self-service sidebar", () => {

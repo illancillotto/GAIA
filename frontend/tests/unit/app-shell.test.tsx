@@ -248,12 +248,13 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Presenze INAZ Sync" })).toHaveAttribute("href", "/elaborazioni/presenze-sync");
   });
 
-  test("renders Ruolo registered mail navigation entry", () => {
+  test("renders Ruolo registered mail inside its navigation group", () => {
     mocks.pathname = "/ruolo/tributi";
     render(<ModuleSidebar currentModuleKey="ruolo" />);
 
     expect(screen.getByRole("link", { name: "Tributi" })).toHaveAttribute("href", "/ruolo/tributi");
-    expect(screen.getByRole("link", { name: "Raccomandate" })).toHaveAttribute("href", "/ruolo/raccomandate");
+    expect(screen.queryByRole("link", { name: "Raccomandate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Solleciti e notifiche" })).toHaveAttribute("href", "/ruolo/tributi/solleciti");
   });
 
   test("keeps ruolo tributi and registered mails active states separated by route", async () => {
@@ -262,14 +263,14 @@ describe("AppShell", () => {
     const { rerender } = render(<ModuleSidebar currentModuleKey="ruolo" />);
 
     expect(screen.getByRole("link", { name: "Tributi" })).toHaveClass("bg-[#EAF3E8]");
-    expect(screen.getByRole("link", { name: "Raccomandate" })).not.toHaveClass("bg-[#EAF3E8]");
+    expect(screen.queryByRole("link", { name: "Raccomandate" })).not.toBeInTheDocument();
 
     mocks.pathname = "/ruolo/raccomandate";
     window.history.pushState(null, "", "/ruolo/raccomandate");
     window.dispatchEvent(new PopStateEvent("popstate"));
     rerender(<ModuleSidebar currentModuleKey="ruolo" />);
     await waitFor(() => expect(screen.getByRole("link", { name: "Raccomandate" })).toHaveClass("bg-[#EAF3E8]"));
-    expect(screen.getByRole("link", { name: "Tributi" })).not.toHaveClass("bg-[#EAF3E8]");
+    expect(screen.queryByRole("link", { name: "Tributi" })).not.toBeInTheDocument();
   });
 
   test("does not clear hash for modified nav clicks", async () => {

@@ -1,5 +1,19 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Menu Ruolo a sei voci — 17 dicembre 2026
+
+- La sidebar passa da 15 voci a sei: **Contribuenti**, **Avvisi e pagamenti**,
+  **Solleciti e notifiche**, **Rateizzazioni**, **Crea avviso**, **Scarichi**.
+- Contribuenti, Avvisi e pagamenti e Solleciti e notifiche raccolgono più pagine: le
+  pagine compaiono sotto la voce quando una di loro è aperta. Le pagine non sono ancora
+  unite.
+- **Amministrazione** è chiusa all'apertura e si apre da sola sulle sue pagine: Dashboard,
+  Cambi di distretto, Storico e recupero particelle, Calcolo e scostamenti, Statistiche,
+  Storico workflow.
+- «Elenco contribuenti» apre l'elenco di Utenze ed è visibile solo con `utenze.subjects`.
+- In fondo alla sidebar il blocco con Utenti GAIA si chiama ora **Amministrazione GAIA**.
+- URL, permessi e API invariati: tutte le 15 pagine restano raggiungibili dal menu.
+
 ## Raccomandate d'archivio dal NAS — 14 dicembre 2026
 
 - `/ruolo/raccomandate` elenca in un'unica lista le raccomandate Posta Online e quelle

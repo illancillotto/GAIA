@@ -48,6 +48,13 @@ function isNavigationPathActive(
     && !matchesNavigationPath(pathname, inactivePathPrefixes, "prefix");
 }
 
+export function isNavigationItemActive(
+  pathname: string,
+  { href, aliases = [], match, inactivePathPrefixes = [] }: Pick<NavItemProps, "href" | "aliases" | "match" | "inactivePathPrefixes">,
+): boolean {
+  return isNavigationPathActive(pathname, splitNavigationHref(href).base, aliases, { match, inactivePathPrefixes });
+}
+
 function isPlainNavigationClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
