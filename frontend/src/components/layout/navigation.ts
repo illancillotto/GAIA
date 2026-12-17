@@ -204,7 +204,7 @@ function item(
 
 const gisAdminItems: NavigationItem[] = [
   item("/gis/strumenti", RefreshIcon, "Strumenti GIS", { match: "prefix" }),
-  item("/gis/amministrazione", LockIcon, "Amministrazione GIS", { match: "prefix" }),
+  item("/gis/amministrazione", LockIcon, "Chi vede le mappe", { match: "prefix" }),
 ];
 
 function isAdministrativeRole(role: string | undefined): boolean {

@@ -11,17 +11,19 @@ import { roleLabel, roleTone, type ModuleOption, type UserRow } from "./user-mod
 import { UserModulesTab } from "./user-modules-tab";
 import { GaiaRoleField } from "@/components/accessi/gaia-role-field";
 import { UserQgisDesktopAccessPanel } from "@/components/app/user-qgis-desktop-access-panel";
+import { UserMapsChecklist } from "@/components/gis/user-maps-checklist";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { assignableRoles, canEditUserSectionPermissions, userManagementAccess } from "@/lib/user-management-policy";
 import type { ApplicationUser, CurrentUser, SectionResponse } from "@/types/api";
 
-export type EditTab = "profile" | "modules" | "activity" | "links";
+export type EditTab = "profile" | "modules" | "activity" | "maps" | "links";
 
 const tabs: { value: EditTab; label: string }[] = [
   { value: "profile", label: "Profilo" },
   { value: "modules", label: "Moduli e permessi" },
   { value: "activity", label: "Attività" },
+  { value: "maps", label: "Mappe" },
   { value: "links", label: "Collegamenti" },
 ];
 
@@ -93,20 +95,23 @@ type EditDrawerProps = {
 export function UserEditDrawer({ row: { user, presence }, initialTab, currentUser, modules, sections, reload, notify, onClose }: EditDrawerProps) {
   const [tab, setTab] = useState(initialTab);
   const editor = useUserEditor({ user, canEditPermissions: canEditUserSectionPermissions(currentUser, user), reload, notify });
+  const { canManageQgis: canManageMaps } = userManagementAccess(currentUser);
+  const visibleTabs = canManageMaps ? tabs : tabs.filter(({ value }) => value !== "maps");
   const panels = {
     profile: <ProfileTab editor={editor} currentUser={currentUser} />,
     modules: <UserModulesTab editor={editor} modules={modules} sections={sections} />,
     activity: <UserActivityTab user={user} presence={presence} />,
-    links: (
-      <div className="space-y-4">
-        <GateMobileCard user={user} currentUser={currentUser} />
-        {userManagementAccess(currentUser).canManageQgis ? <UserQgisDesktopAccessPanel user={user} /> : null}
+    maps: canManageMaps ? (
+      <div className="space-y-6">
+        <UserMapsChecklist user={user} />
+        <UserQgisDesktopAccessPanel user={user} />
       </div>
-    ),
+    ) : null,
+    links: <GateMobileCard user={user} currentUser={currentUser} />,
   };
   return (
     <UserDrawer label={`Scheda di ${user.username}`} heading={<UserHeading user={user} />} dirty={editor.dirty} onClose={onClose} footer={<EditFooter editor={editor} />}>
-      <DrawerTabs tabs={tabs} active={tab} panels={panels} onSelect={setTab} />
+      <DrawerTabs tabs={visibleTabs} active={tab} panels={panels} onSelect={setTab} />
     </UserDrawer>
   );
 }
