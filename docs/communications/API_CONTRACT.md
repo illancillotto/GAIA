@@ -96,7 +96,8 @@ Amministrazione: require_admin_user. Nessuna API riceve password provider.
 | POST /messages/{id}/dispatch | Versione, job idempotente HTTP202; nessuna rete |
 | POST /messages/{id}/cancel | Versione, solo senza effetti irreversibili; failed sicuro annullabile |
 | GET /messages/{id}/events, /receipts | Storico senza binari nei JSON |
-| GET /messages/{id}/receipts/{receipt}/original | EML autenticato scaricabile |
+| GET /messages/{id}/receipts/{receipt}/original | EML autenticato scaricabile, anche se la firma è da verificare |
+| GET /messages/{id}/receipts/{receipt}/content | Ricevuta da leggere: `certificate` (dati di `daticert.xml`), `text`, `files` con impronte |
 | GET /jobs, /jobs/{id} | Stato/errori normalizzati, lease_token omesso |
 | GET /admin/monitor | Conteggi per stato, anteprima pending, heartbeat, pausa, trasporto, incerti e ricevute non correlate |
 | GET /admin/unmatched-receipts | Ricevute non correlate |
@@ -155,7 +156,7 @@ Restano bloccanti, con HTTP 409 anche dall'anteprima, il destinatario discordant
 
 `GET /communications/register` richiede il modulo Ruolo e la sezione `ruolo.tributi.view`. Con `view=dispatches` (predefinito) restituisce una riga per comando di spedizione accodato, con stato corrente della comunicazione, codice di errore del lavoro e numero di tentativi di trasmissione registrati. Con `view=receipts` elenca le ricevute archiviate. Gli operatori vedono quelle correlate, gli amministratori con accesso alla sezione vedono anche i metadati delle non correlate. I filtri `channel` e `q` (numero avviso o destinatario), `page` e `page_size` (1–100, default 25) valgono su entrambe le viste. Risposta privata con `items` e `total`, ordine decrescente di registrazione e ID. Gli originali correlati restano disponibili tramite l'endpoint EML della comunicazione. Il filtro facoltativo `notice_number` cerca il numero esatto e si combina con il canale.
 
-`GET /communications/messages/{id}/receipt-status` applica gli stessi permessi e risponde con `receipts` (ID, tipo, date di acquisizione ed esito, eventuale motivo) e `pending` (ID, data di acquisizione e `kind`, con valori `accepted`, `delivered`, `not_delivered` o `null`). Il tipo delle possibili corrispondenze PEC viene letto da `daticert.xml` e indicato come da verificare. L’originale è scaricabile dalla scheda per le ricevute correlate.
+`GET /communications/messages/{id}/receipt-status` applica gli stessi permessi e risponde con `receipts` (ID, tipo, date di acquisizione ed esito, eventuale motivo) e `pending` (ID, data di acquisizione e `kind`, con valori `accepted`, `delivered`, `not_delivered` o `null`). Il tipo delle possibili corrispondenze PEC viene letto da `daticert.xml` e indicato come da verificare. L’originale è leggibile e scaricabile dalla scheda sia per le ricevute correlate sia per quelle in `pending`, purché l’evento `receipt_verification_pending` le leghi a quel messaggio e alla stessa casella; per ogni altra ricevuta la risposta è 404. Lettura e download non cambiano stato né evidenze.
 
 Le righe di spedizione espongono `can_resend` in base al ruolo, al permesso di gestione e alle evidenze di trasmissione. `POST /communications/messages/{id}/resend` riceve `expected_version` e una nota `reason` facoltativa. Una bozza confermata conserva la conferma; la nota, se presente, sostituisce quella precedente. Se messaggio e job sono falliti, tutti gli eventuali tentativi sono falliti e mancano ricevute associate, prepara una singola bozza con il mittente attuale e copia gli allegati verificati. La transazione collega le due comunicazioni nello storico. Richieste ripetute restituiscono la stessa revisione. Validazione, rendering, approvazione e accodamento restano comandi distinti.
 
