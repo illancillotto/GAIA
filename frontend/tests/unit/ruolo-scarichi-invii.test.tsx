@@ -9,6 +9,9 @@ import { YearDetail } from "@/components/ruolo/scarichi/year-detail";
 const api = vi.hoisted(() => ({ readScarichi: vi.fn(), sendScarichi: vi.fn(), uploadScarichiForm: vi.fn(), downloadScarichi: vi.fn(), previewScarichi: vi.fn() }));
 const session = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ruolo-scarichi-api", () => api);
+vi.mock("@/lib/ruolo-poste-dispatch-api", () => ({
+  bindPosteAccount: vi.fn(), listPosteAccounts: async () => [{ id: 1, label: "Ufficio", username: "u1", active: true }, { id: 2, label: "Catasto", username: "u2", active: true }],
+}));
 vi.mock("@/lib/use-session-bootstrap", () => ({ useSessionBootstrap: session }));
 vi.mock("@/components/ruolo/module-page", () => ({ RuoloModulePage: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
@@ -326,6 +329,10 @@ describe("practice dispatch", () => {
     expect(screen.queryByRole("group", { name: "Raccomandate da preparare" })).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Prepara raccomandata" })[1]);
     const panel = within(screen.getByRole("group", { name: "Raccomandate da preparare" }));
+    // With several Poste accounts the operator chooses: never a guess.
+    expect(panel.getByRole("button", { name: "Prepara raccomandate (1)" })).toBeDisabled();
+    await panel.findByRole("option", { name: "Catasto · u2" });
+    fireEvent.change(panel.getByLabelText("Account Poste"), { target: { value: "2" } });
     expect(panel.getByRole("button", { name: "Prepara raccomandate (1)" })).toBeEnabled();
     fireEvent.click(panel.getByRole("button", { name: "Togli Ente Strade" }));
     expect(screen.queryByRole("group", { name: "Raccomandate da preparare" })).toBeNull();
@@ -343,7 +350,7 @@ describe("practice dispatch", () => {
     prepare();
     expect(await screen.findByText(/Lotto di 3 raccomandate creato/)).toBeInTheDocument();
     const chosen = api.sendScarichi.mock.calls.at(-1)?.[3];
-    expect(chosen).toEqual({ notice_ids: expect.arrayContaining(["n2", "n4"]), include_maps: false, addresses: "both", title: "Scarichi 2024" });
+    expect(chosen).toEqual({ notice_ids: expect.arrayContaining(["n2", "n4"]), include_maps: false, addresses: "both", credential_id: 2, title: "Scarichi 2024" });
     expect(screen.getByRole("link", { name: "Apri Posta Online" })).toHaveAttribute("href", "/ruolo/tributi/solleciti/poste");
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]).toBeEnabled());
     fireEvent.click(screen.getAllByRole("button", { name: "Prepara raccomandata" })[0]);
