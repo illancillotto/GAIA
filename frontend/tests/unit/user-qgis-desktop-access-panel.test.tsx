@@ -44,7 +44,7 @@ describe("UserQgisDesktopAccessPanel", () => {
 
   test("provisions a login and shows its password once", async () => {
     render(<UserQgisDesktopAccessPanel user={user} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Abilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crea password QGIS" }));
 
     expect(await screen.findByText("one-time-secret")).toBeInTheDocument();
     expect(screen.getByText("gaia_qgis_u_7")).toBeInTheDocument();
@@ -62,9 +62,9 @@ describe("UserQgisDesktopAccessPanel", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<UserQgisDesktopAccessPanel user={user} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Ruota password QGIS" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crea password QGIS" }));
     expect(await screen.findByText("one-time-secret")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Disabilita QGIS Desktop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Blocca il file già scaricato" }));
     await waitFor(() => expect(mocks.revoke).toHaveBeenCalledWith("token", 7));
     expect(screen.queryByText("one-time-secret")).not.toBeInTheDocument();
   });
@@ -74,21 +74,21 @@ describe("UserQgisDesktopAccessPanel", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<UserQgisDesktopAccessPanel user={user} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Disabilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Blocca il file già scaricato" }));
     expect(mocks.revoke).not.toHaveBeenCalled();
   });
 
   test("does not call provision or revoke without a session", async () => {
     mocks.token.mockReturnValueOnce("token").mockReturnValueOnce(null);
     const { rerender } = render(<UserQgisDesktopAccessPanel user={user} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Abilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crea password QGIS" }));
     expect(await screen.findByText("Sessione GAIA non disponibile.")).toBeInTheDocument();
 
     mocks.token.mockReturnValueOnce("token").mockReturnValueOnce(null);
     mocks.status.mockResolvedValue({ enabled: true, username: "gaia_qgis_u_7", layer_count: 1 });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     rerender(<UserQgisDesktopAccessPanel user={{ ...user, id: 8 }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Disabilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Blocca il file già scaricato" }));
     expect(await screen.findByText("Sessione GAIA non disponibile.")).toBeInTheDocument();
     expect(mocks.revoke).not.toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe("UserQgisDesktopAccessPanel", () => {
     view.rerender(<UserQgisDesktopAccessPanel user={{ ...user, id: 8 }} />);
     resolveOldStatus?.({ enabled: true, username: "stale", layer_count: 99 });
 
-    expect(await screen.findByRole("button", { name: "Abilita QGIS Desktop" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Crea password QGIS" })).toBeInTheDocument();
     expect(screen.queryByText("stale")).not.toBeInTheDocument();
   });
 
@@ -115,15 +115,15 @@ describe("UserQgisDesktopAccessPanel", () => {
     view.rerender(<UserQgisDesktopAccessPanel user={{ ...user, id: 8 }} />);
     rejectOldStatus?.(new Error("stale failure"));
 
-    expect(await screen.findByRole("button", { name: "Abilita QGIS Desktop" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Crea password QGIS" })).toBeInTheDocument();
     expect(screen.queryByText("stale failure")).not.toBeInTheDocument();
   });
 
   test("requires the active account and GIS module", async () => {
     render(<UserQgisDesktopAccessPanel user={{ ...user, module_gis: false }} />);
 
-    expect(await screen.findByText(/Attiva e salva prima l'account/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Abilita QGIS Desktop" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/prima serve il modulo GIS/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crea password QGIS" })).not.toBeInTheDocument();
   });
 
   test("reports missing sessions and status errors", async () => {
@@ -149,14 +149,14 @@ describe("UserQgisDesktopAccessPanel", () => {
   test("surfaces provision and revoke failures", async () => {
     mocks.provision.mockRejectedValueOnce("provision failed");
     render(<UserQgisDesktopAccessPanel user={user} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Abilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crea password QGIS" }));
     expect(await screen.findByText("Operazione QGIS Desktop non riuscita.")).toBeInTheDocument();
 
     mocks.status.mockResolvedValue({ enabled: true, username: "gaia_qgis_u_7", layer_count: 1 });
     mocks.revoke.mockRejectedValueOnce(new Error("revoke failed"));
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const { unmount } = render(<UserQgisDesktopAccessPanel user={{ ...user, id: 9 }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Disabilita QGIS Desktop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Blocca il file già scaricato" }));
     expect(await screen.findByText("revoke failed")).toBeInTheDocument();
     unmount();
   });

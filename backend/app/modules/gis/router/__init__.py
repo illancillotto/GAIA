@@ -16,6 +16,7 @@ from app.modules.gis.router.routes import (
     external,
     imports,
     layers,
+    user_maps,
 )
 from app.modules.gis.scheda_territoriale.router import router as scheda_router
 
@@ -39,6 +40,7 @@ _LOCAL_ROUTE_MODULES = (
     annotations,
     changes,
     exports_audit,
+    user_maps,
 )
 for route_module in _LOCAL_ROUTE_MODULES:
     for route in route_module.router.routes:

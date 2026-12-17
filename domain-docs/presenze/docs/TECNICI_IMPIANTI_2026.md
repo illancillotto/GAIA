@@ -49,7 +49,8 @@ INAZ non sostituisce queste attestazioni.
 
 Le maggiorazioni e il buono pasto usano i percorsi CCNL esistenti. La soglia del
 buono rimane almeno 7 ore ordinarie effettive dal 26/08/2026: ferie, extra e ore
-oltre un teorico più corto non diventano ore ordinarie per maturarlo. Trasferte
+oltre un teorico più corto non diventano ore ordinarie per maturarlo. Di mattina
+servono anche 2 ore extra: [giornate di mattina](GATE_MEAL_VOUCHER_ENTRY.md). Trasferte
 e buoni manuali mantengono la semantica esistente. Il rapporto avventizio resta
 un dato HR distinto dal determinato; non viene attivato un motore paghe.
 

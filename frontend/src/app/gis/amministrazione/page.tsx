@@ -3,19 +3,17 @@
 import { ProtectedPage } from "@/components/app/protected-page";
 import { getStoredAccessToken } from "@/lib/auth";
 
-import { GisAdministrationWorkspace } from "./administration-workspace";
+import { PeopleMaps } from "./people-maps";
+import { TechnicalTools } from "./technical-tools";
 
 export default function GisAdministrationPage() {
+  const token = getStoredAccessToken();
   return (
-    <ProtectedPage
-      title="Amministrazione GIS"
-      description="Configura layer, disponibilità, export e governance QGIS."
-      breadcrumb="GIS Platform / Amministrazione"
-      requiredModule="gis"
-      requiredRoles={["admin", "super_admin"]}
-    >
-      <div className="gis-touch-targets">
-        <GisAdministrationWorkspace token={getStoredAccessToken()} />
+    <ProtectedPage title="Chi vede le mappe" description="Scegli una persona e metti la spunta alle mappe che può vedere."
+      breadcrumb="GIS Platform / Chi vede le mappe" requiredModule="gis" requiredRoles={["admin", "super_admin"]}>
+      <div className="gis-touch-targets space-y-8">
+        <PeopleMaps token={token} />
+        <TechnicalTools token={token} />
       </div>
     </ProtectedPage>
   );

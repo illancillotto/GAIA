@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { ScarichiNotice } from "@/types/ruolo-scarichi";
 import { LotPanel, useLot, type Lot } from "./notice-dispatch";
@@ -9,6 +9,7 @@ import type { Group, Place, Practice } from "./practice";
 import { GroupFilter, PlaceTabs, PracticeSearch, searchPractices, type Search } from "./practice-filters";
 import { HEADS, PracticeRow, type RowActions } from "./practice-row";
 import { PracticeTools } from "./practice-tools";
+import { ReceiptsDialog } from "./receipts-dialog";
 import { ReviewedList } from "./reviewed-list";
 import { ErrorNote, useCommand, type Access, type Command } from "./shared";
 import { usePecDraft } from "./use-pec-draft";
@@ -58,7 +59,9 @@ function PracticeList({ access, practices, revision, command, nav, canWrite, onC
   const view = usePlace(practices);
   const pec = useWriting(access.token, practices, onChange);
   const lot = useLot(access.token, command);
-  const actions: RowActions = { write: canWrite ? pec.write : null, mail: (notice) => lot.toggle(notice.id), confirm: nav.drafts, fix: nav.fix };
+  const [receipts, setReceipts] = useState<ScarichiNotice | null>(null);
+  const closeReceipts = useCallback(() => setReceipts(null), []);
+  const actions: RowActions = { write: canWrite ? pec.write : null, mail: (notice) => lot.toggle(notice.id), receipts: setReceipts, confirm: nav.drafts, fix: nav.fix };
   const byId = new Map(view.shown.map((item) => [item.notice.id, item]));
   return <>
     <PlaceTabs practices={view.found} value={view.place} onChange={view.go} />
@@ -70,6 +73,7 @@ function PracticeList({ access, practices, revision, command, nav, canWrite, onC
       : <ReviewedList key={view.place} token={access.token} canApprove={access.canApprove} checks={view.place === "todo"} items={view.shown.map((item) => item.notice)} head={HEADS[view.place]} row={(notice, shared, onPreview) =>
         <PracticeRow key={notice.id} practice={byId.get(notice.id) as Practice} shared={shared} access={access} revision={revision} command={command} mailing={lot.selected} actions={actions} onPreview={onPreview} />} />}
     {pec.dialog}
+    {receipts && <ReceiptsDialog token={access.token} notice={receipts} onClose={closeReceipts} />}
   </>;
 }
 

@@ -6,18 +6,23 @@ Every value below is invented; nothing is sent and nothing is stored.
 import io
 import re
 import zipfile
+from datetime import UTC, datetime
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
 from app.models.application_user import ApplicationUser
 from app.models.section_permission import UserSectionPermission
+from app.modules.communications import models
+from app.modules.communications.policy import sha256
+from app.modules.communications.receipt_details import PENDING_EVENT
 from app.modules.ruolo.scarichi import downloads, package
 from app.modules.ruolo.scarichi.models import ScarichiAttachment, ScarichiNotice
 
 from . import test_scarichi_pec as base
 from .test_scarichi_pec import TAX_CODE, TRIBUTI_ONLY, seed_notice
+from .test_scarichi_pec_undelivered import sent
 
 api = base.api  # The Scarichi fixture, requested by name.
 VIEWER = 8
@@ -201,3 +206,45 @@ def test_chunks_close_the_file_also_when_the_client_leaves():
     assert len(next(blocks)) == downloads.CHUNK_BYTES
     blocks.close()
     assert output.closed
+
+
+def _archive_receipts(api, message_id):
+    """Two receipts still to verify and one already correlated, in order of arrival."""
+    with api.session() as db:
+        message = db.get(models.CommunicationMessage, UUID(message_id))
+        for position, (kind, matched) in enumerate(
+            (("accepted", False), ("delivered", False), ("provider_notice", True)), start=1
+        ):
+            record = models.CommunicationReceipt(
+                message_id=message.id if matched else None,
+                account_id=message.account_id,
+                kind=kind if matched else "unverified_pec",
+                classification="matched" if matched else "unmatched",
+                original=f"originale {kind}".encode(),
+                sha256=sha256(kind.encode()),
+                created_at=datetime(2026, 12, 16, 10, position, tzinfo=UTC),
+            )
+            db.add(record)
+            db.flush()
+            if not matched:
+                detail = {"receipt_id": str(record.id), "receipt_kind": kind, "acquired_at": "2026-12-16T10:00:00+00:00"}
+                db.add(models.CommunicationEvent(aggregate_id=message.id, kind=PENDING_EVENT, detail=detail))
+        db.commit()
+
+
+def test_the_zip_of_a_sent_notice_carries_the_signed_receipts(api, monkeypatch):
+    before = _names(api.call("GET", f"{api.notice_path}/documents.zip").content)
+    value = sent(api, monkeypatch)
+    assert _names(api.call("GET", f"{api.notice_path}/documents.zip").content) == before
+    _archive_receipts(api, value["id"])
+    address = re.sub(r"[^a-zA-Z0-9]+", "_", value["recipient"])
+    entries = _entries(api.call("GET", f"{api.notice_path}/documents.zip").content)
+    expected = {
+        f"ricevute/01_accettazione_{address}_da_verificare.eml": b"originale accepted",
+        f"ricevute/02_avvenuta_consegna_{address}_da_verificare.eml": b"originale delivered",
+        f"ricevute/03_rapporto_del_gestore_{address}.eml": b"originale provider_notice",
+    }
+    assert list(entries) == [*before, *expected]
+    assert {name: entries[name] for name in expected} == expected
+    together = _entries(api.call("POST", ALL, json={"ids": [str(api.notice_id)]}).content)
+    assert {name.partition("/")[2]: content for name, content in together.items()} == entries

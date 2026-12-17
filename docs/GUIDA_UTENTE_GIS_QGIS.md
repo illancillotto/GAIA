@@ -135,6 +135,9 @@ Riprova più tardi e segnala la sorgente indicata. Continua a usare i risultati 
 **«Non hai ancora mappe da aprire in QGIS»**<br>
 Chiedi all'ufficio IT di abilitarti alle mappe.
 
+**Devo dare le mappe a un collega (solo amministratori)**<br>
+Apri **GIS → Chi vede le mappe**, scrivi il nome e metti la spunta alle mappe. Si salva da solo. La stessa pagina è nella scheda **Mappe** in **Utenti GAIA**.
+
 **Una condotta non appare**<br>
 Verifica che il dato sia stato approvato e pubblicato. I file NAS non sono automaticamente dati ufficiali GAIA.
 

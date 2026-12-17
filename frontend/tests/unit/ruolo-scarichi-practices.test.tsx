@@ -63,16 +63,22 @@ describe("dove sta una pratica e che cosa manca", () => {
   });
 });
 
+const comm = vi.hoisted(() => ({ communications: vi.fn(), receiptBlob: vi.fn() }));
+vi.mock("@/lib/communications-api", () => comm);
+
 let items: ScarichiNotice[];
+let pecs: { id: string; channel: string; state: string; outcome: string; recipient: string }[];
 let rows: DispatchRow[];
 const ACCESS = { token: "t", canManage: true, canApprove: true };
 const nav = { prepare: vi.fn(), drafts: vi.fn(), data: vi.fn(), fix: vi.fn() };
 
 beforeEach(() => {
+  pecs = [];
   items = [notice("b", "Bianchi"), notice("a", "Società Àgricola"), notice("s", "Sarda", { positions: [{ year: 2023, amount: "4" }] }), notice("x", "Vecchio", { status: "cancelled", cancel_reason: "rifatto", protocol_reference: null })];
   rows = [row("b"), row("a", { blocker: "Senza PEC" }), row("s", pec("delivered", { recipient: "sarda@pec.example.org", sent_at: "2026-12-16T10:30:00+01:00", unverified: true }))];
   items[1].review = NO_PEC.review;
-  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/notices" ? { items } : path === "/dispatch" ? { message_saved: true, items: rows } : { notification_state: null, pec: { recipient: null, blocker: null }, channels: { pec: [], email: [], poste: [] } }));
+  api.readScarichi.mockImplementation(async (_token: string, path: string) => (path === "/notices" ? { items } : path === "/dispatch" ? { message_saved: true, items: rows } : { notification_state: null, pec: { recipient: null, blocker: null }, channels: { pec: pecs, email: [], poste: [] } }));
+  comm.communications.mockResolvedValue({ receipts: [], pending: [{ id: "r1", kind: "delivered", created_at: "2026-12-16T15:13:00Z" }] });
   api.sendScarichi.mockResolvedValue({});
   api.downloadScarichi.mockResolvedValue(undefined);
 });
@@ -107,9 +113,12 @@ describe("le pratiche", () => {
     expect(names()).toEqual(["Sarda"]);
     const line = screen.getAllByRole("row")[1];
     for (const text of ["sarda@pec.example.org", "16/12/26, 10:30", "PEC consegnata"]) expect(line).toHaveTextContent(text);
-    expect(screen.getByRole("link", { name: "Ricevute" })).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m");
+    expect(screen.getByRole("button", { name: "Ricevute" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Scrivi PEC" })).toBeNull();
-    expect(more("Sarda").getByText(/non ne ha ancora verificato la firma/)).toBeInTheDocument();
+    // What has left can no longer be cancelled.
+    const sent = more("Sarda");
+    expect(sent.getByRole("button", { name: "Cambia protocollo" })).toBeInTheDocument();
+    expect(sent.queryByRole("button", { name: "Annulla avviso" })).toBeNull();
     fireEvent.click(tab(/Annullate/));
     expect(names()).toEqual(["Vecchio"]);
     expect(screen.getAllByRole("row")[1]).toHaveTextContent("—Annullatorifatto");
@@ -230,7 +239,7 @@ describe("le pratiche", () => {
     fireEvent.click(tab(/Inviate/));
     expect(screen.getAllByRole("row")[1]).toHaveTextContent("Raccomandatan. RR12318/12/26, 09:00");
     expect(screen.getAllByRole("row")[2]).toHaveTextContent("RaccomandataRaccomandata inviata");
-    expect(screen.queryByRole("link", { name: "Ricevute" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ricevute" })).toBeNull();
   });
 
   it("offers the missing additional PEC, or the receipts to who cannot write it", async () => {
@@ -242,7 +251,7 @@ describe("le pratiche", () => {
     expect(screen.getByRole("dialog", { name: "Scrivi PEC Abate" })).toBeInTheDocument();
     cleanup();
     await show({ ...ACCESS, canApprove: false });
-    expect(screen.getByRole("link", { name: "Ricevute" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ricevute" })).toBeInTheDocument();
   });
 
   it("downloads and redraws from the tools", async () => {
@@ -255,5 +264,40 @@ describe("le pratiche", () => {
     cleanup();
     await show({ ...ACCESS, canManage: false });
     expect(screen.queryByRole("button", { name: "Aggiorna le bozze" })).toBeNull();
+  });
+
+  it("shows the receipts in a window over the list, with the page one click away", async () => {
+    const line = (id: string, outcome: string, recipient: string) => ({ id, channel: "pec", state: "submitted", outcome, recipient });
+    pecs = [line("old", "not_delivered", "vecchia@pec.example.org"), line("bin", "cancelled", "sarda@pec.example.org"), line("m", "delivered", "sarda@pec.example.org")];
+    await show();
+    fireEvent.click(tab(/Inviate/));
+    click("Ricevute");
+    const dialog = within(screen.getByRole("dialog", { name: "Ricevute Sarda" }));
+    expect(dialog.getByRole("status")).toHaveTextContent("Caricamento delle ricevute");
+    const sent = await dialog.findAllByRole("region");
+    expect(sent.map((part) => part.getAttribute("aria-label"))).toEqual(["PEC a sarda@pec.example.org", "PEC a vecchia@pec.example.org"]);
+    expect(await within(sent[0]).findByText("Avvenuta consegna · da verificare")).toBeInTheDocument();
+    const link = within(sent[0]).getByRole("link", { name: "Apri la pagina della PEC" });
+    expect(link).toHaveAttribute("href", "/ruolo/scarichi/comunicazioni/m");
+    expect(link).toHaveAttribute("target", "_blank");
+    const asked = comm.communications.mock.calls.length;
+    fireEvent.click(dialog.getByRole("button", { name: "Aggiorna" }));
+    await waitFor(() => expect(comm.communications.mock.calls.length).toBeGreaterThan(asked));
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // From «Altro» too, with the day each PEC left.
+    const box = more("Sarda");
+    expect(await box.findByText("16/12/26, 10:30")).toBeInTheDocument();
+    pecs = [];
+    fireEvent.click(box.getByRole("button", { name: "Vedi le ricevute" }));
+    expect(await screen.findByText("Nessuna PEC ancora inviata per questo avviso.")).toBeInTheDocument();
+    click("Chiudi");
+    api.readScarichi.mockRejectedValue(new Error("Servizio fermo"));
+    click("Ricevute");
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("Servizio fermo");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

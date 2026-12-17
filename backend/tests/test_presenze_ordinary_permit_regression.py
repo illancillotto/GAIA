@@ -100,7 +100,7 @@ def test_interval_union_and_invalid_or_cancelled_requests():
     assert not permit_approved("RIC", " ")
 
 
-@pytest.mark.parametrize("entry,exit", [("06:00", "13:00"), ("14:00", "21:00"), ("22:00", "05:00")])
+@pytest.mark.parametrize("entry,exit", [("02:30", "10:00"), ("14:00", "21:00"), ("22:00", "05:00")])
 def test_dated_profile_grants_voucher_independently_of_schedule_band(entry, exit):
     record = technician_day("OPE0613", 420)
     record.shift_punches = [punch(entry, exit)]

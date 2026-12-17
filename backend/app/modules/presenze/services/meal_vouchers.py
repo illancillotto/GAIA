@@ -11,11 +11,9 @@ from app.modules.presenze.models import PresenzeDailyRecord
 from app.modules.presenze.services.employee_meal_voucher import meal_voucher_extra_minutes
 from app.modules.presenze.services.manual_presence import lock_for_manual_benefit
 from app.modules.presenze.services.meal_voucher_audit import record_manual_meal_voucher_change
+from app.modules.presenze.services.morning_shift_voucher import shift_voucher_entitled
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
-from app.modules.presenze.services.shift_worker_rules import (
-    shift_meal_voucher,
-    shift_record_values,
-)
+from app.modules.presenze.services.shift_worker_rules import shift_record_values
 
 AUTOMATIC_MEAL_VOUCHER_START = date(2026, 8, 26)
 
@@ -35,15 +33,19 @@ def meal_voucher_values(record: PresenzeDailyRecord, classification: Any) -> dic
 
 
 def automatic_meal_voucher_source(record: PresenzeDailyRecord, classification: Any) -> str | None:
-    """Shift entitlement replaces the extra-hours rule; it never falls back to it."""
+    """Shift entitlement needs seven hours; mornings also need the two extra hours."""
+    extra_hours = two_extra_hours(record, classification)
     if shift_voucher_profile(record):
-        return "shift" if shift_meal_voucher(record) else None
-    qualifies = all((
+        return "shift" if shift_voucher_entitled(record, extra_hours) else None
+    return "automatic" if extra_hours else None
+
+
+def two_extra_hours(record: PresenzeDailyRecord, classification: Any) -> bool:
+    return all((
         record.work_date >= AUTOMATIC_MEAL_VOUCHER_START,
         (getattr(classification, "ordinary_minutes", None) or 0) > 0,
         meal_voucher_extra_minutes(record, classification) >= 120,
     ))
-    return "automatic" if qualifies else None
 
 
 def apply_manual_meal_voucher(

@@ -17,12 +17,12 @@ export function CopyBadge({ notice }: { notice: ScarichiNotice }) {
 export function RecipientCopyAction({ notice, access, command }: { notice: ScarichiNotice; access: Access; command: Command }) {
   const [open, setOpen] = useState(false);
   if (!access.canApprove || notice.status !== "final" || notice.copy_of_id) return null;
-  if (!access.canUseUtenze) return <small className="block text-slate-500">Serve l&apos;accesso a Utenze per modificare il destinatario.</small>;
-  return <div className="mt-2">
+  if (!access.canUseUtenze) return <small className="text-slate-500">Serve l&apos;accesso a Utenze per modificare il destinatario.</small>;
+  return <>
     <button type="button" className="btn-secondary" aria-expanded={open} disabled={command.busy} onClick={() => setOpen(!open)}>
       {notice.replaced_at ? "Aggiungi un destinatario" : "Modifica destinatario"}
     </button>
-    {open && <NoticeRecipientCopy token={access.token} noticeId={notice.id}
-      onSaved={() => void command.run(async () => undefined)} onClose={() => setOpen(false)} />}
-  </div>;
+    {open && <div className="w-full rounded-xl border border-slate-200 bg-slate-50 p-4"><NoticeRecipientCopy token={access.token} noticeId={notice.id}
+      onSaved={() => void command.run(async () => undefined)} onClose={() => setOpen(false)} /></div>}
+  </>;
 }

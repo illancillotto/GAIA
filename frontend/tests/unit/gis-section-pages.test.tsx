@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 
@@ -22,6 +22,9 @@ vi.mock("@/components/app/protected-page", () => ({
 vi.mock("@/lib/auth", () => ({ getStoredAccessToken: () => "token" }));
 vi.mock("@/app/gis/amministrazione/administration-workspace", () => ({
   GisAdministrationWorkspace: ({ token }: { token: string }) => <div>Admin workspace {token}</div>,
+}));
+vi.mock("@/app/gis/amministrazione/people-maps", () => ({
+  PeopleMaps: ({ token }: { token: string }) => <div>People maps {token}</div>,
 }));
 vi.mock("@/app/gis/strumenti/tools-workspace", () => ({
   GisToolsWorkspace: ({ token }: { token: string }) => <div>Tools workspace {token}</div>,
@@ -59,8 +62,17 @@ describe("GIS section pages", () => {
 
   test("reserves administration to administrators", () => {
     render(<GisAdministrationPage />);
-    expect(screen.getByTestId("Amministrazione GIS")).toHaveAttribute("data-module", "gis");
-    expect(screen.getByTestId("Amministrazione GIS")).toHaveAttribute("data-roles", "admin,super_admin");
-    expect(screen.getByText("Admin workspace token").parentElement).toHaveClass("gis-touch-targets");
+    expect(screen.getByTestId("Chi vede le mappe")).toHaveAttribute("data-module", "gis");
+    expect(screen.getByTestId("Chi vede le mappe")).toHaveAttribute("data-roles", "admin,super_admin");
+    expect(screen.getByText("People maps token").parentElement).toHaveClass("gis-touch-targets");
+  });
+
+  test("keeps the technical tools closed until requested", () => {
+    render(<GisAdministrationPage />);
+    expect(screen.queryByText("Admin workspace token")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Strumenti tecnici (solo CED)" }));
+    expect(screen.getByText("Admin workspace token")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Nascondi gli strumenti tecnici" }));
+    expect(screen.queryByText("Admin workspace token")).not.toBeInTheDocument();
   });
 });

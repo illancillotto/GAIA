@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type {
-  DispatchRow, ImportPreview, ImportSummary, Matrix, MatrixCell, RunPayer, RunSummary, ScarichiArea, ScarichiNotice, ScarichiRun, ScarichiYear, ScarichiYearDetail,
+  DispatchRow, ImportPreview, ImportSummary, Matrix, MatrixCell, NoticeDelivery, RunPayer, RunSummary, ScarichiArea, ScarichiNotice, ScarichiRun, ScarichiYear, ScarichiYearDetail,
 } from "../../src/types/ruolo-scarichi";
 
 /**
@@ -176,6 +176,15 @@ function command(server: Server, call: string, body: never): Reply | null {
   }
 }
 
+const pecLine = (id: number, outcome: string) => ({ id: uuid(9, id), channel: "pec", state: outcome, outcome, recipient: "ente@pec.example.org", last_event: null, last_receipt: null });
+const DELIVERY: NoticeDelivery = { notification_state: null, pec: { recipient: "ente@pec.example.org", blocker: null }, channels: { pec: [pecLine(2, "cancelled"), pecLine(3, "cancelled"), pecLine(1, "delivered")] as NoticeDelivery["channels"]["pec"], email: [], poste: [] } };
+const RECEIPTS = { receipts: [], pending: [{ id: "r2", kind: "delivered", created_at: CREATED_AT }, { id: "r1", kind: "accepted", created_at: CREATED_AT }] };
+
+const READ = {
+  certificate: { sender: "ufficio@pec.example.org", recipient: "ente@pec.example.org", subject: "Avviso di accertamento n. 220262400111", provider: "GESTORE FINTO S.p.A.", day: "16/12/2026", time: "16:25:45", identifier: "finto.20261216162542.1@pec.example.org", error: null, receipt_type: "breve" },
+  text: "-- Ricevuta breve di avvenuta consegna --", files: [{ name: "avviso_scarichi_220262400111.pdf", fingerprint: "ab".repeat(20) }],
+};
+
 function read(server: Server, path: string): unknown {
   const year = Number(/(\d{4})(?:\/(?:areas|audit))?$/.exec(path)?.[1]);
   const state = server.years[year];
@@ -187,6 +196,7 @@ function read(server: Server, path: string): unknown {
   if (path.endsWith("/audit")) return { items: [{ id: 1, action: "create", entity: "year", before: null, after: null, reason: null, actor_id: 1, created_at: CREATED_AT }], total: 1 };
   if (path.startsWith("/runs/")) return runDetail(year, state);
   if (path.startsWith("/imports/")) return preview(year, state.imported!);
+  if (path.endsWith("/delivery")) return DELIVERY;
   if (path === "/dispatch") return { message_saved: true, items: server.dispatch };
   // Lists added later to the page start empty instead of breaking these scenarios.
   return { items: [] };
@@ -208,6 +218,8 @@ async function open(page: Page, keys: string[], years: Record<number, YearState>
     const path = new URL(request.url()).pathname.replace(/^\/api/, "");
     if (path === "/auth/me") return route.fulfill({ json: { id: 1, username: "synthetic", role: "operator", is_active: true, enabled_modules: ["ruolo"] } });
     if (path === "/auth/my-permissions") return route.fulfill({ json: { sections: [], granted_keys: keys.map((key) => `ruolo.scarichi.${key}`) } });
+    if (path.endsWith("/content")) return route.fulfill({ json: READ });
+    if (path.endsWith("/receipt-status")) return route.fulfill({ json: RECEIPTS });
     if (!path.startsWith("/ruolo/scarichi/")) return route.fulfill({ json: {} });
     const local = path.replace("/ruolo/scarichi", "");
     const call = `${request.method()} ${local}`;
@@ -424,6 +436,7 @@ test("le pratiche inviate stanno separate da quelle da inviare", async ({ page }
     const { server, errors } = await open(page, ["view", "manage", "approve"], { 2023: { ...READY }, 2024: { ...READY, amount: "3000" } });
     addNotice(server, TOWN.tax_code, [2023], "separate", "final");
     const sent = addNotice(server, ROADS.tax_code, [2023], "separate", "final");
+    Object.assign(sent, { protocol_reference: "15801 del 16/12/2026", notice_number: "220262400111", attachments: [{ id: "f1", kind: "map", pages: 1 }, { id: "f2", kind: "detail", pages: 1 }] });
     addNotice(server, ROADS.tax_code, [2024], "separate");
     server.dispatch.push({ notice_id: sent.id, poste: null, blocker: null, message: { id: uuid(9, 1), state: "delivered", unverified: true, recipient: "ente@pec.example.org", sent_at: CREATED_AT } });
     await page.reload();
@@ -436,7 +449,17 @@ test("le pratiche inviate stanno separate da quelle da inviare", async ({ page }
     await expect(row).toContainText("PEC consegnata");
     await page.getByRole("button", { name: `Altro: ${ROADS.name}` }).click();
     await expectNoPageOverflow(page);
+    await expect(page.getByText("Bozze annullate, mai inviate (2)")).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/inviate-${width}.png`, fullPage: true });
+    await page.getByRole("button", { name: "Ricevute", exact: true }).click();
+    const receipts = page.getByRole("dialog", { name: `Ricevute ${ROADS.name}` });
+    await expect(receipts.getByText("Avvenuta consegna · da verificare")).toBeVisible();
+    await expect(receipts.getByRole("link", { name: "Apri la pagina della PEC" })).toBeVisible();
+    await receipts.getByRole("button", { name: "Visualizza" }).first().click();
+    await expect(receipts.getByText("16/12/2026 alle 16:25:45")).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ricevute-${width}.png` });
+    await page.keyboard.press("Escape");
+    await expect(receipts).toHaveCount(0);
     expect(server.commands).toEqual([]);
     expect(errors).toEqual([]);
   }
