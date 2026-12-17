@@ -12,11 +12,29 @@ Un giorno con meno di due ore extra riconosciute resta escluso.
 
 Per turnisti acquaioli/telecontrollo e profili datati Tecnico/Turnista IMPIANTI,
 servono almeno 420 minuti effettivi, senza applicare la pausa dei diurni o
-richiedere due ore extra. Per il profilo Tecnico/Turnista il requisito segue
+richiedere due ore extra, salvo le giornate di mattina (sotto). Per il profilo Tecnico/Turnista il requisito segue
 il profilo, anche su OPE/SAB e altre giornate fuori dai codici di turno; una
 revoca esplicita resta rispettata. Restano i controlli su trasferta/rimborso
 vitto, la decorrenza e il massimo di un buono al giorno, anche con concessione
 manuale. I valori manuali conservano audit e semantica gia documentati.
+
+### Giornate di mattina — decisione utente del 17/12/2026
+
+Vale per tutti i turnisti, avventizi e fissi, dal 26/08/2026. Chi entra fra le
+05:00 e le 08:59 ha il buono solo con ordinario maggiore di zero e almeno 120
+minuti di extra riconosciuti, come gli altri operai, oltre ai 420 minuti
+timbrati. Vale per il normale 07:00–14:00 e per i turni di mattina come TELEC_1.
+
+- Entrata prima delle 05:00, pomeriggio, sera e notte: restano i 420 minuti.
+- Turni centrali, con entrata dalle 09:00: restano i 420 minuti; caso non
+  trattato nella decisione.
+- I buoni manuali non cambiano.
+- Trasferta, revoche e massimo di un buono al giorno restano invariati.
+
+GAIA: `morning_shift_voucher.py`. GATE: `presenze-morning-shift-voucher.ts`.
+I due calcoli vanno rilasciati insieme.
+
+### Superfici allineate
 
 API dettaglio/matrice, XLSM e snapshot GATE usano la stessa funzione GAIA e
 i minuti ordinari/extra canonici. La modifica GATE rilasciata verifica anche

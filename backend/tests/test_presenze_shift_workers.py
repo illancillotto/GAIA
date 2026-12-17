@@ -112,10 +112,11 @@ def test_shift_entitlement_and_export(kind, entry, exit, night):
         0,
         "ok",
     )
-    assert meal_voucher_values(record, 0)["meal_voucher_sources"] == ["shift"]
+    shift = [] if entry == "06:00" else ["shift"]  # 17/12/2026: mornings need two extra hours
+    assert meal_voucher_values(record, 0)["meal_voucher_sources"] == shift
     record.meal_voucher_manual = True
     assert meal_voucher_values(record, 120)["meal_voucher_count"] == 1
-    assert meal_voucher_values(record, 120)["meal_voucher_sources"] == ["shift", "manual"]
+    assert meal_voucher_values(record, 120)["meal_voucher_sources"] == [*shift, "manual"]
     for festive in (False, True):
         c = shift_classification(
             record, punches, special_day=festive, holiday_kind=None, grants_recovery_day=False

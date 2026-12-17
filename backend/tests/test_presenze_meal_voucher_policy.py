@@ -101,7 +101,7 @@ def test_non_shift_api_and_sync_use_recognized_extra_without_a_second_lunch_dedu
 @pytest.mark.parametrize("minutes,expected", [(186, 0), (419, 0), (420, 1)])
 def test_technician_voucher_uses_profile_even_on_a_non_shift_schedule(code, minutes, expected):
     record = technician_day(code, 420)
-    record.shift_punches = [punch("06:00", f"{6 + minutes // 60:02}:{minutes % 60:02}")]
+    record.shift_punches = [punch("14:00", f"{14 + minutes // 60:02}:{minutes % 60:02}")]
     result = meal_voucher_values(record, SimpleNamespace(extra_minutes=186, ordinary_minutes=0))
     assert result["meal_voucher_count"] == expected
     assert result["meal_voucher_sources"] == (["shift"] if expected else [])
@@ -132,7 +132,7 @@ def test_rest_saturday_without_work_earns_neither_voucher_nor_calendar_credit():
 def test_profile_revocation_travel_review_and_manual_grants_keep_their_precedence():
     record = technician_day("TELEC_1", 420)
     record.work_date = date(2026, 9, 6)
-    record.shift_punches = [punch("06:00", "13:00")]
+    record.shift_punches = [punch("14:00", "21:00")]
     totals = SimpleNamespace(ordinary_minutes=420, extra_minutes=0)
     record.shift_worker_source = "gate"
     assert meal_voucher_values(record, totals)["meal_voucher_count"] == 0
@@ -179,9 +179,9 @@ def test_api_matrix_mobile_snapshot_and_xlsm_agree_on_overtime_only_days(
         db.commit()
         snapshot = build_presenze_giornaliere_push_payload(db, month="2026-10")
         row = next(row for row in snapshot["giornaliere"] if row["record_id"] == str(record_id))
-        expected = int(technician and minutes >= 420)
+        expected = 0  # 17/12/2026: a morning of overtime only gives no voucher, technicians included
         assert row["meal_voucher_count"] == expected
-        assert row["meal_voucher_sources"] == (["shift"] if expected else [])
+        assert row["meal_voucher_sources"] == []
         person = db.get(PresenzeCollaborator, collaborator_id)
         workbook = Workbook()
         write_archive2_daily_values(workbook.active, 5, ExportTimesheetRow(person, [record], {}))
