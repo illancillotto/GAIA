@@ -109,14 +109,14 @@ def test_lot_ships_one_a4_document_and_blocks_cancellation(office):
         notice = db.get(ScarichiNotice, UUID(notice_id))
         number = notice.notice_number
         assert row["scarichi_notice_id"] == notice_id and row["batch_item_id"] is None
-        assert row["notice_number"] == number and row["shipment_name"] == f"GAIA {number}"
+        assert row["notice_number"] == number and row["shipment_name"] == f"GAIA SCARICHI {number}"
         assert row["status"] == "address_pending"
         assert row["recipient"] == {
             "name": "COMUNE FINTO", "name_extra": "", "address": "VIA UNO 1",
             "city": "FINTO", "cap": "09170", "province": "OR",
         }  # fmt: skip
         item = _item(db, lot["id"])
-        assert item.active_key == f"GAIA {number}"
+        assert item.active_key == f"GAIA SCARICHI {number}"
         assert item.active_source_key == f"scarichi:{number}"
         pages = _pages(item)
         assert len(pages) == 4
@@ -322,8 +322,8 @@ def test_second_address_gets_its_own_letter_of_the_same_notice(office):
         number = db.get(ScarichiNotice, UUID(town)).notice_number
         other = db.get(ScarichiNotice, UUID(roads)).notice_number
         # ROADS has no second address: only its first letter.
-        assert set(rows) == {f"GAIA {number}", f"GAIA {number} B", f"GAIA {other}"}
-        assert rows[f"GAIA {number} B"]["recipient"] == {
+        assert set(rows) == {f"GAIA SCARICHI {number}", f"GAIA SCARICHI {number} B", f"GAIA SCARICHI {other}"}
+        assert rows[f"GAIA SCARICHI {number} B"]["recipient"] == {
             "name": "COMUNE FINTO", "name_extra": "UFFICIO TECNICO", "address": "PIAZZA DUE 2",
             "city": "ALTROVE", "cap": "09100", "province": "CA",
         }  # fmt: skip
@@ -341,7 +341,7 @@ def test_second_address_gets_its_own_letter_of_the_same_notice(office):
         db.commit()
 
     only = call("POST", "/poste/lots", json={"notice_ids": [town], "addresses": "second"})
-    assert [row["shipment_name"] for row in only["items"]] == [f"GAIA {number} B"]
+    assert [row["shipment_name"] for row in only["items"]] == [f"GAIA SCARICHI {number} B"]
     taken = call("POST", "/poste/lots", 409, json={"notice_ids": [town], "addresses": "both"})
     assert "già in un altro lotto" in taken["detail"]
     call("POST", "/poste/lots", 422, json={"notice_ids": [town], "addresses": "altro"})

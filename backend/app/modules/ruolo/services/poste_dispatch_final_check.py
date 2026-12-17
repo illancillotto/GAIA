@@ -15,7 +15,7 @@ from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchLot,
 )
 from app.modules.ruolo.services.poste_dispatch_accounts import checked_job
-from app.modules.ruolo.services.poste_dispatch_recipient import shipment_name
+from app.modules.ruolo.services.poste_dispatch_recipient import item_shipment_name
 from app.modules.ruolo.services.poste_dispatch_state import (
     DRAFT_STATUSES,
     DispatchConflict,
@@ -102,9 +102,7 @@ def _expected_items(db: Session, lots) -> list[dict]:
     return [
         {
             "item_id": str(item.id),
-            "notice_name": " ".join(
-                shipment_name(item.notice_number, item.recipient).upper().split()
-            ),
+            "notice_name": " ".join(item_shipment_name(item).upper().split()),
             "poste_username": accounts[item.lot_id],
             "status": item.status,
         }

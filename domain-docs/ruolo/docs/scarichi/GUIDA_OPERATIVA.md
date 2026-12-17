@@ -23,7 +23,7 @@ Ogni avviso sta in un solo elenco, con il numero di pratiche accanto al titolo:
 | Bozza da confermare | **Controlla e conferma** apre la procedura guidata al suo ultimo passaggio |
 | Da protocollare | **Registra protocollo** (numero e data) |
 | PEC da scrivere, o un'altra PEC oltre alla principale | **Scrivi PEC** |
-| Da raccomandata (contribuente senza PEC) | **Prepara raccomandata** |
+| Da raccomandata (chi riceve l'avviso non ha la PEC) | **Prepara raccomandata** |
 | Raccomandata in preparazione | **Apri Posta Online** |
 | PEC non consegnata, o due PEC diverse | **Correggi indirizzo** apre la scheda **Invii** dell'anno |
 | Da verificare (esito incerto) | Nessuno: si guardano le ricevute |
@@ -227,8 +227,15 @@ Si invia un avviso alla volta: non esiste un invio di massa.
 
 **Prepara raccomandata**, sulla riga, aggiunge l'avviso al riquadro **Raccomandate da preparare**;
 **Prepara tutte le raccomandate (N)** ci mette insieme quelle di chi non ha la PEC. Nel riquadro si
-scelgono indirizzo, mappe e titolo, poi **Prepara raccomandate (N)** crea il lotto. GAIA non spedisce:
-l'operatore controlla e preme INVIA su Posta Online.
+scelgono **account Poste** (obbligatorio), indirizzo, mappe e titolo, poi **Prepara raccomandate (N)**
+crea il lotto. GAIA non spedisce: l'operatore controlla e preme INVIA su Posta Online.
+
+Su Posta Online la spedizione si chiama **GAIA SCARICHI** seguito dal numero dell'avviso: si
+distingue così dai solleciti. Il nome lo vede solo chi spedisce, non è stampato sulla busta.
+
+Per una copia intestata a un destinatario (per esempio un erede) conta solo la PEC di quel
+destinatario in Utenze: se non c'è, la copia è «Da raccomandata» anche quando il contribuente
+originale ha una PEC.
 
 ## Anteprima e documenti
 

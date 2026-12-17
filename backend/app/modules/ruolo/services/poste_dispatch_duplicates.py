@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.posta_online import PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
 from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDispatchLot
-from app.modules.ruolo.services.poste_dispatch_recipient import shipment_name
+from app.modules.ruolo.services.poste_dispatch_recipient import item_shipment_name
 from app.modules.ruolo.services.poste_dispatch_state import source_key, transition
 
 SNAPSHOT_MAX_AGE = timedelta(minutes=30)
@@ -88,7 +88,7 @@ def _groups(items, lots, snapshots) -> dict:
     groups = defaultdict(_group)
     for item in items:
         evidence = _item_evidence(item, lots[item.lot_id])
-        groups[("notice", _name(shipment_name(item.notice_number, item.recipient)))][
+        groups[("notice", _name(item_shipment_name(item)))][
             "items"
         ].append(evidence)
         groups[("source", source_key(item))]["items"].append(evidence)
@@ -156,7 +156,7 @@ def allow_upload(
     findings = duplicate_report(db)["findings"]
     conflicts = [f for f in findings if any(r["item_id"] == str(item.id) for r in f["items"])]
     valid_keys = (
-        item.active_key == item.shipment_name == shipment_name(item.notice_number, item.recipient)
+        item.active_key == item.shipment_name == item_shipment_name(item)
         and item.active_source_key == source_key(item)
         and item.artifact_sha256 == item.recipient.get("heir_pdf_sha256", item.artifact_sha256)
     )

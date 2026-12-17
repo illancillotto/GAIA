@@ -35,6 +35,8 @@ describe("dove sta una pratica e che cosa manca", () => {
     ["came back", {}, row("a", pec("not_delivered")), "todo", "fix", "PEC non consegnata"],
     ["two addresses", {}, row("a", { blocker: "diverse" }), "todo", "fix", "PEC da decidere"],
     ["no PEC", NO_PEC, row("a", { blocker: "manca" }), "todo", "post", "Da raccomandata"],
+    ["copy of an heir without a PEC, though the taxpayer has one", { recipient_name: "Erede", review: { ...REVIEW, recipient_pec: null } }, row("a", { blocker: "manca" }), "todo", "post", "Da raccomandata"],
+    ["copy of an heir with a PEC, though the taxpayer has none", { recipient_name: "Erede", review: { ...REVIEW, pec: null, recipient_pec: "erede@pec.example.org" } }, row("a", { blocker: "diverse" }), "todo", "fix", "PEC da decidere"],
     ["no review", { review: undefined }, row("a", { blocker: "manca" }), "todo", "post", "Da raccomandata"],
     ["letter in preparation", NO_PEC, row("a", { poste: "draft_created" }), "todo", "lot", "Raccomandata in preparazione"],
     ["letter after a refused PEC", {}, row("a", { ...pec("not_delivered"), poste: "draft_created" }), "todo", "lot", "Raccomandata in preparazione"],
@@ -65,6 +67,7 @@ describe("dove sta una pratica e che cosa manca", () => {
 
 const comm = vi.hoisted(() => ({ communications: vi.fn(), receiptBlob: vi.fn() }));
 vi.mock("@/lib/communications-api", () => comm);
+vi.mock("@/lib/ruolo-poste-dispatch-api", () => ({ listPosteAccounts: vi.fn().mockResolvedValue([]), bindPosteAccount: vi.fn() }));
 
 let items: ScarichiNotice[];
 let pecs: { id: string; channel: string; state: string; outcome: string; recipient: string }[];

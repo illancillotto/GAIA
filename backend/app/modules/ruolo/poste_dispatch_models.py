@@ -25,6 +25,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 
+# The Poste worker loads only this outbox: the table its items point to, and those it
+# points to in turn, must be known here, or the first write fails for every item, the
+# Ruolo reminders included.
+from app.modules.communications import models as _communications  # noqa: F401 - registers tables
+from app.modules.ruolo import notice_register_models as _register  # noqa: F401 - registers tables
+from app.modules.ruolo.scarichi import models as _scarichi  # noqa: F401 - registers tables
+
 
 class PosteDispatchLot(Base):
     __tablename__ = "ruolo_poste_dispatch_lots"
