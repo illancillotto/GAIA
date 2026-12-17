@@ -235,7 +235,9 @@ describe("AppShell", () => {
   });
 
   test("renders Presenze rules navigation entry", () => {
+    mocks.pathname = "/presenze/squadre";
     render(<ModuleSidebar currentModuleKey="presenze" />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
 
     expect(screen.getByRole("link", { name: "Regole" })).toHaveAttribute("href", "/presenze/regole");
     expect(screen.getByRole("link", { name: "Squadre" })).toHaveAttribute("href", "/presenze/squadre");
@@ -243,6 +245,7 @@ describe("AppShell", () => {
   });
 
   test("renders Presenze INAZ Sync under Elaborazioni operations", () => {
+    mocks.pathname = "/elaborazioni/bonifica";
     render(<ModuleSidebar currentModuleKey="elaborazioni" />);
 
     expect(screen.getByRole("link", { name: "Presenze INAZ Sync" })).toHaveAttribute("href", "/elaborazioni/presenze-sync");
@@ -250,7 +253,7 @@ describe("AppShell", () => {
 
   test("renders Ruolo registered mail inside its navigation group", () => {
     mocks.pathname = "/ruolo/tributi";
-    render(<ModuleSidebar currentModuleKey="ruolo" />);
+    render(<ModuleSidebar currentModuleKey="ruolo" grantedSectionKeys={["ruolo.tributi.view"]} />);
 
     expect(screen.getByRole("link", { name: "Tributi" })).toHaveAttribute("href", "/ruolo/tributi");
     expect(screen.queryByRole("link", { name: "Raccomandate" })).not.toBeInTheDocument();
@@ -260,7 +263,7 @@ describe("AppShell", () => {
   test("keeps ruolo tributi and registered mails active states separated by route", async () => {
     mocks.pathname = "/ruolo/tributi";
     window.history.pushState(null, "", "/ruolo/tributi");
-    const { rerender } = render(<ModuleSidebar currentModuleKey="ruolo" />);
+    const { rerender } = render(<ModuleSidebar currentModuleKey="ruolo" grantedSectionKeys={["ruolo.tributi.view"]} />);
 
     expect(screen.getByRole("link", { name: "Tributi" })).toHaveClass("bg-[#EAF3E8]");
     expect(screen.queryByRole("link", { name: "Raccomandate" })).not.toBeInTheDocument();
@@ -268,7 +271,7 @@ describe("AppShell", () => {
     mocks.pathname = "/ruolo/raccomandate";
     window.history.pushState(null, "", "/ruolo/raccomandate");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    rerender(<ModuleSidebar currentModuleKey="ruolo" />);
+    rerender(<ModuleSidebar currentModuleKey="ruolo" grantedSectionKeys={["ruolo.tributi.view"]} />);
     await waitFor(() => expect(screen.getByRole("link", { name: "Raccomandate" })).toHaveClass("bg-[#EAF3E8]"));
     expect(screen.queryByRole("link", { name: "Tributi" })).not.toBeInTheDocument();
   });
@@ -306,19 +309,18 @@ describe("AppShell", () => {
 
   test("covers module sidebar variants and permission branches", () => {
     const cases = [
-      { key: "nas_control", expected: "Utenti" },
+      { key: "nas_control", expected: "Gruppi" },
       { key: "me", expected: "Dotazioni" },
       { key: "catasto", expected: "Mappa del Catasto" },
       { key: "gis", expected: "Mappa del Catasto" },
-      { key: "elaborazioni", expected: "Poste Online" },
-      { key: "network", expected: "VPN / Proxy Bypass" },
+      { key: "elaborazioni", expected: "Poste e riscossione" },
+      { key: "network", expected: "Firewall e VPN" },
       { key: "gaia", expected: "Utenti GAIA" },
       { key: "utenze", expected: "Import dati" },
-      { key: "operazioni", expected: "Carte carburante" },
-      { key: "riordino", expected: "Configurazione" },
-      { key: "presenze", expected: "Banca ore" },
-      { key: "organigramma", expected: "Albero & dettaglio" },
-      { key: "wiki", expected: "Audit tool call" },
+      { key: "operazioni", expected: "Mezzi e carburante" },
+      { key: "riordino", expected: "Pratiche" },
+      { key: "presenze", expected: "Collaboratori e squadre" },
+      { key: "wiki", expected: "Conversazioni" },
       { key: "inventory", expected: "Dashboard" },
     ] as const;
 
@@ -331,7 +333,7 @@ describe("AppShell", () => {
 
   test("covers module sidebar admin and badge branches", () => {
     const { unmount: unmountNasWithoutAccess } = render(<ModuleSidebar currentModuleKey="nas_control" />);
-    expect(screen.getByTitle("Accesso non abilitato")).toHaveTextContent("Utenti");
+    expect(screen.queryByText("Utenti")).not.toBeInTheDocument();
     unmountNasWithoutAccess();
 
     const { unmount: unmountNasWithAccess } = render(
@@ -350,6 +352,7 @@ describe("AppShell", () => {
     unmountNasWithAccessNoBadge();
 
     const { unmount: unmountCatastoAdmin } = render(<ModuleSidebar currentModuleKey="catasto" currentUserRole="admin" />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
     expect(screen.getByRole("link", { name: "Config. punti consegna" })).toHaveAttribute(
       "href",
       "/catasto/punti-consegna-configurazione",
@@ -357,15 +360,18 @@ describe("AppShell", () => {
     unmountCatastoAdmin();
 
     const { unmount: unmountCatastoSuperAdmin } = render(<ModuleSidebar currentModuleKey="catasto" currentUserRole="super_admin" />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
     expect(screen.getByRole("link", { name: "Config. punti consegna" })).toBeInTheDocument();
     unmountCatastoSuperAdmin();
 
     const { unmount: unmountUtenzeAdmin } = render(<ModuleSidebar currentModuleKey="utenze" currentUserRole="admin" />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
     expect(screen.getByRole("link", { name: "Anomalie visure" })).toHaveAttribute("href", "/utenze/visure-routing-anomalies");
     expect(screen.getByRole("link", { name: "Config. ANPR" })).toHaveAttribute("href", "/anagrafica/anpr-config");
     unmountUtenzeAdmin();
 
     const { unmount: unmountUtenzeSuperAdmin } = render(<ModuleSidebar currentModuleKey="utenze" currentUserRole="super_admin" />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
     expect(screen.getByRole("link", { name: "Config. ANPR" })).toBeInTheDocument();
     unmountUtenzeSuperAdmin();
 

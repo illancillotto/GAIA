@@ -349,3 +349,13 @@ Restituisci:
 - gestione auth
 - Dockerfile
 - README frontend con istruzioni di avvio locale e Docker
+
+## Menu laterale dei moduli
+
+- Le voci stanno nei file `frontend/src/components/layout/*-navigation.ts`.
+- La prima sezione ha al massimo sette voci di uso quotidiano. Le pagine di configurazione o
+  uso raro vanno in `Amministrazione` (`collapsible: true`).
+- Pagine dello stesso lavoro si raccolgono con `subItems`: compaiono quando una è aperta.
+- Se la pagina richiede un ruolo o un permesso di sezione, la voce dichiara gli stessi `roles` o
+  `section`. `getVisibleSections` toglie le voci che l'utente non può aprire. È una scelta di
+  presentazione: il controllo degli accessi resta nella pagina e nelle API.

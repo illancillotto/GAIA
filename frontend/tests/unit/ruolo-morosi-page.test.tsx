@@ -169,6 +169,6 @@ it("stays closed without permission and is reachable from the menu", () => {
   view.rerender(<RuoloMorosiPage />);
   expect(screen.getByRole("alert")).toHaveTextContent("Accesso non autorizzato.");
   expect(reads).toEqual([]);
-  expect(JSON.stringify(getModuleSections({ currentModuleKey: "ruolo" }))).toContain('"href":"/ruolo/morosi"');
+  expect(JSON.stringify(getModuleSections({ currentModuleKey: "ruolo", grantedSectionKeys: ["ruolo.tributi.view"] }))).toContain('"href":"/ruolo/morosi"');
   expect(resolvePresenceRouteMeta("/ruolo/morosi")).toEqual({ moduleKey: "ruolo", routeLabel: "Ruolo / Avvisi morosi" });
 });

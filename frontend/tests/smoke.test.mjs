@@ -54,6 +54,8 @@ test("layout includes app shell, sidebar and topbar", () => {
   const sidebar = read("src/components/layout/sidebar.tsx");
   const desktopTopNavigation = read("src/components/layout/desktop-top-navigation.tsx");
   const navigation = read("src/components/layout/navigation.ts");
+  const informaticaNavigation = read("src/components/layout/informatica-navigation.ts");
+  const territorioNavigation = read("src/components/layout/territorio-navigation.ts");
   const elaborazioniNavigation = read("src/components/layout/elaborazioni-navigation.ts");
   const platformSidebar = read("src/components/layout/platform-sidebar.tsx");
   const moduleSidebar = read("src/components/layout/module-sidebar.tsx");
@@ -77,13 +79,13 @@ test("layout includes app shell, sidebar and topbar", () => {
   assert.match(platformSidebar, /Modulo attivo/);
   assert.match(navigation, /Catasto/);
   assert.match(moduleSidebar, /getModuleSections/);
-  assert.match(navigation, /Sincronizzazione/);
-  assert.match(navigation, /Review NAS/);
+  assert.match(informaticaNavigation, /Sincronizzazione/);
+  assert.match(informaticaNavigation, /Review NAS/);
   assert.match(navigation, /elaborazioniNavigationSections/);
   assert.match(elaborazioniNavigation, /Moduli Capacitas/);
   assert.match(elaborazioniNavigation, /SISTER \/ Visure/);
   assert.match(elaborazioniNavigation, /STEP riscossione/);
-  assert.match(navigation, /Elaborazione massiva/);
+  assert.match(territorioNavigation, /Elaborazione massiva/);
   assert.match(topbar, /ShellTopBar/);
   assert.doesNotMatch(topbar, /StatusPill/);
 });
