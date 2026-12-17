@@ -26,8 +26,8 @@ minuti di extra riconosciuti, come gli altri operai, oltre ai 420 minuti
 timbrati. Vale per il normale 07:00–14:00 e per i turni di mattina come TELEC_1.
 
 - Entrata prima delle 05:00, pomeriggio, sera e notte: restano i 420 minuti.
-- Turni centrali, con entrata dalle 09:00: restano i 420 minuti; caso non
-  trattato nella decisione.
+- Turni centrali, con entrata dalle 09:00: restano i 420 minuti
+  (confermato dall’utente il 17/12/2026).
 - I buoni manuali non cambiano.
 - Trasferta, revoche e massimo di un buono al giorno restano invariati.
 
