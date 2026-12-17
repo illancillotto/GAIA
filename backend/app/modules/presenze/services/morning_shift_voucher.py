@@ -8,6 +8,7 @@ presenze-morning-shift-voucher.ts.
 
 from app.modules.presenze.services.shift_worker_rules import (
     record_shift_punches,
+    shift_meal_voucher,
     shift_punch_intervals,
 )
 
@@ -18,3 +19,7 @@ MORNING_UNTIL = 9 * 60
 def morning_shift(record) -> bool:
     intervals = shift_punch_intervals(record_shift_punches(record))
     return bool(intervals) and MORNING_FROM <= intervals[0][0] < MORNING_UNTIL
+
+
+def shift_voucher_entitled(record, two_extra_hours: bool) -> bool:
+    return shift_meal_voucher(record) and (two_extra_hours or not morning_shift(record))
