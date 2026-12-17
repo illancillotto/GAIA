@@ -15,7 +15,7 @@ sono state scartate.
 | --- | --- |
 | Blocco del numero da parte di WhatsApp | Numero **dedicato** intestato all'ente (mai quello principale), SIM attiva su un telefono, account usato a mano qualche settimana prima degli invii automatici; ritmo di invio dosato (sotto). |
 | Sessione scollegata | Il dispatcher si ferma al primo 401/403/404/422 di WAHA o dopo 3 errori di fila; le giornate non notificate vengono ricalcolate all'esecuzione successiva. |
-| Nessuna garanzia né supporto | Avviso di cortesia: le anomalie restano in GAIA e il capo squadra resta il riferimento. |
+| Nessuna garanzia né supporto | Avviso di cortesia: le anomalie restano in GAIA e il riferimento resta il superiore diretto. |
 | Aggiornamenti WhatsApp che rompono WAHA | Fissare la versione con `PRESENZE_WAHA_IMAGE`; `latest` solo per prove. |
 
 Messaggio:
@@ -25,9 +25,28 @@ Ciao Angelo, per queste giornate la timbratura risulta incompleta:
 • lun 14/09: uscita mancante (ingresso 07:02)
 • mar 15/09: nessuna timbratura
 
-Rivolgiti al tuo capo squadra per regolarizzarla.
+Rivolgiti al tuo capo operaio per regolarizzarla.
 Messaggio automatico GAIA. Rispondi STOP per non ricevere più questi avvisi.
 ```
+
+### Testo in base al ruolo (dal 2026-12-17)
+
+Cambia solo l'indicazione finale; saluto, giornate e riga STOP restano uguali.
+`services/punch_reminder_roles.py` ricava il ruolo dalla qualifica in vigore in
+Organigramma (`org_assignment.position_code`, struttura `organigramma`, incarico
+attivo e nelle date; con piu incarichi vale la qualifica piu alta).
+
+| Destinatario | Qualifica | Promemoria automatico | Avviso manuale, se la correzione su INAZ non riesce |
+| --- | --- | --- | --- |
+| Operaio | nessuna, contratto non impiegato | Rivolgiti al tuo capo operaio per regolarizzarla. | rivolgiti al tuo capo operaio |
+| Capo operaio | `capo_reparto` o `capo_operai` | Inserisci la richiesta di correzione su INAZ. Se non riesci, rivolgiti al tuo caposettore. | rivolgiti al tuo caposettore |
+| Impiegato | nessuna, `contract_kind=impiegato` | come il capo operaio | rivolgiti al tuo caposettore |
+| Caposettore, dirigente | `capo_settore`, `dirigente` | Inserisci la richiesta di correzione su INAZ. Se non riesci, contatta l'ufficio del personale. | contatta l'ufficio del personale |
+
+In produzione i capi operai sono registrati come `capo_reparto`: nessun
+collaboratore ha `capo_operai` (verifica del 2026-12-17). Per cambiare il testo
+ricevuto da una persona si corregge la qualifica in Organigramma. La mail chiesta
+da GATE (`send_email_anomaly`) resta con il testo unico.
 
 ## Flusso
 

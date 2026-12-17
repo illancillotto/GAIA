@@ -146,7 +146,7 @@ def test_build_punch_reminder_text_is_readable() -> None:
             "Ciao Angelo, per questa giornata la timbratura risulta incompleta:",
             "• lun 14/09: uscita mancante (ingresso 07:02)",
             "",
-            "Rivolgiti al tuo capo squadra per regolarizzarla.",
+            "Rivolgiti al tuo capo operaio per regolarizzarla.",
             "Messaggio automatico GAIA. Rispondi STOP per non ricevere più questi avvisi.",
         ]
     )
