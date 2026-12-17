@@ -3,7 +3,7 @@
 A scarichi item ships one A4 PDF: the notice, then its frozen area details, maps
 and other files. Only a final notice with a registered protocol is shippable, and
 the sent shipment lands on the notice's own Notice Register document. A recipient
-copy ships under its own name (``GAIA <number> E<hash>``) and only to the address of
+copy ships under its own name (``GAIA SCARICHI <number> E<hash>``) and only to the address of
 its recipient; an original replaced by its copies is not shippable any more.
 """
 
@@ -143,7 +143,7 @@ def _new_item(
     lot: PosteDispatchLot, notice: ScarichiNotice, document: bytes, letter: tuple[str, dict]
 ) -> PosteDispatchItem:
     number, address = letter
-    name = recipients.shipment_name(number)
+    name = recipients.scarichi_shipment_name(number)
     item = PosteDispatchItem(
         lot_id=lot.id,
         scarichi_notice_id=notice.id,

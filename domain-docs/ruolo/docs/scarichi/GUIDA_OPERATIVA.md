@@ -230,6 +230,9 @@ Si invia un avviso alla volta: non esiste un invio di massa.
 scelgono **account Poste** (obbligatorio), indirizzo, mappe e titolo, poi **Prepara raccomandate (N)**
 crea il lotto. GAIA non spedisce: l'operatore controlla e preme INVIA su Posta Online.
 
+Su Posta Online la spedizione si chiama **GAIA SCARICHI** seguito dal numero dell'avviso: si
+distingue così dai solleciti. Il nome lo vede solo chi spedisce, non è stampato sulla busta.
+
 Per una copia intestata a un destinatario (per esempio un erede) conta solo la PEC di quel
 destinatario in Utenze: se non c'è, la copia è «Da raccomandata» anche quando il contribuente
 originale ha una PEC.
