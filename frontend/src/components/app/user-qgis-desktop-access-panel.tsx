@@ -30,9 +30,9 @@ export function UserQgisDesktopAccessPanel({
     <section className="rounded-2xl border border-[#dfe7dc] bg-[#f8fbf8] p-4 lg:col-span-12">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-gray-800">QGIS Desktop / PostGIS</p>
+          <p className="text-sm font-medium text-gray-800">File per QGIS</p>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-gray-500">
-            Credenziale PostGIS personale in sola lettura. I grant seguono i layer visibili all&apos;utente in GAIA.
+            Si attiva da solo quando la persona preme «Apri in QGIS» nel Catalogo mappe. Qui non devi fare niente.
           </p>
         </div>
         <AccessBadge access={access} />
@@ -40,7 +40,7 @@ export function UserQgisDesktopAccessPanel({
 
       {!canEnable ? (
         <p className="mt-3 rounded-xl border border-white bg-white px-3 py-2 text-xs leading-5 text-gray-500">
-          Attiva e salva prima l&apos;account e il modulo GIS per abilitare QGIS Desktop.
+          Non attivo: prima serve il modulo GIS, in «Moduli e permessi».
         </p>
       ) : (
         <AccessActions
@@ -109,7 +109,7 @@ function useQgisDesktopAccess(user: UserQgisDesktopAccessPanelProps["user"]) {
   }
 
   async function disableAccess() {
-    if (!window.confirm(`Disabilitare l'accesso QGIS Desktop per ${user.username}?`)) return;
+    if (!window.confirm(`Bloccare il file QGIS già scaricato da ${user.username}? Per usarlo ancora dovrà premere di nuovo «Apri in QGIS».`)) return;
     const token = getStoredAccessToken();
     if (!token) {
       setError("Sessione GAIA non disponibile.");
@@ -142,7 +142,7 @@ function AccessBadge({ access }: { access: QgisDesktopAccessStatus | null }) {
   if (!access) return <Badge variant="neutral">Verifica accesso...</Badge>;
   return (
     <Badge variant={access.enabled ? "success" : "neutral"}>
-      {access.enabled ? `Abilitato · ${access.layer_count} layer` : "Disabilitato"}
+      {access.enabled ? "Attivo" : "Non ancora usato"}
     </Badge>
   );
 }
@@ -159,26 +159,39 @@ function AccessActions({
   onDisable: () => Promise<void>;
 }) {
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
+    <div className="mt-3 space-y-3">
+      {access?.enabled ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className="btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={busy}
+            onClick={() => void onDisable()}
+            type="button"
+          >
+            Blocca il file già scaricato
+          </button>
+          <p className="text-xs text-gray-500">Solo se il file è stato perso o dato ad altri.</p>
+        </div>
+      ) : null}
+      <ManualPassword disabled={busy || !access} busy={busy} onCreate={onEnable} />
+    </div>
+  );
+}
+
+function ManualPassword({ disabled, busy, onCreate }: { disabled: boolean; busy: boolean; onCreate: () => Promise<void> }) {
+  return (
+    <details className="text-xs text-gray-500">
+      <summary className="cursor-pointer">Solo per i tecnici: utente e password a mano</summary>
+      <p className="mt-2">Crea una nuova password. Il file già scaricato dalla persona smette di funzionare.</p>
       <button
-        className="btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={busy || !access}
-        onClick={() => void onEnable()}
+        className="btn-secondary mt-2 disabled:cursor-not-allowed disabled:opacity-60"
+        disabled={disabled}
+        onClick={() => void onCreate()}
         type="button"
       >
-        {busy ? "Aggiornamento..." : access?.enabled ? "Ruota password QGIS" : "Abilita QGIS Desktop"}
+        {busy ? "Aggiornamento..." : "Crea password QGIS"}
       </button>
-      {access?.enabled ? (
-        <button
-          className="btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={busy}
-          onClick={() => void onDisable()}
-          type="button"
-        >
-          Disabilita QGIS Desktop
-        </button>
-      ) : null}
-    </div>
+    </details>
   );
 }
 
@@ -194,7 +207,7 @@ function QgisCredentialsNotice({
       <p className="font-semibold text-emerald-900">Password mostrata solo ora</p>
       <p className="mt-1 text-xs leading-5 text-gray-600">
         Inserisci queste credenziali nella connessione PostgreSQL di QGIS e conservale nel gestore credenziali QGIS.
-        Per mostrarne una nuova usa “Ruota password QGIS”.
+        Per mostrarne una nuova usa “Crea password QGIS”.
       </p>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">
         <div>

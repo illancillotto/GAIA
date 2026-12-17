@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 
 import {
@@ -101,7 +100,6 @@ export function GisAdministrationWorkspace({ token }: { token: string | null }) 
 
   return (
     <div className="space-y-6">
-      <AdministrationHeader />
       <AdministrationFeedback error={error} notice={notice} onDismiss={() => setNotice(null)} />
       <CreateLayerSection
         token={token}
@@ -178,21 +176,6 @@ function useAdministrationCatalog(token: string | null, setError: ErrorSetter) {
       setLayers((current) => current.map((layer) => (layer.id === updated.id ? updated : layer)));
     },
   };
-}
-
-function AdministrationHeader() {
-  return (
-    <section className="rounded-[30px] border border-[#c5d6c8] bg-[linear-gradient(135deg,_#183322,_#315538)] p-5 text-white shadow-xl sm:p-7">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#c6ddbd]">Area riservata</p>
-      <h2 className="mt-2 text-3xl font-semibold">Amministrazione GIS</h2>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-[#e7f0e4]">
-        Qui gli amministratori registrano le sorgenti, aggiornano le informazioni, gestiscono la disponibilità e avviano gli export. Il catalogo pubblico resta semplice.
-      </p>
-      <Link className="mt-5 inline-flex text-sm font-semibold text-white underline underline-offset-4" href="/gis/catalogo">
-        Torna al catalogo delle mappe
-      </Link>
-    </section>
-  );
 }
 
 function AdministrationFeedback({ error, notice, onDismiss }: { error: string | null; notice: string | null; onDismiss: () => void }) {

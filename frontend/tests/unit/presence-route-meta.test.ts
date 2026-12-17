@@ -41,7 +41,7 @@ describe("resolvePresenceRouteMeta", () => {
     });
     expect(resolvePresenceRouteMeta("/gis/amministrazione")).toEqual({
       moduleKey: "gis",
-      routeLabel: "GIS Platform / Amministrazione",
+      routeLabel: "GIS Platform / Chi vede le mappe",
     });
     expect(resolvePresenceRouteMeta("/ruolo/avvisi/42")).toEqual({
       moduleKey: "ruolo",

@@ -34,7 +34,14 @@ super admin: gli altri utenti non lo vedono nel menu e vengono portati al catalo
 - Sfondi: OpenStreetMap (acceso all'apertura) e satellite Esri World Imagery, gli stessi
   della mappa web, in un gruppo esclusivo. Il PC deve raggiungere
   `tile.openstreetmap.org` e `services.arcgisonline.com`.
-- File perso o condiviso: `Disabilita QGIS Desktop` in `/gaia/users` lo blocca.
+- File perso o condiviso: in `/gaia/users`, scheda **Mappe**, `Blocca il file già scaricato`.
+  La persona può crearne uno nuovo con «Apri in QGIS»; per impedirlo togliere le mappe o
+  il modulo GIS.
+- Assegnare le mappe: GIS → **Chi vede le mappe** (`/gis/amministrazione`) oppure la scheda
+  **Mappe** dell'utente. Ogni spunta si salva subito con `PUT /gis/users/{id}/maps` (permesso
+  personale di sola consultazione). «Dai tutte le mappe di base» esclude quelle con dati
+  personali, che chiedono conferma. Le mappe già aperte a tutto il ruolo non si possono
+  togliere alla singola persona: si cambiano dai permessi in «Strumenti tecnici».
 - Ogni file creato è registrato in audit (`qgis.ready_project_created`), senza password.
 - Se PostgreSQL ha `ssl=off` i dati viaggiano in chiaro: usare solo in LAN o VPN.
 - I layer RAS/AdE non sono inclusi. `authcfg=gaia_oauth`, usato da
@@ -64,8 +71,8 @@ L'endpoint e admin-only e restituisce:
 - SQL completo da revisionare ed eseguire sul database PostgreSQL.
 
 I ruoli LOGIN Desktop si gestiscono da `/gaia/users`: salvare prima il modulo
-GIS dell'utente, poi usare il pannello `QGIS Desktop / PostGIS` per creare o
-ruotare le credenziali. GAIA crea un ruolo `gaia_qgis_u_<user_id>` dedicato e
+GIS dell'utente, poi aprire la scheda `Mappe` → `File per QGIS` → `Solo per i
+tecnici` per creare una nuova password. GAIA crea un ruolo `gaia_qgis_u_<user_id>` dedicato e
 mostra la password solo nella risposta di generazione; non viene salvata
 dall'applicazione né inclusa nel progetto.
 
@@ -84,7 +91,7 @@ credenziali risponde con `503`: non vengono create credenziali locali o
 simulazioni SQLite.
 
 Conservare la password nel gestore credenziali QGIS della postazione. In caso
-di perdita usare `Ruota password QGIS` nella scheda utente e distribuire la
+di perdita usare `Crea password QGIS` nella scheda utente e distribuire la
 nuova password tramite canale autorizzato. L'accesso Desktop supportato dalla
 pagina utenti e in sola lettura; l'editing controllato resta governato dal
 workflow SQL descritto sopra e non viene assegnato da questa interfaccia.

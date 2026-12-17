@@ -47,6 +47,10 @@ vi.mock("@/lib/api", async () => {
   };
 });
 
+vi.mock("@/components/gis/user-maps-checklist", () => ({
+  UserMapsChecklist: ({ user }: { user: { username: string } }) => <div>Mappe di {user.username}</div>,
+}));
+
 vi.mock("@/lib/presence-actions", () => ({
   clearPresenceAction: mocks.clearPresenceAction,
   recordPresenceAction: mocks.recordPresenceAction,
@@ -755,14 +759,23 @@ describe("Gaia users page", () => {
       mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_gis: true })]);
       render(<GaiaUsersPage />);
       const panel = within(await openUser("mrossi"));
-      fireEvent.click(panel.getByRole("tab", { name: "Collegamenti" }));
-      await waitFor(() => expect(panel.getByRole("button", { name: "Abilita QGIS Desktop" })).toBeEnabled());
-      fireEvent.click(panel.getByRole("button", { name: "Abilita QGIS Desktop" }));
+      fireEvent.click(panel.getByRole("tab", { name: "Mappe" }));
+      await waitFor(() => expect(panel.getByRole("button", { name: "Crea password QGIS" })).toBeEnabled());
+      fireEvent.click(panel.getByRole("button", { name: "Crea password QGIS" }));
       expect(await panel.findByText("qgis-once")).toBeVisible();
       fireEvent.click(panel.getByRole("tab", { name: "Profilo" }));
       expect(panel.getByText("qgis-once")).not.toBeVisible();
-      fireEvent.click(panel.getByRole("tab", { name: "Collegamenti" }));
+      fireEvent.click(panel.getByRole("tab", { name: "Mappe" }));
       expect(panel.getByText("qgis-once")).toBeVisible();
+    });
+
+    test("hides the maps tab from the CED role", async () => {
+      mocks.getCurrentUser.mockResolvedValue({ ...buildCurrentUser(), role: "ced" });
+      mocks.listAllApplicationUsers.mockResolvedValue([buildUser({ module_gis: true })]);
+      render(<GaiaUsersPage />);
+      const panel = within(await openUser("mrossi"));
+      expect(panel.getByRole("tab", { name: "Collegamenti" })).toBeInTheDocument();
+      expect(panel.queryByRole("tab", { name: "Mappe" })).not.toBeInTheDocument();
     });
 
     test.each([
