@@ -63,6 +63,7 @@ def test_pending_hints_for_live_and_already_archived_receipts_do_not_create_evid
         assert wrong.message_id is None and live.message_id is None
         db.commit()
         archived_id, live_id, account_id = str(archived.id), str(live.id), account.id
+        wrong_id, foreign_id = wrong.id, foreign.id
 
     response = api.client.get(_receipt_url(value), headers=_headers(2))
     assert response.headers["cache-control"] == "private, no-store"
@@ -87,12 +88,15 @@ def test_pending_hints_for_live_and_already_archived_receipts_do_not_create_evid
     }
     assert api.client.get(_receipt_url(value), headers=_headers(3)).status_code == 403
     assert api.client.get(f"/communications/messages/{uuid4()}/receipt-status").status_code == 404
-    assert (
-        api.client.get(
-            f"/communications/messages/{value['id']}/receipts/{live_id}/original"
-        ).status_code
-        == 404
-    )
+    # A receipt still to verify is readable from its message; those of others are not.
+    path = f"/communications/messages/{value['id']}/receipts"
+    original = api.client.get(f"{path}/{live_id}/original")
+    assert original.status_code == 200 and original.content == raw
+    assert api.client.get(f"{path}/{live_id}/original", headers=_headers(3)).status_code == 403
+    assert api.client.get(f"{path}/{live_id}/content", headers=_headers(3)).status_code == 403
+    for stranger in (wrong_id, foreign_id, uuid4()):
+        for view in ("original", "content"):
+            assert api.client.get(f"{path}/{stranger}/{view}").status_code == 404
     with api.session() as db:
         assert db.get(models.CommunicationMessage, UUID(value["id"])).state == "submitted"
         assert db.scalar(select(func.count()).select_from(NoticeEvidence)) == 0
@@ -161,6 +165,12 @@ def test_correlated_pec_exposes_provider_date_reason_and_unchanged_original(api,
         ).content
         == raw
     )
+    read = api.client.get(f"/communications/messages/{value['id']}/receipts/{result['id']}/content")
+    assert read.headers["cache-control"] == "no-store, private"
+    assert read.json()["certificate"]["error"] == reason
+    with api.session() as db:
+        other = models.CommunicationMessage(id=uuid4(), account_id=api.account_ids[0])
+        assert receipt_details.readable(db, other, UUID(result["id"])) is None
     params = {"view": "receipts", "notice_number": value["notice_number"], "channel": "pec"}
     assert api.client.get("/communications/register", params=params).json()["total"] == 1
     assert (

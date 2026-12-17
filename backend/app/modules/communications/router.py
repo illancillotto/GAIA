@@ -17,6 +17,7 @@ from . import (
     eligibility_override,
     modes,
     outbox,
+    receipt_view,
     registry,
     resend,
     ruolo_source,
@@ -34,6 +35,7 @@ from .models import (
     CommunicationTemplate,
 )
 from .policy import Conflict, Missing, sha256
+from .receipt_details import readable
 from .schemas import (
     Approval,
     CandidateFilters,
@@ -359,12 +361,25 @@ def receipts(identity: UUID, db: Session = Depends(get_db)):
     ]
 
 
+def _receipt(db, identity, receipt_id):
+    value = readable(db, _resource(db, identity), receipt_id)
+    if value is None:
+        raise HTTPException(404, detail="Ricevuta non trovata")
+    return value
+
+
+@router.get("/messages/{identity}/receipts/{receipt_id}/content", dependencies=[MessageReader])
+def receipt_content(
+    identity: UUID, receipt_id: UUID, response: Response, db: Session = Depends(get_db)
+):
+    """What the receipt says, to read on the page; the evidence is the original."""
+    response.headers["Cache-Control"] = "no-store, private"
+    return receipt_view.content(_receipt(db, identity, receipt_id))
+
+
 @router.get("/messages/{identity}/receipts/{receipt_id}/original", dependencies=[MessageReader])
 def original_receipt(identity: UUID, receipt_id: UUID, db: Session = Depends(get_db)):
-    _resource(db, identity)
-    value = db.get(CommunicationReceipt, receipt_id)
-    if value is None or value.message_id != identity:
-        raise HTTPException(404, detail="Ricevuta non trovata")
+    value = _receipt(db, identity, receipt_id)
     return Response(
         value.original,
         media_type="message/rfc822",

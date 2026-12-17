@@ -180,6 +180,11 @@ const pecLine = (id: number, outcome: string) => ({ id: uuid(9, id), channel: "p
 const DELIVERY: NoticeDelivery = { notification_state: null, pec: { recipient: "ente@pec.example.org", blocker: null }, channels: { pec: [pecLine(2, "cancelled"), pecLine(3, "cancelled"), pecLine(1, "delivered")] as NoticeDelivery["channels"]["pec"], email: [], poste: [] } };
 const RECEIPTS = { receipts: [], pending: [{ id: "r2", kind: "delivered", created_at: CREATED_AT }, { id: "r1", kind: "accepted", created_at: CREATED_AT }] };
 
+const READ = {
+  certificate: { sender: "ufficio@pec.example.org", recipient: "ente@pec.example.org", subject: "Avviso di accertamento n. 220262400111", provider: "GESTORE FINTO S.p.A.", day: "16/12/2026", time: "16:25:45", identifier: "finto.20261216162542.1@pec.example.org", error: null, receipt_type: "breve" },
+  text: "-- Ricevuta breve di avvenuta consegna --", files: [{ name: "avviso_scarichi_220262400111.pdf", fingerprint: "ab".repeat(20) }],
+};
+
 function read(server: Server, path: string): unknown {
   const year = Number(/(\d{4})(?:\/(?:areas|audit))?$/.exec(path)?.[1]);
   const state = server.years[year];
@@ -213,6 +218,7 @@ async function open(page: Page, keys: string[], years: Record<number, YearState>
     const path = new URL(request.url()).pathname.replace(/^\/api/, "");
     if (path === "/auth/me") return route.fulfill({ json: { id: 1, username: "synthetic", role: "operator", is_active: true, enabled_modules: ["ruolo"] } });
     if (path === "/auth/my-permissions") return route.fulfill({ json: { sections: [], granted_keys: keys.map((key) => `ruolo.scarichi.${key}`) } });
+    if (path.endsWith("/content")) return route.fulfill({ json: READ });
     if (path.endsWith("/receipt-status")) return route.fulfill({ json: RECEIPTS });
     if (!path.startsWith("/ruolo/scarichi/")) return route.fulfill({ json: {} });
     const local = path.replace("/ruolo/scarichi", "");
@@ -449,6 +455,8 @@ test("le pratiche inviate stanno separate da quelle da inviare", async ({ page }
     const receipts = page.getByRole("dialog", { name: `Ricevute ${ROADS.name}` });
     await expect(receipts.getByText("Avvenuta consegna · da verificare")).toBeVisible();
     await expect(receipts.getByRole("link", { name: "Apri la pagina della PEC" })).toBeVisible();
+    await receipts.getByRole("button", { name: "Visualizza" }).first().click();
+    await expect(receipts.getByText("16/12/2026 alle 16:25:45")).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ricevute-${width}.png` });
     await page.keyboard.press("Escape");
     await expect(receipts).toHaveCount(0);

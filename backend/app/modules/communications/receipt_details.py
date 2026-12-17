@@ -130,3 +130,34 @@ def receipt_details(db, message):
         ],
         "pending": _pending_receipts(db, message.account_id, pending),
     }
+
+
+def readable(db, message, receipt_id):
+    """A receipt of this message: correlated, or only recognised as its own and still to verify."""
+    value = db.get(CommunicationReceipt, receipt_id)
+    if value is None or value.message_id == message.id:
+        return value
+    if value.message_id is not None or value.account_id != message.account_id:
+        return None
+    hinted = select(CommunicationEvent.id).where(
+        CommunicationEvent.aggregate_id == message.id,
+        CommunicationEvent.kind == PENDING_EVENT,
+        CommunicationEvent.detail["receipt_id"].as_string() == str(value.id),
+    )
+    return value if db.scalar(hinted.limit(1)) is not None else None
+
+
+def archived(db, message):
+    """(receipt, kind, verified) of every receipt of the message, in order of arrival."""
+    details = receipt_details(db, message)
+    kinds = {item["id"]: (item["kind"], True) for item in details["receipts"]}
+    kinds |= {UUID(item["id"]): (item["kind"], False) for item in details["pending"]}
+    rows = db.scalars(
+        select(CommunicationReceipt)
+        .where(
+            CommunicationReceipt.id.in_(kinds),
+            CommunicationReceipt.account_id == message.account_id,
+        )
+        .order_by(CommunicationReceipt.created_at, CommunicationReceipt.id)
+    )
+    return [(row, *kinds[row.id]) for row in rows]

@@ -37,6 +37,16 @@ risposte del gestore. **Apri la pagina della PEC**, per chi vuole tutto il detta
 nuova scheda. «PEC consegnata» viene dalla ricevuta del gestore: finché GAIA non ne verifica la
 firma, accanto alla ricevuta c'è scritto «da verificare».
 
+Accanto a ogni ricevuta, anche da verificare:
+
+- **Visualizza** mostra data e ora, mittente, destinatario, oggetto, gestore, eventuale errore e i
+  file della PEC citati con la loro impronta; **Testo del gestore** apre il messaggio per intero;
+- **Scarica originale EML** salva la ricevuta come l'ha firmata il gestore: è questo il file che fa
+  da prova. Si apre con un programma di posta.
+
+Le ricevute di consegna sono del tipo «breve»: contengono le impronte di avviso e allegati, non i
+file. Come prova vanno conservate insieme ai file inviati, come fa **Scarica pratica**.
+
 I pulsanti sopra la tabella (per esempio «PEC da scrivere: 12») lasciano solo quelle pratiche. La
 ricerca guarda nome, codice fiscale o partita IVA, numero dell'avviso, intestatario e protocollo:
 più parole devono comparire tutte, maiuscole e accenti non contano. Ricerca e **Anno** valgono su
@@ -202,7 +212,7 @@ compilato a destra.
   notificato solo con la consegna alla PEC principale: nell'elenco il loro stato è a
   parte («Altre PEC: 1 di 2 consegnate · 1 da scrivere»).
 - **Strumenti → Scarica tutti gli avvisi** scarica un solo ZIP con una cartella per avviso. Gli
-  avvisi annullati non ci sono.
+  avvisi annullati non ci sono. Anche qui ogni cartella ha le sue `ricevute`.
 
 Per far controllare la PEC ai colleghi c'è **Strumenti → PEC di prova a un
 collega**: apre un riquadro in cui si sceglie un avviso, si legge l'anteprima e si manda la prova a un
@@ -232,7 +242,9 @@ Per scaricare:
 - **Altro → PDF** scarica il solo avviso (`scarichi_<CF>_<nome>.pdf`).
 - **Altro → Scarica pratica**, su bozze e definitivi, scarica uno ZIP con l'avviso e
   i suoi allegati, gli stessi file che partirebbero con la PEC
-  (`avviso_<numero o BOZZA>_<CF>_<nome>.zip`). Sugli avvisi annullati non compare.
+  (`avviso_<numero o BOZZA>_<CF>_<nome>.zip`). Se la PEC è partita, la cartella `ricevute`
+  contiene le ricevute originali (`01_accettazione_<indirizzo>_da_verificare.eml`…), comprese
+  quelle delle PEC aggiuntive e delle mancate consegne. Sugli avvisi annullati non compare.
 - **Strumenti → Scarica ZIP solo PDF (N)** scarica in un solo ZIP i PDF degli avvisi
   non annullati, senza allegati.
 
