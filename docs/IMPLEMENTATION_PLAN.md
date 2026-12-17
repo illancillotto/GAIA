@@ -41,6 +41,11 @@ Internet per Claude cloud/ChatGPT e autorizzato.
 > Regola repository
 > Backend unico, moduli logici separati. Nuove implementazioni backend vanno in `backend/app/modules/<modulo>/`.
 
+## Ciclo Posta — 2026-12-17
+
+Archivio PEC ed email implementato in `backend/app/modules/posta/`; stato, passi di
+rilascio ed estensione HyperSIC in `domain-docs/posta/docs/README.md`. Nessun deploy.
+
 ## Ciclo Dotazioni — 2026-10-01
 
 MVP implementato nel monolite modulare, Inventory invariato. Piano/PROGRESS:

@@ -74,6 +74,9 @@ Target supportati:
 - `make graphify-wiki-code`
 - `make graphify-wiki-docs`
 - `make graphify-backend`
+- `make graphify-posta-code`
+- `make graphify-posta-docs`
+- `make graphify-posta-query`
 - `make graphify-dotazioni-code`
 - `make graphify-dotazioni-docs`
 - `make graphify-dotazioni-query`

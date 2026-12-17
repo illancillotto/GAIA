@@ -29,6 +29,7 @@ type PlatformModuleAccess = {
   module_rete: boolean;
   module_inventario: boolean;
   module_dotazioni?: boolean;
+  module_posta?: boolean;
   module_catasto: boolean;
   module_utenze: boolean;
   module_operazioni: boolean;

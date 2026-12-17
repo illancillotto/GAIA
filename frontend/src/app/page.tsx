@@ -27,7 +27,7 @@ import type { CatIndiceOverview } from "@/types/catasto";
 import type { RuoloStatsAnalyticsResponse, RuoloStatsResponse } from "@/types/ruolo";
 
 type ModuleStatus = "active" | "warming" | "coming";
-type ModuleId = "me" | "admin" | "accessi" | "rete" | "inventario" | "gis" | "catasto" | "elaborazioni" | "utenze" | "operazioni" | "riordino" | "ruolo" | "wiki" | "presenze";
+type ModuleId = "me" | "admin" | "accessi" | "rete" | "inventario" | "gis" | "catasto" | "elaborazioni" | "utenze" | "operazioni" | "riordino" | "ruolo" | "wiki" | "posta" | "presenze";
 
 type HomeModule = {
   id: ModuleId;
@@ -217,6 +217,18 @@ const allModules: HomeModule[] = [
     statusLabel: "Operativo",
     icon: "menu_book",
     enabledKeys: ["wiki"],
+  },
+  {
+    id: "posta",
+    title: "GAIA Posta",
+    eyebrow: "PEC ed email",
+    description:
+      "Copia delle caselle PEC ed email del Consorzio: ricerca nel testo e negli allegati, ricevute ed esportazione.",
+    href: "/posta",
+    status: "active",
+    statusLabel: "Operativo",
+    icon: "mail",
+    enabledKeys: ["posta"],
   },
   {
     id: "presenze",

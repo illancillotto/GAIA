@@ -65,6 +65,14 @@ Fornire un unico punto di accesso operativo per:
   `domain-docs/dotazioni/docs/GATE_CLOSURE_2026-10-03.md`; baseline globale
   Wiki/MCP da riconciliare separatamente, nessun deploy
 
+### 3.3.2 Archivio Posta
+
+- copia in GAIA delle caselle PEC ed email, senza mai modificare la casella
+- caselle assegnate persona per persona; eliminazione con permesso separato,
+  motivo e cestino di 30 giorni
+- ricerca unica nel testo e negli allegati PDF, esportazione ZIP
+- implementato, non rilasciato: `domain-docs/posta/docs/README.md`
+
 ### MCP LAN e distribuzione trust HTTPS
 
 - Perimetro corrente: `gaia.lan` / `192.168.1.110`, solo LAN, Claude Desktop

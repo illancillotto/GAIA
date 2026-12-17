@@ -93,6 +93,8 @@ const ROUTE_RULES: Array<{ prefix: string; moduleKey: string; routeLabel: string
   { prefix: "/wiki/conversations/settings", moduleKey: "wiki", routeLabel: "Wiki / Configurazione conversazioni" },
   { prefix: "/wiki/conversations", moduleKey: "wiki", routeLabel: "Wiki / Conversazioni" },
   { prefix: "/wiki", moduleKey: "wiki", routeLabel: "Wiki" },
+  { prefix: "/posta/caselle", moduleKey: "posta", routeLabel: "Posta / Caselle e accessi" },
+  { prefix: "/posta", moduleKey: "posta", routeLabel: "Posta" },
   { prefix: "/elaborazioni/bonifica", moduleKey: "elaborazioni", routeLabel: "Elaborazioni / WhiteCompany Sync" },
   { prefix: "/elaborazioni/anpr", moduleKey: "elaborazioni", routeLabel: "Elaborazioni / ANPR batch" },
   { prefix: "/elaborazioni/presenze-sync", moduleKey: "elaborazioni", routeLabel: "Elaborazioni / Presenze INAZ Sync" },

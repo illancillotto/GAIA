@@ -15,6 +15,7 @@ import {
   HardDriveIcon,
   LayersIcon,
   LockIcon,
+  MailIcon,
   MapIcon,
   NetworkIcon,
   PackageIcon,
@@ -53,6 +54,7 @@ export type CurrentModuleKey =
   | "operazioni"
   | "riordino"
   | "ruolo"
+  | "posta"
   | "presenze"
   | "organigramma"
   | "wiki";
@@ -109,6 +111,7 @@ const currentModuleLabels: Record<CurrentModuleKey, string> = {
   operazioni: "Operazioni",
   riordino: "Riordino",
   ruolo: "Ruolo",
+  posta: "Posta",
   presenze: "Presenze",
   organigramma: "Organigramma",
   wiki: "Wiki",
@@ -185,6 +188,12 @@ const platformModules: PlatformModule[] = [
     isVisible: (currentUser) => hasUserModuleAccess(currentUser, "ruolo"),
   },
   {
+    href: "/posta",
+    label: "Posta",
+    icon: MailIcon,
+    isVisible: (currentUser) => hasUserModuleAccess(currentUser, "posta"),
+  },
+  {
     href: "/presenze",
     label: "Presenze",
     icon: ClockIcon,
@@ -217,7 +226,7 @@ export function getCurrentModuleKey(pathname: string): CurrentModuleKey {
     ["/elaborazioni", "elaborazioni"], ["/gis", "gis"], ["/catasto", "catasto"],
     ["/utenze", "utenze"], ["/anagrafica", "utenze"], ["/network", "network"],
     ["/inventory", "inventory"], ["/dotazioni", "dotazioni"], ["/operazioni", "operazioni"],
-    ["/riordino", "riordino"], ["/ruolo", "ruolo"], ["/presenze", "presenze"],
+    ["/riordino", "riordino"], ["/ruolo", "ruolo"], ["/posta", "posta"], ["/presenze", "presenze"],
     ["/organigramma", "organigramma"], ["/wiki", "wiki"],
   ];
   return routes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? "nas_control";
@@ -492,11 +501,16 @@ export function getModuleSections({
         },
       ];
     default:
-      return standaloneModuleSections[currentModuleKey] ?? standaloneModuleSections.inventory;
+      return (standaloneModuleSections[currentModuleKey] ?? standaloneModuleSections.inventory)(currentUserRole);
   }
 }
 
-const standaloneModuleSections: Record<string, NavigationSection[]> = {
-  inventory: [{ label: "Panoramica", items: [item("/inventory", SearchIcon, "Dashboard")] }],
-  dotazioni: [{ label: "Dotazioni", items: [item("/dotazioni", SearchIcon, "Beni e custodie", { match: "prefix" })] }],
+const postaAdminItems: NavigationItem[] = [item("/posta/caselle", LockIcon, "Caselle e accessi")];
+
+const standaloneModuleSections: Record<string, (role?: string) => NavigationSection[]> = {
+  inventory: () => [{ label: "Panoramica", items: [item("/inventory", SearchIcon, "Dashboard")] }],
+  dotazioni: () => [{ label: "Dotazioni", items: [item("/dotazioni", SearchIcon, "Beni e custodie", { match: "prefix" })] }],
+  posta: (role) => [
+    { label: "Posta", items: [item("/posta", SearchIcon, "Cerca nella posta"), ...(role === "super_admin" ? postaAdminItems : [])] },
+  ],
 };

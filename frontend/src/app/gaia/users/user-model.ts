@@ -14,6 +14,7 @@ export const moduleOptions: ModuleOption[] = [
   { moduleKey: "rete", label: "Rete", description: "Dispositivi, alert e tracking di rete" },
   { moduleKey: "inventario", label: "Inventario", description: "Asset e schede inventariali" },
   { moduleKey: "dotazioni", label: "Dotazioni", description: "Beni operativi, assegnazioni e custodie" },
+  { moduleKey: "posta", label: "Posta", description: "Archivio PEC ed email: le caselle si assegnano da Posta, Caselle e accessi" },
   { moduleKey: "gis", label: "GIS Platform", description: "Catalogo layer e governance geospaziale" },
   { moduleKey: "catasto", label: "Catasto", description: "Particelle, anomalie, contatori e archivio" },
   { moduleKey: "utenze", label: "Utenze", description: "Anagrafica soggetti e import" },

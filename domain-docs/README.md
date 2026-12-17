@@ -27,6 +27,9 @@ Esempio:
 - documentazione Elaborazioni: `domain-docs/elaborazioni/docs/`
 - backend Elaborazioni: `backend/app/modules/elaborazioni/`
 - frontend Elaborazioni: `frontend/src/app/elaborazioni/`
+- documentazione Posta: `domain-docs/posta/docs/`
+- backend Posta: `backend/app/modules/posta/`
+- frontend Posta: `frontend/src/app/posta/`
 
 Nota per Elaborazioni:
 
