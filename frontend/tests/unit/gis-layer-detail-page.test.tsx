@@ -92,7 +92,7 @@ describe("GIS layer detail page", () => {
     render(<GisLayerDetailWorkspace token="token" layerId="registry-1" />);
 
     expect(await screen.findByText("Questo elemento non contiene una geometria")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Apri modulo Riordino" })).toHaveAttribute("href", "/riordino");
+    expect(screen.getByRole("link", { name: "Apri Riordino" })).toHaveAttribute("href", "/riordino");
     expect(screen.getAllByText("Non disponibile").length).toBeGreaterThan(0);
     expect(screen.getByText("Puoi consultare")).toBeInTheDocument();
   });

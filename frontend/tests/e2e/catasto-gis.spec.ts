@@ -300,13 +300,15 @@ async function setupGisWorkspace(page: Page) {
 test("catasto gis imports xlsx and manages saved selections", async ({ page }) => {
   await setupGisWorkspace(page);
   await page.goto("/catasto/gis");
-  await page.getByRole("button", { name: "Apri Console GIS" }).click();
+  await page.getByRole("button", { name: "Cosa vedere" }).click();
 
-  await expect(page.getByRole("complementary", { name: "Console GIS" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Distretti", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Riempimento particelle", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Evidenzia sel." })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Cosa vedere sulla mappa" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Confini dei distretti" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Colora le particelle" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Evidenzia le particelle scelte" })).toBeVisible();
+  await page.getByText("Vai a un distretto").click();
   await expect(page.getByPlaceholder("Cerca per numero o nome")).toBeVisible();
+  await page.getByText("Elenchi salvati", { exact: true }).click();
   await expect(page.getByText("Nessuna selezione salvata.")).toBeVisible();
 
   await page.getByPlaceholder("Cerca per numero o nome").fill("12");

@@ -21,7 +21,7 @@ test("fits below navigation, updates on resize and exposes the console toggle", 
   expect(root.querySelector("#gis-toolbar-tools")).toBeInTheDocument();
   expect(root.style.getPropertyValue("--gis-top")).toBe("112px");
   expect(root.style.getPropertyValue("--gis-left")).toBe("220px");
-  const toggle = screen.getByRole("button", { name: "Apri Console GIS" });
+  const toggle = screen.getByRole("button", { name: "Cosa vedere" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(toggle).toHaveAttribute("aria-controls", "gis-console");
   fireEvent.click(toggle);
@@ -33,9 +33,9 @@ test("fits below navigation, updates on resize and exposes the console toggle", 
   fireEvent.click(screen.getByRole("button", { name: "Satellite" }));
   expect(basemapChange).toHaveBeenCalledWith("satellite");
   view.rerender(<GisWorkspace consoleOpen onConsoleChange={change} onExpand={expand} basemap="satellite" onBasemapChange={basemapChange} googleTilesConfigured={false}><aside id="gis-console">Layers</aside></GisWorkspace>);
-  fireEvent.click(screen.getByRole("button", { name: "Nascondi Console GIS" }));
+  fireEvent.click(screen.getByRole("button", { name: "Chiudi il pannello" }));
   expect(change).toHaveBeenLastCalledWith(false);
-  fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+  fireEvent.click(screen.getByRole("button", { name: "Schermo intero" }));
   expect(expand).toHaveBeenCalledOnce();
   bounds.mockReturnValue({ top: 52, left: 16 } as DOMRect);
   act(resized);

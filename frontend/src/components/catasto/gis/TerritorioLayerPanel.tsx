@@ -85,6 +85,26 @@ function TerritorioThemeSection({ group, ...layerState }: ThemeSectionProps) {
   );
 }
 
+function CatalogNotice({ message, disabled }: { message: string; disabled: boolean }) {
+  return (
+    <p role={disabled ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${disabled ? "bg-stone-100 text-stone-700" : "bg-red-50 text-red-800"}`}>
+      {message}
+    </p>
+  );
+}
+
+function TerritorioToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-expanded={open} className="flex w-full items-center justify-between rounded-xl border border-emerald-900/15 bg-[#f7f3e8]/95 px-4 py-3 text-left shadow-lg backdrop-blur" onClick={onToggle}>
+      <span>
+        <span className="block text-sm font-semibold text-slate-900">Territorio</span>
+        <span className="text-xs text-slate-600">Mappe della Regione e dell&apos;Agenzia delle Entrate</span>
+      </span>
+      <span aria-hidden="true" className="text-lg text-emerald-900">{open ? "−" : "+"}</span>
+    </button>
+  );
+}
+
 export default function TerritorioLayerPanel({
   groups,
   loading,
@@ -109,33 +129,15 @@ export default function TerritorioLayerPanel({
 
   return (
     <aside className={embedded ? "w-full font-sans" : "absolute left-3 top-3 z-20 w-[min(23rem,calc(100%-1.5rem))] font-sans"}>
-      <button
-        type="button"
-        aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-xl border border-emerald-900/15 bg-[#f7f3e8]/95 px-4 py-3 text-left shadow-lg backdrop-blur"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span>
-          <span className="block text-xs font-bold uppercase tracking-[0.18em] text-emerald-800">Territorio</span>
-          <span className="text-sm font-semibold text-slate-900">Strati pubblici di consultazione</span>
-        </span>
-        <span aria-hidden="true" className="text-lg text-emerald-900">{open ? "−" : "+"}</span>
-      </button>
+      {embedded ? null : <TerritorioToggle open={open} onToggle={() => setOpen((value) => !value)} />}
 
-      {open ? (
+      {open || embedded ? (
         <div className={embedded
-          ? "mt-2 space-y-3 rounded-2xl border border-emerald-900/10 bg-[#fffdf6]/95 p-3"
+          ? "space-y-3"
           : "mt-2 max-h-[70vh] space-y-3 overflow-y-auto rounded-2xl border border-emerald-900/10 bg-[#fffdf6]/95 p-3 shadow-xl backdrop-blur"}
         >
-          {loading ? <p className="p-2 text-sm text-slate-600">Caricamento strati...</p> : null}
-          {catalogError ? (
-            <p
-              role={catalogDisabled ? "status" : "alert"}
-              className={`rounded-lg p-3 text-sm ${catalogDisabled ? "bg-stone-100 text-stone-700" : "bg-red-50 text-red-800"}`}
-            >
-              {catalogError}
-            </p>
-          ) : null}
+          {loading ? <p className="p-2 text-sm text-slate-600">Caricamento mappe...</p> : null}
+          {catalogError ? <CatalogNotice message={catalogError} disabled={catalogDisabled} /> : null}
           <OrtofotoStoricheSelector
             layers={ortofoto}
             enabled={enabled}

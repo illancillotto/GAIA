@@ -178,23 +178,22 @@ test("gis strumenti smokes upload, preview, publish, reject and paged change req
 
   await page.goto("/gis/strumenti");
 
-  await expect(page.getByRole("heading", { name: "Import e strumenti GIS" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Torna al catalogo" })).toHaveAttribute("href", "/gis/catalogo");
-  await expect(page.getByRole("heading", { name: "QGIS Desktop e servizi OGC" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Coda e storico GIS" })).toBeVisible();
+  await page.getByText("Caricamenti ed esportazioni").click();
+  await expect(page.getByRole("heading", { name: "Attività recenti" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Riprendi" })).toBeVisible();
 
+  await page.getByText("Carica una mappa nuova").click();
   await page.getByRole("button", { name: "Controlla e carica" }).click();
   await expect(page.getByText("Scegli un file ZIP e indica area e titolo della mappa.")).toBeVisible();
 
-  await page.getByLabel("File shapefile ZIP").setInputFiles({
+  await page.getByLabel("File ZIP").setInputFiles({
     name: "Rilievo Rète 2026.zip",
     mimeType: "application/zip",
     buffer: Buffer.from("PK\x03\x04gaia-gis-smoke", "utf8"),
   });
   await page.getByText("Impostazioni tecniche facoltative").click();
   await expect(page.getByLabel("Nome tecnico")).toHaveValue("rilievo_rete_2026");
-  await expect(page.getByLabel("Titolo comprensibile")).toHaveValue("rilievo rete 2026");
+  await expect(page.getByLabel("Nome della mappa")).toHaveValue("rilievo rete 2026");
 
   await page.getByLabel("Sistema coordinate").fill("0");
   await page.getByRole("button", { name: "Controlla e carica" }).click();
@@ -241,12 +240,13 @@ test("gis strumenti smokes upload, preview, publish, reject and paged change req
   expect(changeRequests[1]).toMatchObject({ offset: 2 });
 
   await page.getByRole("button", { name: "Riprendi" }).last().click();
-  await page.getByRole("button", { name: "Rigetta import" }).click();
+  await page.getByRole("button", { name: "Scarta" }).click();
   await expect(page.getByRole("heading", { name: "Rigettare questo import?" })).toBeVisible();
   await page.getByRole("button", { name: "Conferma rigetto" }).click();
   await expect(page.getByText("Import rigettato e area di prova rimossa.")).toBeVisible();
   expect(rejectCalls).toBe(1);
 
+  await page.getByRole("button", { name: "Mostra le impostazioni avanzate" }).click();
   await page.getByRole("button", { name: "Verifica piano OGC" }).click();
   await expect(page.getByText("qgis-server")).toBeVisible();
   await expect(page.getByText("Sola lettura", { exact: true })).toBeVisible();

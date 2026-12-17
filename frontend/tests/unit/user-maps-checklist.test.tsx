@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { UserMapsChecklist } from "@/components/gis/user-maps-checklist";
+import { listGisPeopleMaps } from "@/lib/api/gis-user-maps";
 import type { GisUserMap } from "@/types/gis-user-maps";
 
 const request = vi.hoisted(() => vi.fn());
@@ -118,4 +119,11 @@ describe("UserMapsChecklist", () => {
     expect(screen.queryByRole("checkbox", { name: "Distretti" })).not.toBeInTheDocument();
     expect(screen.queryByText("vecchio errore")).not.toBeInTheDocument();
   });
+});
+
+test("reads how many maps each person sees", async () => {
+  request.mockReset();
+  request.mockResolvedValueOnce({ map_count: 3, items: [] });
+  await expect(listGisPeopleMaps("token")).resolves.toEqual({ map_count: 3, items: [] });
+  expect(request).toHaveBeenCalledWith("/gis/users/maps", { headers: { Authorization: "Bearer token" } });
 });

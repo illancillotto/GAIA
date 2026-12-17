@@ -13,7 +13,7 @@ La pagina `/catasto/gis` consente consultazione cartografica di particelle, dist
 
 ## Consultazione da telefono
 
-Apri la ricerca, seleziona il risultato particella e tocca il terreno evidenziato. Nel riepilogo leggi riferimento catastale, stato del ruolo e intestazione disponibile. La dicitura **Utenza** identifica il soggetto dell’utenza irrigua. Con **Mostra tutti i dati** apri le informazioni e le azioni di dettaglio. **Riduci scheda** torna al riepilogo. In orizzontale la scheda occupa il lato destro e **Vista estesa** porta la mappa a tutto schermo.
+Apri la ricerca, seleziona il risultato particella e tocca il terreno evidenziato. Nel riepilogo leggi riferimento catastale, stato del ruolo e intestazione disponibile. La dicitura **Utenza** identifica il soggetto dell’utenza irrigua. Con **Mostra tutti i dati** apri le informazioni e le azioni di dettaglio. **Riduci scheda** torna al riepilogo. In orizzontale la scheda occupa il lato destro e **Schermo intero** porta la mappa a tutto schermo.
 
 ## Dati utili
 

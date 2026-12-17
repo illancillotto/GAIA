@@ -11,35 +11,22 @@ const guides = [
     title: "Segnala un errore",
     body: "Su ogni mappa puoi lasciare una nota o proporre una correzione: una persona autorizzata la controlla. Nulla cambia senza approvazione.",
   },
-  {
-    title: "Le parole che trovi qui",
-    body: "Layer vuol dire mappa. Workspace vuol dire gruppo di mappe. Permesso vuol dire che cosa puoi fare.",
-  },
 ];
 
-export function CatalogHeader({ facts }: { facts: Array<[value: string, label: string]> }) {
+export function CatalogHeader() {
   return (
     <header className="pt-2">
-      <h2 className="text-2xl font-semibold tracking-tight text-[#17231d]">Catalogo delle mappe</h2>
-      <p className="mt-2 max-w-3xl text-base leading-7 text-gray-600">
-        Cerca una mappa per guardarla qui in GAIA, lasciare una nota o proporre una correzione.
-      </p>
-      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
-        {facts.map(([value, label]) => (
-          <li key={label}>
-            <strong className="font-semibold text-[#1D4E35]">{value}</strong> {label}
-          </li>
-        ))}
-      </ul>
+      <h2 className="text-2xl font-semibold tracking-tight text-[#17231d]">Guarda una mappa qui in GAIA</h2>
+      <p className="mt-2 text-base leading-7 text-gray-600">Cercala per nome e premi «Apri mappa».</p>
     </header>
   );
 }
 
 export function CatalogGuide() {
   return (
-    <details className="group rounded-[28px] border border-[#d9dfd6] bg-white shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
-        <span className="text-lg font-semibold text-gray-950">Serve aiuto? Come funziona il catalogo</span>
+    <details className="group rounded-2xl border border-[#d9dfd6] bg-white shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <span className="text-base font-semibold text-gray-950">Serve aiuto?</span>
         <span className="rounded-full bg-[#EAF3E8] px-4 py-2 text-sm font-semibold text-[#1D4E35] group-open:hidden">
           Apri la guida
         </span>

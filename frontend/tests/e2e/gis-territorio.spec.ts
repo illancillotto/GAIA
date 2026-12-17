@@ -401,7 +401,7 @@ test("GIS console and toolbar tools fit desktop and mobile viewports", async ({ 
   });
   page.on("console", (message) => browserMessages.push(`${message.type()}: ${message.text()}`));
   await page.goto("/catasto/gis");
-  const consolePanel = page.getByRole("complementary", { name: "Console GIS" });
+  const consolePanel = page.getByRole("complementary", { name: "Cosa vedere sulla mappa" });
   const canvas = page.locator("canvas.maplibregl-canvas");
   await expect.poll(() => initialParcelTiles.length, {
     message: `MapLibre non ha richiesto le tile particelle. Console: ${browserMessages.join(" | ")}`,
@@ -416,12 +416,12 @@ test("GIS console and toolbar tools fit desktop and mobile viewports", async ({ 
     await expect(page.getByRole("group", { name: "Sfondo mappa" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Interroga punto" })).toHaveCount(0);
     await page.getByRole("button", { name: "Stampa mappa territoriale" }).click({ trial: true });
-    await page.getByRole("button", { name: "Apri Console GIS" }).click();
+    await page.getByRole("button", { name: "Cosa vedere" }).click();
     await expect(consolePanel).toBeVisible();
-    await expect(consolePanel.getByRole("button", { name: /Territorio/ })).toBeVisible();
-    await expect(consolePanel.getByRole("button", { name: "Riempimento particelle" })).toHaveAttribute("aria-pressed", "false");
-    await expect(consolePanel.getByRole("button", { name: "Disegna area", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Chiudi strumenti GIS" }).click();
+    await expect(consolePanel.getByText("Altre mappe ufficiali")).toBeVisible();
+    await expect(consolePanel.getByRole("checkbox", { name: "Colora le particelle" })).not.toBeChecked();
+    await expect(consolePanel.getByText("Disegna un'area", { exact: true })).toBeVisible();
+    await consolePanel.getByRole("button", { name: "Chiudi il pannello" }).click();
     await expect(consolePanel).toBeHidden();
   }
   await expect(page.locator('[data-gis-toolbar] [data-basemap="osm"]')).toHaveAttribute("aria-pressed", "true");
@@ -501,13 +501,13 @@ for (const viewport of [
       await card.getByRole("button", { name: "Chiudi dettaglio particella GIS" }).tap();
       await expect(card).toHaveCount(0);
 
-      await toolbar.getByRole("button", { name: "Apri Console GIS" }).tap();
-      const consolePanel = page.getByRole("complementary", { name: "Console GIS" });
+      await toolbar.getByRole("button", { name: "Cosa vedere" }).tap();
+      const consolePanel = page.getByRole("complementary", { name: "Cosa vedere sulla mappa" });
       await expect(consolePanel).toBeInViewport({ ratio: 1 });
       const consoleBox = (await consolePanel.boundingBox())!;
       expect(consoleBox.width * consoleBox.height).toBeLessThan(map.width * map.height * 0.8);
-      await consolePanel.getByRole("button", { name: "Chiudi strumenti GIS" }).tap();
-      await toolbar.getByRole("button", { name: "Vista estesa" }).tap();
+      await consolePanel.getByRole("button", { name: "Chiudi il pannello" }).tap();
+      await toolbar.getByRole("button", { name: "Schermo intero" }).tap();
       await expect.poll(async () => (await canvas.boundingBox())?.height).toBe(viewport.height);
       const expanded = (await canvas.boundingBox())!;
       expect(expanded.width).toBe(viewport.width);
@@ -523,7 +523,7 @@ for (const viewport of [
       await page.setViewportSize({ width: viewport.height, height: viewport.width });
       await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(viewport.height);
       await expandedTools.getByRole("button", { name: "Chiudi" }).tap();
-      await expect(toolbar.getByRole("button", { name: "Vista estesa" })).toBeInViewport({ ratio: 1 });
+      await expect(toolbar.getByRole("button", { name: "Schermo intero" })).toBeInViewport({ ratio: 1 });
       await testInfo.attach("gis-layout", { body: JSON.stringify({ viewport, map, summary, expanded }), contentType: "application/json" });
     });
   });
@@ -538,9 +538,9 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await mockCatastoApis(page);
 
   await page.goto("/catasto/gis");
-  await expect(page.getByRole("heading", { name: "GAIA GIS" })).toBeVisible();
-  await page.getByRole("button", { name: "Apri Console GIS" }).click();
-  await page.getByRole("button", { name: /Territorio/ }).click();
+  const gisConsole = page.getByRole("complementary", { name: "Cosa vedere sulla mappa" });
+  await page.getByRole("button", { name: "Cosa vedere" }).click();
+  await gisConsole.getByText("Altre mappe ufficiali").click();
 
   await page.getByRole("checkbox", { name: /Distretti irrigui RAS/ }).check();
   await page.getByRole("checkbox", { name: /Limiti amministrativi comunali CTR/ }).check();
@@ -548,8 +548,7 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await page.getByLabel("Annata principale").selectOption(ORTHO_LAYER_ID);
   await expect(page.getByText(/Una sola annata e oggi autorizzata/)).toBeVisible();
   await expect(page.getByRole("button", { name: /richiesta di modifica/i })).toHaveCount(0);
-  await page.getByRole("button", { name: /Territorio/ }).click();
-  await page.getByRole("button", { name: "Chiudi strumenti GIS" }).click();
+  await gisConsole.getByRole("button", { name: "Chiudi il pannello" }).click();
 
   await page.getByRole("button", { name: "Ricerca nel comprensorio" }).click();
   const searchPanel = page.getByRole("region", { name: "Ricerca unica GIS" });
@@ -566,7 +565,8 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
 
   await expect(canvas).toBeVisible();
 
-  await page.getByRole("button", { name: "Apri Console GIS" }).click();
+  await page.getByRole("button", { name: "Cosa vedere" }).click();
+  await gisConsole.getByText("Disegna un'area", { exact: true }).click();
   await page.getByRole("button", { name: "Disegna area", exact: true }).click();
   const drawBox = await canvas.boundingBox();
   if (!drawBox) throw new Error("Map canvas has no bounding box for polygon drawing");
@@ -575,11 +575,11 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
   await canvas.click({ position: { x: drawBox.width * 0.85, y: drawBox.height * 0.35 } });
   await canvas.click({ position: { x: drawBox.width * 0.73, y: drawBox.height * 0.65 } });
   await canvas.click({ position: firstVertex });
-  await page.getByRole("button", { name: "Apri Console GIS" }).click();
+  await page.getByRole("button", { name: "Cosa vedere" }).click();
   await expect(page.getByText("0 particelle selezionate")).toBeVisible();
   await page.getByRole("button", { name: "Cancella selezione" }).click();
   await expect(page.getByRole("button", { name: "Cancella selezione" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Chiudi strumenti GIS" }).click();
+  await gisConsole.getByRole("button", { name: "Chiudi il pannello" }).click();
 
   await searchPanel.getByRole("button", { name: /Arborea - Fg\. 14, Part\. 82/ }).click();
   await page.getByRole("button", { name: "Ricerca nel comprensorio" }).click();
@@ -598,10 +598,10 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
 
   await expect(page.getByRole("heading", { name: "GAIA", exact: true })).toBeVisible();
   await expect(page.getByText("Distretto GAIA 12")).toBeVisible();
-  await expect(page.locator("article").filter({ hasText: "Rete condotte" })).toContainText("Nessun risultato");
-  await expect(page.locator("article").filter({ hasText: "Particelle catastali AdE" })).toContainText("Sorgente non raggiungibile");
-  await expect(page.locator("article").filter({ hasText: "Distretti irrigui RAS" })).toContainText("Comprensorio regionale");
-  await expect(page.locator("article").filter({ hasText: "Ortofoto storica 1977-1978" })).toContainText("Non interrogabile");
+  await expect(page.locator("article").filter({ hasText: "Rete condotte" }).first()).toContainText("Nessun risultato");
+  await expect(page.locator("article").filter({ hasText: "Particelle catastali AdE" }).first()).toContainText("Sorgente non raggiungibile");
+  await expect(page.locator("article").filter({ hasText: "Distretti irrigui RAS" }).first()).toContainText("Comprensorio regionale");
+  await expect(page.locator("article").filter({ hasText: "Ortofoto storica 1977-1978" }).first()).toContainText("Non interrogabile");
   expect(requestedLayerIds).toEqual(expect.arrayContaining([RAS_LAYER_ID, ADE_LAYER_ID]));
   expect(requestedLayerIds).not.toContain(ORTHO_LAYER_ID);
 
@@ -633,10 +633,10 @@ test("territorio smokes map consultation, sheets, measurements, print and QGIS",
     headers: { "Content-Disposition": "attachment; filename=Mappe-GAIA.qgz" },
     body: Buffer.from("PK mocked qgis project"),
   }));
-  await page.goto("/gis/strumenti");
+  await page.goto("/gis/catalogo");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Apri in QGIS" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("Mappe-GAIA.qgz");
-  await expect(page.getByRole("status")).toContainText("Fai doppio clic");
+  await expect(page.getByRole("status").first()).toContainText("Fai doppio clic");
 });

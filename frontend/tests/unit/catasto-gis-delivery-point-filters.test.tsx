@@ -1,68 +1,34 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import DeliveryPointQuickFilters from "@/components/catasto/gis/DeliveryPointQuickFilters";
+import MapRefreshPanel from "@/components/catasto/gis/MapRefreshPanel";
+import ParticelleQuickFilters from "@/components/catasto/gis/ParticelleQuickFilters";
 
-describe("DeliveryPointQuickFilters", () => {
-  test("renders filter buttons and cache refresh action", () => {
-    const onFilterChange = vi.fn();
-    const onRefreshCache = vi.fn();
+test("chooses which delivery points to show", () => {
+  const onFilterChange = vi.fn();
+  render(<DeliveryPointQuickFilters selectedFilter="with_meter" onFilterChange={onFilterChange} />);
+  expect(screen.getByRole("button", { name: "Con contatore" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Tutti" })).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Senza contatore" }));
+  expect(onFilterChange).toHaveBeenCalledWith("without_meter");
+});
 
-    render(
-      <DeliveryPointQuickFilters
-        isDark={false}
-        selectedFilter="all"
-        onFilterChange={onFilterChange}
-        onRefreshCache={onRefreshCache}
-        cacheRefreshing={false}
-        cacheMessage="Cache aggiornata"
-      />,
-    );
+test("chooses which parcels to show", () => {
+  const onSelect = vi.fn();
+  render(<ParticelleQuickFilters selected="ruolo" onSelect={onSelect} />);
+  expect(screen.getByRole("button", { name: "A ruolo" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Tutte" }));
+  expect(onSelect).toHaveBeenCalledWith("all");
+});
 
-    expect(screen.getByText("Filtro punti di consegna")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Tutti/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Con contatore/i }));
-    expect(onFilterChange).toHaveBeenCalledWith("with_meter");
-
-    fireEvent.click(screen.getByRole("button", { name: /Aggiorna cache/i }));
-    expect(onRefreshCache).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Cache aggiornata")).toBeInTheDocument();
-  });
-
-  test("renders selected states, disabled refresh and dark fallback dots", () => {
-    const onFilterChange = vi.fn();
-    const onRefreshCache = vi.fn();
-
-    render(
-      <DeliveryPointQuickFilters
-        isDark
-        selectedFilter="without_meter"
-        onFilterChange={onFilterChange}
-        onRefreshCache={onRefreshCache}
-        cacheRefreshing
-        cacheMessage="Cache scura aggiornata"
-      />,
-    );
-
-    expect(screen.getByText("Cache scura aggiornata")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Senza contatore/i }));
-    expect(onFilterChange).toHaveBeenCalledWith("without_meter");
-    expect(screen.getByRole("button", { name: /Aggiorno/i })).toBeDisabled();
-    expect(screen.queryByText("Cache aggiornata")).not.toBeInTheDocument();
-  });
-
-  test("renders the with-meter selected style branch", () => {
-    render(
-      <DeliveryPointQuickFilters
-        isDark={false}
-        selectedFilter="with_meter"
-        onFilterChange={vi.fn()}
-        onRefreshCache={vi.fn()}
-        cacheRefreshing={false}
-        cacheMessage={null}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: /Con contatore/i })).toBeInTheDocument();
-  });
+test("refreshes the map and reports the result", () => {
+  const onRefresh = vi.fn();
+  const view = render(<MapRefreshPanel refreshing={false} message={null} onRefresh={onRefresh} />);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Aggiorna la mappa" }));
+  expect(onRefresh).toHaveBeenCalledOnce();
+  view.rerender(<MapRefreshPanel refreshing message="Mappa aggiornata" onRefresh={onRefresh} />);
+  expect(screen.getByRole("button", { name: "Aggiorno..." })).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Mappa aggiornata");
 });

@@ -446,7 +446,6 @@ describe("GisCatalogPage", () => {
     expect(screen.getByText("martin")).toBeInTheDocument();
     expect(screen.getAllByText("Non configurato").length).toBeGreaterThan(0);
     expect(screen.getByText("Health catalogo GIS")).toBeInTheDocument();
-    expect(screen.getByText(/^Layer vuol dire mappa/)).toBeInTheDocument();
     expect(screen.getByText("Usa QGIS senza paura")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apri in QGIS" })).toBeInTheDocument();
     expect(screen.getAllByText(/Permesso effettivo:/)).toHaveLength(2);
@@ -459,7 +458,6 @@ describe("GisCatalogPage", () => {
     expect(screen.getByText("manual-20260714")).toBeInTheDocument();
     expect(screen.getByText("manual")).toBeInTheDocument();
     expect(screen.getAllByText("1 layer / 0 issue")).toHaveLength(2);
-    expect(screen.getAllByText("Azioni disponibili:")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Apri mappa Particelle catastali correnti" }),
     ).toHaveAttribute("href", "/gis/catalogo/layer-catasto");
@@ -487,19 +485,19 @@ describe("GisCatalogPage", () => {
       screen.getByRole("link", { name: "Apri mappa Particelle catastali correnti" }),
     ).toHaveAttribute("href", "/gis/catalogo/layer-catasto");
     const reteLinks = screen.getAllByRole("link", {
-      name: "Apri modulo Rete Condotte irrigue",
+      name: "Apri Rete Condotte irrigue",
     });
     expect(reteLinks).toHaveLength(2);
     expect(reteLinks[0]).toHaveAttribute("href", "/network");
     expect(
-      screen.getByRole("link", { name: "Apri modulo Riordino Pratiche di riordino" }),
+      screen.getByRole("link", { name: "Apri Riordino Pratiche di riordino" }),
     ).toHaveAttribute("href", "/riordino");
     expect(
       screen.queryByRole("link", { name: /Apri.*Ambiente/i }),
     ).not.toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", {
-      name: "Cerca per nome o contenuto",
+      name: "Quale mappa cerchi?",
     });
     for (const value of ["c", "co", "con", "cond", "condo", "condot", "condott", "condotte"]) {
       fireEvent.input(search, { target: { value } });
@@ -533,16 +531,16 @@ describe("GisCatalogPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Riordino" }));
     expect(screen.getByText("Pratiche di riordino")).toBeInTheDocument();
-    expect(screen.getByText(/non contiene una geometria/)).toBeInTheDocument();
+    expect(screen.getByText(/si apre come elenco/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Tutte" }));
     fireEvent.change(search, { target: { value: "mappa assente" } });
     expect(screen.getByText("0 mappe trovate")).toBeInTheDocument();
     expect(
-      screen.getByText("Nessuna mappa trovata con questi filtri"),
+      screen.getByText("Nessuna mappa trovata"),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Azzera tutto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mostra tutte le mappe" }));
     expect(await screen.findByText("5 mappe trovate")).toBeInTheDocument();
     expect(search).toHaveValue("");
   });
@@ -576,7 +574,7 @@ describe("GisCatalogPage", () => {
     renderGisCatalogWorkspace();
 
     expect(
-      await screen.findByText("Nessuna mappa trovata con questi filtri"),
+      await screen.findByText("Nessuna mappa trovata"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Catasto" }));
     fireEvent.change(screen.getByLabelText("Dominio"), {
@@ -592,7 +590,7 @@ describe("GisCatalogPage", () => {
       target: { value: "active" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Applica filtri avanzati" }),
+      screen.getByRole("button", { name: "Applica filtri" }),
     );
 
     await waitFor(() => {
@@ -609,7 +607,7 @@ describe("GisCatalogPage", () => {
       target: { value: "inactive" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Applica filtri avanzati" }),
+      screen.getByRole("button", { name: "Applica filtri" }),
     );
 
     await waitFor(() => {
@@ -636,23 +634,23 @@ describe("GisCatalogPage", () => {
       new Error("backend offline"),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Applica filtri avanzati" }),
+      screen.getByRole("button", { name: "Applica filtri" }),
     );
     expect(await screen.findByText("backend offline")).toBeInTheDocument();
 
     mocks.listGisCatalogLayers.mockRejectedValueOnce("filter offline");
     fireEvent.click(
-      screen.getByRole("button", { name: "Applica filtri avanzati" }),
+      screen.getByRole("button", { name: "Applica filtri" }),
     );
     expect(
       await screen.findByText("Errore caricamento catalogo GIS"),
     ).toBeInTheDocument();
 
     mocks.listGisCatalogLayers.mockResolvedValueOnce({ items: [], total: 0 });
-    fireEvent.click(screen.getByRole("button", { name: "Azzera tutto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mostra tutte le mappe" }));
 
     expect(
-      await screen.findByText("Nessuna mappa trovata con questi filtri"),
+      await screen.findByText("Nessuna mappa trovata"),
     ).toBeInTheDocument();
   });
 
@@ -706,7 +704,7 @@ describe("GisCatalogPage", () => {
     renderGisCatalogWorkspace();
 
     expect(await screen.findByText("Condotte irrigue")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Apri note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
     expect(await screen.findByText("Nota campo")).toBeInTheDocument();
     expect(screen.getByText("Nota chiusa")).toBeInTheDocument();
 
@@ -841,14 +839,14 @@ describe("GisCatalogPage", () => {
 
     expect(await screen.findByText("Layer riservato")).toBeInTheDocument();
     expect(screen.getByText("Layer note read-only")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Apri note" })).toHaveLength(
+    expect(screen.getAllByRole("button", { name: "Note" })).toHaveLength(
       1,
     );
     expect(
-      screen.getAllByRole("button", { name: "Proponi/vedi modifiche" }),
+      screen.getAllByRole("button", { name: "Correzioni" }),
     ).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Apri note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
 
     expect(await screen.findByText("Nota senza feature")).toBeInTheDocument();
     expect(screen.getByText("feature non associata")).toBeInTheDocument();
@@ -857,7 +855,7 @@ describe("GisCatalogPage", () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Proponi/vedi modifiche" }),
+      screen.getByRole("button", { name: "Correzioni" }),
     );
     expect(await screen.findByText("Rilievo tecnico")).toBeInTheDocument();
     expect(
@@ -885,12 +883,12 @@ describe("GisCatalogPage", () => {
     renderGisCatalogWorkspace();
 
     expect(await screen.findByText("Condotte irrigue")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Apri note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
     expect(
       await screen.findByText("Errore caricamento annotazioni GIS"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chiudi note" }));
-    fireEvent.click(screen.getByRole("button", { name: "Apri note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
     expect(await screen.findByText("annotations denied")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Continua" }));
@@ -982,7 +980,7 @@ describe("GisCatalogPage", () => {
 
     expect(await screen.findByText("Condotte irrigue")).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Proponi/vedi modifiche" }),
+      screen.getByRole("button", { name: "Correzioni" }),
     );
     expect(await screen.findByText("Rilievo tecnico")).toBeInTheDocument();
     expect(screen.getAllByText(/Diff attributi/).length).toBeGreaterThan(0);
@@ -1128,7 +1126,7 @@ describe("GisCatalogPage", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Chiudi modifiche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi correzioni" }));
     expect(screen.queryByText("Rilievo tecnico")).not.toBeInTheDocument();
   });
 
@@ -1152,14 +1150,14 @@ describe("GisCatalogPage", () => {
 
     expect(await screen.findByText("Condotte irrigue")).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Proponi/vedi modifiche" }),
+      screen.getByRole("button", { name: "Correzioni" }),
     );
     expect(
       await screen.findByText("Errore caricamento change request GIS"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Chiudi modifiche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi correzioni" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Proponi/vedi modifiche" }),
+      screen.getByRole("button", { name: "Correzioni" }),
     );
     expect(
       await screen.findByText("change requests denied"),
@@ -1210,7 +1208,7 @@ describe("GisCatalogPage", () => {
     renderGisCatalogWorkspace();
 
     expect(await screen.findByText("Condotte irrigue")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Proponi/vedi modifiche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Correzioni" }));
     expect(await screen.findByText("Review: validata")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Applica richiesta" }));
     fireEvent.click(screen.getByRole("button", { name: "Conferma applicazione" }));
@@ -1225,11 +1223,11 @@ describe("GisCatalogPage", () => {
     render(<GisCatalogPage />);
 
     const wrapper = screen.getByTestId("protected-page");
-    expect(wrapper).toHaveAttribute("data-title", "GIS Platform");
+    expect(wrapper).toHaveAttribute("data-title", "Catalogo mappe");
     expect(wrapper).toHaveAttribute("data-required-module", "gis");
     expect(wrapper.querySelector(".gis-touch-targets")).toBeInTheDocument();
     expect(
-      await screen.findByText("Nessuna mappa trovata con questi filtri"),
+      await screen.findByText("Nessuna mappa trovata"),
     ).toBeInTheDocument();
   });
 });

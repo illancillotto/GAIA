@@ -58,14 +58,14 @@ describe("WhiteCompanyReportsPanel", () => {
   test("renders stats, filter options and visibility control", () => {
     const props = renderPanel();
 
-    expect(screen.getByText("Segnalazioni WhiteCompany")).toBeInTheDocument();
+    expect(screen.getByText("Segnalazioni")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getByText("8")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Perdita condotta" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Mario Rossi" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Visibile" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostra" }));
     expect(props.onVisibleChange).toHaveBeenCalledWith(expect.any(Function));
     expect(vi.mocked(props.onVisibleChange).mock.calls[0][0](true)).toBe(false);
   });
@@ -94,7 +94,7 @@ describe("WhiteCompanyReportsPanel", () => {
       filters: { dateFrom: "2026-07-01", dateTo: "2026-07-31", tipologia: "Allaccio", operatore: "Mario Rossi" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Applica filtri" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
     expect(props.onLoadLayer).toHaveBeenCalledWith();
 
     fireEvent.click(screen.getByRole("button", { name: "Azzera" }));
@@ -114,16 +114,16 @@ describe("WhiteCompanyReportsPanel", () => {
   test("renders the dark empty-state variant without optional layer data", () => {
     renderPanel({ isDark: true, layer: null, visible: false, busy: false, error: null });
 
-    expect(screen.getByRole("checkbox", { name: "Visibile" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Mostra" })).not.toBeChecked();
     expect(screen.getAllByText("0")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Applica filtri" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cerca" })).toBeEnabled();
     expect(screen.queryByText(/Mostrati .* marker/)).not.toBeInTheDocument();
   });
 
   test("disables actions when only the token is missing", () => {
     renderPanel({ token: null, busy: false });
 
-    expect(screen.getByRole("button", { name: "Applica filtri" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cerca" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Azzera" })).toBeDisabled();
   });
 

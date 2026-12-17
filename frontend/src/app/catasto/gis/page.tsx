@@ -29,6 +29,11 @@ import { CatastoAnomaliaExplainer } from "@/components/catasto/catasto-anomalia-
 import DistrettiPanel from "@/components/catasto/gis/DistrettiPanel";
 import DeliveryPointQuickFilters, { type DeliveryPointQuickFilter } from "@/components/catasto/gis/DeliveryPointQuickFilters";
 import { Dui2026LivePanel } from "@/components/catasto/gis/Dui2026LivePanel";
+import ConsoleSection from "@/components/catasto/gis/ConsoleSection";
+import ExcelImportCard from "@/components/catasto/gis/ExcelImportCard";
+import LoadedListsPanel from "@/components/catasto/gis/LoadedListsPanel";
+import MapRefreshPanel from "@/components/catasto/gis/MapRefreshPanel";
+import ParticelleQuickFilters, { type ParticelleQuickFilter } from "@/components/catasto/gis/ParticelleQuickFilters";
 import DrawingTools from "@/components/catasto/gis/DrawingTools";
 import ParcelPopupPanel from "@/components/catasto/gis/ParcelPopupPanel";
 import GisWorkspace, { GisBasemapControl } from "@/components/catasto/gis/GisWorkspace";
@@ -102,13 +107,6 @@ const DISTRETTO_COLORS = [
   "#AD1457",
 ];
 const GOOGLE_MAP_TILES_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim());
-type ParticelleQuickFilter = "all" | "ruolo" | "ruolo_inferito";
-const PARTICELLE_QUICK_FILTERS: Array<{ id: ParticelleQuickFilter; label: string; dot: string }> = [
-  { id: "all", label: "Tutte", dot: "bg-indigo-400" },
-  { id: "ruolo", label: "A ruolo", dot: "bg-emerald-500" },
-  { id: "ruolo_inferito", label: "Ruolo inferito", dot: "bg-amber-500" },
-];
-
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = window.document.createElement("a");
@@ -917,52 +915,6 @@ export default function CatastoGisPage() {
 
   const { savedSelections, setSavedSelections, savedSelectionOpacities, savedSelectionFills, savedBusy, refreshSavedSelections, handleSaveImportedLayer, handleLoadSavedSelection, handleUpdatePersistedLayer, handleDeleteSavedSelection, handleUpdateArchivedSelectionColor, handleArchiveOpacityChange, handleArchiveFillChange } = useGisArchive({ token, autoSelectionId, overlayLayers, setOverlayLayers, setGisError, setGisInfo, focusLayerGeojson, updateOverlayLayer });
 
-  const renderParticelleQuickFilters = () => (
-    <div className="mt-2 rounded-2xl border px-2.5 py-2 border-indigo-100 bg-white/70">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-indigo-500">
-        Filtro particelle sempre attive
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {PARTICELLE_QUICK_FILTERS.map((option) => {
-          const selected = particelleQuickFilter === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => handleSetParticelleQuickFilter(option.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                selected
-                  ? option.id === "ruolo"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm"
-                    : option.id === "ruolo_inferito"
-                      ? "border-amber-200 bg-amber-50 text-amber-700 shadow-sm"
-                    : "border-indigo-200 bg-indigo-50 text-indigo-700 shadow-sm"
-                  : "border-gray-200 bg-white text-gray-500 hover:border-indigo-100 hover:text-indigo-700"
-              }`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${selected ? option.dot : "bg-gray-300"}`} />
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-1 text-[11px] text-slate-500">
-        I contorni delle particelle restano sempre disponibili in mappa.
-      </div>
-    </div>
-  );
-
-  const renderDeliveryPointQuickFilters = (isDark: boolean) => (
-    <DeliveryPointQuickFilters
-      isDark={isDark}
-      selectedFilter={deliveryPointsQuickFilter}
-      onFilterChange={setDeliveryPointsQuickFilter}
-      onRefreshCache={() => void handleRefreshDeliveryPointsGisCache()}
-      cacheRefreshing={deliveryPointsCacheRefreshing}
-      cacheMessage={deliveryPointsCacheMessage}
-    />
-  );
-
   const handleToggleDistrettiOpen = useCallback(() => {
     setDistrettiOpen((value) => !value);
   }, []);
@@ -1029,6 +981,93 @@ export default function CatastoGisPage() {
     <AdeAlignmentPanel isDark={isDark} adeRunStatus={adeRunStatus} adeReport={adeReport} />
   );
 
+  function handleDrawFromConsole() {
+    setDrawSignal((value) => value + 1);
+    setMobilePanelOpen(false);
+  }
+
+  function handleExcelFile(file: File | null) {
+    setXlsxFile(file);
+    if (file) void handleImportXlsx(file);
+  }
+
+  function handleCenterLayer(layer: OverlayLayerState) {
+    focusLayerGeojson(layer.geojson);
+  }
+
+  function handleSaveLayer(layer: OverlayLayerState) {
+    void (layer.isPersisted ? handleUpdatePersistedLayer(layer.layer_key) : handleSaveImportedLayer(layer.layer_key));
+  }
+
+  const renderConsoleSections = (territorioId: string) => (
+    <>
+      <ConsoleSection icon="layers" title="Cosa vedere sulla mappa" hint="Distretti, particelle e punti di consegna" open>
+        <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
+        <ParticelleQuickFilters selected={particelleQuickFilter} onSelect={handleSetParticelleQuickFilter} />
+        <DeliveryPointQuickFilters selectedFilter={deliveryPointsQuickFilter} onFilterChange={setDeliveryPointsQuickFilter} />
+      </ConsoleSection>
+      <ConsoleSection icon="location_searching" title="Vai a un distretto" hint="Scegli il distretto e la mappa si sposta">
+        {renderDistrettiPanel(false)}
+      </ConsoleSection>
+      <ConsoleSection icon="draw" title="Disegna un'area" hint="Conta le particelle dentro l'area e le scarica" open={hasDrawing}>
+        <DrawingTools
+          orientation="vertical"
+          onDrawPolygon={handleDrawFromConsole}
+          onClearDrawing={handleClearSelection}
+          isLoading={isLoading}
+          hasSelection={hasDrawing}
+          nParticelle={result?.n_particelle}
+        />
+        <AnalysisPanel result={result} isLoading={isLoading} onExport={handleExport} />
+        {result ? <SelectionPanel particelle={result.particelle} truncated={result.truncated} nTotale={result.n_particelle} /> : null}
+      </ConsoleSection>
+      <ConsoleSection icon="upload_file" title="Carica un elenco da Excel" hint="Mostra sulla mappa le particelle del tuo file">
+        <ExcelImportCard file={xlsxFile} busy={xlsxBusy} onFile={handleExcelFile} />
+        <LoadedListsPanel
+          layers={overlayLayers}
+          savedBusy={savedBusy}
+          onUpdate={updateOverlayLayer}
+          onCenter={handleCenterLayer}
+          onRemove={removeOverlayLayer}
+          onSave={handleSaveLayer}
+        />
+      </ConsoleSection>
+      <ConsoleSection icon="bookmark" title="Elenchi salvati" hint="Riapri un elenco già salvato">
+        {renderArchivioList(false)}
+      </ConsoleSection>
+      <ConsoleSection icon="forest" title="Altre mappe ufficiali" hint="Regione Sardegna e Agenzia delle Entrate">
+        <div id={territorioId} />
+      </ConsoleSection>
+      <ConsoleSection icon="water_drop" title="Domande irrigue 2026" hint="Le domande di quest'anno sulla mappa">
+        <Dui2026LivePanel
+          data={dui2026Layer}
+          loading={dui2026Busy}
+          error={dui2026Error}
+          visible={dui2026Visible}
+          onToggleVisible={() => setDui2026Visible((value) => !value)}
+        />
+      </ConsoleSection>
+      <ConsoleSection icon="report" title="Segnalazioni sul campo" hint="Quelle inserite dagli operatori">
+        <WhiteCompanyReportsPanel
+          isDark={false}
+          token={token}
+          layer={whiteCompanyLayer}
+          visible={whiteCompanyVisible}
+          busy={whiteCompanyBusy}
+          error={whiteCompanyError}
+          filters={whiteCompanyFilters}
+          onVisibleChange={setWhiteCompanyVisible}
+          onFiltersChange={setWhiteCompanyFilters}
+          onLoadLayer={loadWhiteCompanyReportsLayer}
+        />
+      </ConsoleSection>
+      <ConsoleSection icon="build" title="Strumenti tecnici" hint="Servono solo al CED">
+        <MapRefreshPanel refreshing={deliveryPointsCacheRefreshing} message={deliveryPointsCacheMessage} onRefresh={() => void handleRefreshDeliveryPointsGisCache()} />
+        {renderAdeAlignmentPanel(false)}
+      </ConsoleSection>
+    </>
+  );
+
   const popupRuoloSourceMode = popupParticella?.ruolo_summary?.source_mode ?? null;
   const popupHasFallbackRuolo = Boolean(popupParticella?.ha_ruolo_inferito || (popupParticella?.ruolo_summary && popupRuoloSourceMode && popupRuoloSourceMode !== "exact"));
   const popupRuoloBadgeClass = selectParcelRoleBadge(popupParticella?.ha_ruolo, popupHasFallbackRuolo).className;
@@ -1061,9 +1100,9 @@ export default function CatastoGisPage() {
 
   return (
     <CatastoPage
-      title="GIS"
-      description="Analisi spaziale delle particelle catastali con layer MVT e selezione GIS."
-      breadcrumb="Catasto / GIS"
+      title="Mappa del Catasto"
+      description="Particelle, distretti e punti di consegna sulla mappa."
+      breadcrumb="Catasto / Mappa"
       requiredModule="catasto"
       hideContentHeader
     >
@@ -1102,7 +1141,7 @@ export default function CatastoGisPage() {
             {isExpanded ? (
               <div data-expanded-toolbar className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 text-gray-900 backdrop-blur">
                 <div>
-                  <div className="text-sm font-semibold">Vista estesa GIS</div>
+                  <div className="text-sm font-semibold">Mappa a schermo intero</div>
                   <div className="text-[11px] text-gray-500">Premi Esc per uscire</div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1764,363 +1803,22 @@ export default function CatastoGisPage() {
                 ) : null}
               </div>
               {isExpanded ? (
-                <aside className="pointer-events-auto hidden w-[340px] shrink-0 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-4 text-gray-900 shadow-2xl ring-1 ring-black/5 lg:block backdrop-blur">
-                  <div className="flex flex-col gap-4">
-                    <div id="gis-expanded-territorio-layers" />
-                    <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Disegna area</p>
-                      <DrawingTools
-                        onDrawPolygon={() => setDrawSignal((value) => value + 1)}
-                        onClearDrawing={handleClearSelection}
-                        isLoading={isLoading}
-                        hasSelection={hasDrawing}
-                        nParticelle={result?.n_particelle}
-                        orientation="vertical"
-                      />
-                      {hasDrawing && result?.particelle && result.particelle.length > 0 && (
-                        <div className="mt-4 border-t border-gray-200 pt-3">
-                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-500">
-                            Particelle Selezionate ({result.particelle.length})
-                          </p>
-                          <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                            {result.particelle.map((p) => (
-                              <div key={p.id} className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-sm transition hover:border-indigo-200">
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-bold text-gray-800">
-                                    {p.nome_comune || "Comune ignoto"}
-                                  </p>
-                                  <p className="truncate text-[10px] font-medium text-gray-500">
-                                    Fg. <span className="text-indigo-600">{p.foglio || "-"}</span> · Part. <span className="text-indigo-600">{p.particella || "-"}</span>
-                                    {p.subalterno ? ` · Sub. ${p.subalterno}` : ""}
-                                  </p>
-                                </div>
-                                <div className="shrink-0 text-right">
-                                  {p.superficie_mq ? (
-                                    <p className="text-[11px] font-bold text-emerald-600">{p.superficie_mq.toLocaleString("it-IT")} mq</p>
-                                  ) : p.superficie_grafica_mq ? (
-                                    <p className="text-[11px] font-bold text-emerald-600">{p.superficie_grafica_mq.toLocaleString("it-IT")} mq</p>
-                                  ) : (
-                                    <p className="text-[10px] text-gray-400">Area ND</p>
-                                  )}
-                                  {p.ha_anomalie && (
-                                    <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-bold text-amber-700">
-                                      ANOMALIE
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer e dettaglio particelle</p>
-                      <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
-                      {renderParticelleQuickFilters()}
-                      {renderDeliveryPointQuickFilters(false)}
-                    </div>
-                    {renderDistrettiPanel(false)}
-                    {renderAdeAlignmentPanel(false)}
-                    <WhiteCompanyReportsPanel
-                      isDark={false}
-                      token={token}
-                      layer={whiteCompanyLayer}
-                      visible={whiteCompanyVisible}
-                      busy={whiteCompanyBusy}
-                      error={whiteCompanyError}
-                      filters={whiteCompanyFilters}
-                      onVisibleChange={setWhiteCompanyVisible}
-                      onFiltersChange={setWhiteCompanyFilters}
-                      onLoadLayer={loadWhiteCompanyReportsLayer}
-                    />
-                    <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-                      {renderArchivioList(false)}
-                    </div>
-                    <div className="rounded-2xl border border-gray-100 bg-gray-50 px-3 py-3 text-xs text-gray-500">
-                      Il layout esteso usa una sidebar destra per lasciare più altezza utile al comprensorio in mappa e raccogliere i controlli operativi fuori dall&apos;header.
-                    </div>
-                  </div>
+                <aside aria-label="Cosa vedere sulla mappa" className="pointer-events-auto hidden w-[340px] shrink-0 space-y-3 overflow-y-auto rounded-2xl bg-slate-50 p-3 shadow-2xl ring-1 ring-black/5 lg:block">
+                  {renderConsoleSections("gis-expanded-territorio-layers")}
                 </aside>
               ) : null}
             </div>
           </div>
 
           {!isExpanded ? (
-            <aside id="gis-console" aria-label="Console GIS" className="flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-slate-200 bg-white backdrop-blur">
-
-              {/* ── Controls ── */}
-              <div className="shrink-0 border-b border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8faf7_100%)] px-4 py-4">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">Console GIS</p>
-                    <h3 className="mt-1 text-base font-semibold text-slate-950">Layer e strumenti</h3>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">Layer, selezione e risultati. Nascondi la console per dare spazio alla mappa.</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      Online
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMobilePanelOpen(false)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500"
-                      aria-label="Chiudi strumenti GIS"
-                    >
-                      <span className="material-symbols-outlined text-[18px]">close</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Layer toggles */}
-                <div className="flex flex-col gap-4">
-                  <div id="gis-territorio-layers" />
-                  <DrawingTools
-                    orientation="vertical"
-                    onDrawPolygon={() => { setDrawSignal((value) => value + 1); setMobilePanelOpen(false); }}
-                    onClearDrawing={handleClearSelection}
-                    isLoading={isLoading}
-                    hasSelection={hasDrawing}
-                    nParticelle={result?.n_particelle}
-                  />
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer e dettaglio particelle</p>
-                  <GisLayerControls {...{ showDistretti, setShowDistretti, showDistrettiFill, setShowDistrettiFill, showParticelleFill, setShowParticelleFill, showDeliveryPoints, setShowDeliveryPoints, highlightSelected, setHighlightSelected, distrettiOpacity, setDistrettiOpacity, particelleOpacity, setParticelleOpacity }} />
-                  {renderParticelleQuickFilters()}
-                  {renderDeliveryPointQuickFilters(false)}
-                </div>
-
-                {renderDistrettiPanel(false)}
-                {renderAdeAlignmentPanel(false)}
-                <WhiteCompanyReportsPanel
-                  isDark={false}
-                  token={token}
-                  layer={whiteCompanyLayer}
-                  visible={whiteCompanyVisible}
-                  busy={whiteCompanyBusy}
-                  error={whiteCompanyError}
-                  filters={whiteCompanyFilters}
-                  onVisibleChange={setWhiteCompanyVisible}
-                  onFiltersChange={setWhiteCompanyFilters}
-                  onLoadLayer={loadWhiteCompanyReportsLayer}
-                />
-                <Dui2026LivePanel
-                  data={dui2026Layer}
-                  loading={dui2026Busy}
-                  error={dui2026Error}
-                  visible={dui2026Visible}
-                  onToggleVisible={() => setDui2026Visible((value) => !value)}
-                />
-
-                {/* Excel import */}
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/30 p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700">Import da Excel</p>
-                    <span className="text-[11px] text-gray-500">{overlayLayers.length.toLocaleString("it-IT")} layer in workspace</span>
-                  </div>
-                  <label
-                    className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-3.5 text-center transition-all ${
-                      xlsxBusy
-                        ? "cursor-wait border-gray-200 bg-gray-50 opacity-60"
-                        : xlsxFile
-                          ? "border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50"
-                          : "border-gray-200 bg-gray-50/60 hover:border-indigo-300 hover:bg-indigo-50/30"
-                    }`}
-                  >
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0] ?? null;
-                        setXlsxFile(file);
-                        if (file) void handleImportXlsx(file);
-                      }}
-                      disabled={xlsxBusy}
-                    />
-                    {xlsxBusy ? (
-                      <>
-                        <svg className="h-6 w-6 animate-spin text-emerald-500" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                        </svg>
-                        <span className="text-sm font-medium text-emerald-600">Caricamento…</span>
-                      </>
-                    ) : xlsxFile ? (
-                      <>
-                        <svg className="h-6 w-6 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                        </svg>
-                        <span className="max-w-full truncate text-sm font-semibold text-emerald-700">{xlsxFile.name}</span>
-                        <span className="text-[11px] text-emerald-500">Clicca per cambiare file</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg className="h-6 w-6 text-gray-400 transition group-hover:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                        </svg>
-                        <span className="text-sm font-medium text-gray-600 transition group-hover:text-indigo-600">Clicca per selezionare</span>
-                        <span className="text-[11px] text-gray-400">.xlsx · .xls · max 5 000 righe</span>
-                      </>
-                    )}
-                  </label>
-                  <p className="mt-1.5 text-[10px] leading-4 text-gray-500">
-                    Colonne attese: <span className="font-medium">comune</span>, <span className="font-medium">sezione</span>, <span className="font-medium">foglio</span>, <span className="font-medium">particella</span>, <span className="font-medium">sub</span>. Nel campo{" "}
-                    <span className="font-medium">comune</span> puoi usare nome comune, codice Capacitas numerico oppure codice catastale/Belfiore.
-                  </p>
-                </div>
+            <aside id="gis-console" aria-label="Cosa vedere sulla mappa" className="min-h-0 space-y-3 overflow-y-auto overscroll-contain border-l border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center justify-between gap-3 px-1">
+                <h3 className="text-base font-semibold text-slate-950">Cosa vuoi fare?</h3>
+                <button type="button" onClick={() => setMobilePanelOpen(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600" aria-label="Chiudi il pannello">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px]">close</span>
+                </button>
               </div>
-
-              <div className="min-h-0 flex-1 overflow-hidden px-4 pt-4">
-                <div className="flex h-full min-h-0 flex-col gap-4">
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    <div className="mb-2 flex items-center justify-between">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400">Layer in mappa</p>
-                      <span className="text-[11px] text-gray-400">{visibleOverlayLayers.length.toLocaleString("it-IT")} visibili</span>
-                    </div>
-                    <div className="h-full max-h-full space-y-2 overflow-y-auto pr-1">
-                      {overlayLayers.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-center text-xs text-gray-400">
-                          Nessun layer caricato. Importa uno o piu file Excel oppure aggiungi un layer salvato.
-                        </div>
-                      ) : (
-                        overlayLayers.map((layer) => (
-                        <div
-                          key={layer.layer_key}
-                          className="rounded-2xl border border-gray-200 bg-[linear-gradient(180deg,#ffffff_0%,#fbfcfa_100%)] p-3 shadow-[0_10px_24px_rgba(15,23,42,0.05)]"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="h-3 w-3 rounded-full ring-2 ring-white shadow-sm" style={{ backgroundColor: layer.color }} />
-                                <p className="truncate text-sm font-semibold text-gray-800">{layer.name || "Layer senza nome"}</p>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                    layer.isPersisted ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                                  }`}
-                                >
-                                  {layer.isPersisted ? "Salvato" : "Bozza"}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 truncate text-[11px] text-gray-400">{layer.source_filename ?? "Import manuale"}</p>
-                            </div>
-                            <label className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-600 shadow-sm">
-                              <input
-                                type="checkbox"
-                                checked={layer.visible}
-                                onChange={() => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, visible: !item.visible }))}
-                                className="h-3.5 w-3.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                              />
-                              Visibile
-                            </label>
-                          </div>
-                          {layer.importStats ? (
-                            <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-                              <div className="rounded-xl bg-emerald-50/70 px-2 py-2">
-                                <div className="font-semibold text-emerald-700">{layer.importStats.found.toLocaleString("it-IT")}</div>
-                                <div className="text-emerald-900/45">trovate</div>
-                              </div>
-                              <div className="rounded-xl bg-indigo-50/70 px-2 py-2">
-                                <div className="font-semibold text-indigo-700">{layer.importStats.withGeometry.toLocaleString("it-IT")}</div>
-                                <div className="text-indigo-900/45">in mappa</div>
-                              </div>
-                              <div className="rounded-xl bg-amber-50/80 px-2 py-2">
-                                <div className="font-semibold text-amber-700">
-                                  {(layer.importStats.notFound + layer.importStats.multiple + layer.importStats.invalid).toLocaleString("it-IT")}
-                                </div>
-                                <div className="text-amber-900/45">scarti</div>
-                              </div>
-                            </div>
-                          ) : null}
-                          <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-                            <input
-                              value={layer.name}
-                              onChange={(e) => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, name: e.target.value }))}
-                              placeholder="Nome layer"
-                              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                            />
-                            <input
-                              type="color"
-                              value={layer.color}
-                              onChange={(e) => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, color: e.target.value.toUpperCase() }))}
-                              className="h-10 w-12 cursor-pointer rounded-xl border border-gray-200 bg-white p-1"
-                              title="Colore layer"
-                            />
-                          </div>
-                          <div className="mt-3 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2">
-                            <button
-                              type="button"
-                              onClick={() => updateOverlayLayer(layer.layer_key, (item) => ({ ...item, showFill: !(item.showFill ?? true) }))}
-                              className={`mb-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all ${
-                                (layer.showFill ?? true)
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-gray-200 bg-white text-gray-500 hover:border-emerald-100 hover:text-emerald-700"
-                              }`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full transition-colors ${(layer.showFill ?? true) ? "bg-emerald-400" : "bg-gray-300"}`} />
-                              Riempimento
-                            </button>
-                            <div className="flex items-center justify-between text-[11px] text-gray-500">
-                              <span className="font-medium text-gray-600">Opacità</span>
-                              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-gray-700 shadow-sm">
-                                {Math.round(layer.opacity * 100)}%
-                              </span>
-                            </div>
-                            <input
-                              type="range"
-                              min="5"
-                              max="100"
-                              step="5"
-                              value={Math.round(layer.opacity * 100)}
-                              onChange={(e) =>
-                                updateOverlayLayer(layer.layer_key, (item) => ({
-                                  ...item,
-                                  opacity: Number(e.target.value) / 100,
-                                }))
-                              }
-                              className="w-full accent-emerald-600"
-                            />
-                          </div>
-                          <div className="mt-3 grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => focusLayerGeojson(layer.geojson)}
-                              className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-indigo-50 hover:text-indigo-700"
-                            >
-                              Centra
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeOverlayLayer(layer.layer_key)}
-                              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-500 transition hover:bg-gray-50 hover:text-gray-700"
-                            >
-                              Rimuovi dalla mappa
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void (layer.isPersisted ? handleUpdatePersistedLayer(layer.layer_key) : handleSaveImportedLayer(layer.layer_key))}
-                            disabled={savedBusy || (!layer.isPersisted && layer.importedItems.length === 0)}
-                            className="mt-3 w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-                          >
-                            {layer.isPersisted ? "Aggiorna metadati salvati" : "Salva permanentemente"}
-                          </button>
-                        </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0">
-                    {renderArchivioList(false)}
-                  </div>
-                </div>
-              </div>
-
-              <AnalysisPanel result={result} isLoading={isLoading} onExport={handleExport} />
-              {result ? (
-                <SelectionPanel particelle={result.particelle} truncated={result.truncated} nTotale={result.n_particelle} />
-              ) : null}
+              {renderConsoleSections("gis-territorio-layers")}
             </aside>
           ) : null}
         </div>

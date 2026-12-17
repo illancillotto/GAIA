@@ -88,7 +88,7 @@ describe("AdeAlignmentPanel", () => {
     const state = reportState(null);
     const { rerender } = render(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={state} />);
     expect(state.loadReport).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mostra report differenze" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mostra le differenze" }));
     expect(state.loadReport).toHaveBeenCalledWith(completedRun.run_id);
 
     rerender(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={{ ...state, loading: true }} />);
@@ -102,8 +102,8 @@ describe("AdeAlignmentPanel", () => {
   test("renders run status, report counters, map preview and samples", () => {
     render(<AdeAlignmentPanel isDark={false} adeRunStatus={completedRun} adeReport={reportState(reportWithSamples)} />);
 
-    expect(screen.getByRole("link", { name: /Apri workspace/i })).toHaveAttribute("href", "/elaborazioni/ade-alignment");
-    expect(screen.getByText("Run run-1234")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Vai a Elaborazioni/i })).toHaveAttribute("href", "/elaborazioni/ade-alignment");
+    expect(screen.getByText("Confronto run-1234")).toBeInTheDocument();
     expect(screen.getByText("Completato")).toBeInTheDocument();
     expect(screen.getByText(/12 \/ 12 tile/)).toHaveTextContent(/3\.?456 feature/);
     expect(screen.getByText(/Run completato/)).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe("AdeAlignmentPanel", () => {
   test("renders empty, running, failed and dark variants without report", () => {
     const { rerender } = render(<AdeAlignmentPanel isDark adeRunStatus={null} adeReport={reportState(null)} />);
 
-    expect(screen.getByText(/Nessun run AdE disponibile/)).toBeInTheDocument();
+    expect(screen.getByText(/Nessun confronto disponibile/)).toBeInTheDocument();
 
     rerender(<AdeAlignmentPanel isDark adeRunStatus={runningRun} adeReport={reportState({ ...reportWithSamples, geojson: null, samples: [] })} />);
     expect(screen.getByText("running")).toBeInTheDocument();
