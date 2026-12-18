@@ -34,7 +34,7 @@ ricerca compatta `Ctrl/Cmd+K` e menu utente. I gruppi sono definiti in
 `platform-module-groups.ts` sopra `getVisiblePlatformModules`, quindi i permessi dei
 moduli restano quelli di `navigation.ts`: Territorio (GIS, Catasto, Riordino),
 Contribuenza (Utenze, Ruolo), Persone e mezzi (Presenze, Operazioni, Dotazioni),
-Informatica (NAS, Rete, Inventario, Elaborazioni) e Wiki. Un gruppo con un solo
+Informatica (NAS, Rete, Inventario, Elaborazioni), Posta e Wiki (link diretti). Un gruppo con un solo
 modulo visibile diventa un link; un gruppo senza moduli visibili non compare. Il
 gruppo attivo mostra il modulo corrente; le tendine si chiudono con Esc, con un clic
 esterno e al cambio pagina. Il menu utente contiene La mia attività, Utenti GAIA
