@@ -8,6 +8,7 @@ set -Eeuo pipefail
 
 SOURCE_DIR="${SOURCE_DIR:-/mnt/gaia-backup/gaia/daily-db}"
 LATEST_DIR="${LATEST_DIR:-/mnt/gaia-archive/gaia/latest-db}"
+POSTA_OK="${POSTA_OK:-/mnt/gaia-backup/gaia/posta-nas/ultimo-ok}"
 ALERT_EMAIL="${ALERT_EMAIL:?Impostare ALERT_EMAIL}"
 MAX_AGE_HOURS="${MAX_AGE_HOURS:-36}"
 # Percorso:GiB minimi. Il backup notturno ne richiede 64 sul proprio disco.
@@ -26,6 +27,14 @@ else
   (( age <= MAX_AGE_HOURS )) || problems+=("L'ultimo backup ha $age ore")
   [[ -f "$SOURCE_DIR/$latest.nas-ok" ]] || problems+=("Copia sul NAS non verificata: $latest")
   [[ -f "$LATEST_DIR/$latest" ]] || problems+=("Copia sull'SSD assente: $latest")
+fi
+if [[ ! -f "$POSTA_OK" ]]; then
+  problems+=("Nessuna copia sul NAS delle email della Posta")
+else
+  age=$(( ($(date +%s) - $(stat -c %Y "$POSTA_OK")) / 3600 ))
+  info+=("Email della Posta sul NAS: $(cat "$POSTA_OK") ($age ore fa)")
+  # La copia parte alle 19: oltre 12 ore vuol dire che quella di stasera manca.
+  (( age <= 12 )) || problems+=("La copia delle email della Posta ha $age ore")
 fi
 for disk in $DISKS; do
   path="${disk%:*}"

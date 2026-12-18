@@ -6,6 +6,10 @@
 #   per settimana fino a NAS_MAX_DAYS giorni.
 # Un dump lascia il disco di backup solo dopo aver riletto la copia dal NAS e
 # confrontato lo SHA-256. Se l'ultimo backup e vecchio non si elimina nulla.
+#
+# Copia anche gli originali del modulo Posta, che non sono nel dump: ogni sera un
+# archivio tar con i soli file nuovi (sono immutabili), in "posta" sul NAS, senza
+# retention. Per il ripristino si estraggono tutti i tar nella stessa cartella.
 set -Eeuo pipefail
 umask 077
 
@@ -18,7 +22,8 @@ Uso: move-gaia-backups-to-nas.sh [--apply] [--storico FILE]...
                   I dump storici non vengono mai eliminati dal NAS.
 
 Variabili: SOURCE_DIR, LATEST_DIR, LOCAL_KEEP_COUNT, NAS_SHARE, NAS_DIR,
-NAS_CREDENTIALS, NAS_DAILY_COUNT, NAS_MAX_DAYS, MAX_AGE_HOURS, SMB_PROTECTION.
+NAS_CREDENTIALS, NAS_DAILY_COUNT, NAS_MAX_DAYS, MAX_AGE_HOURS, SMB_PROTECTION,
+POSTA_CONTAINER, POSTA_PATH, POSTA_DIR, POSTA_BATCH_BYTES.
 USAGE
 }
 
@@ -32,6 +37,12 @@ NAS_DAILY_COUNT="${NAS_DAILY_COUNT:-14}"
 NAS_MAX_DAYS="${NAS_MAX_DAYS:-30}"
 MAX_AGE_HOURS="${MAX_AGE_HOURS:-36}"
 SMB_PROTECTION="${SMB_PROTECTION:-encrypt}"
+POSTA_CONTAINER="${POSTA_CONTAINER:-gaia-backend}"
+POSTA_PATH="${POSTA_PATH:-/data/posta}"
+# Elenchi dei file gia copiati e tar temporanei. Ogni tar resta sotto il limite,
+# per non togliere al dump notturno lo spazio sul disco di backup.
+POSTA_DIR="${POSTA_DIR:-/mnt/gaia-backup/gaia/posta-nas}"
+POSTA_BATCH_BYTES="${POSTA_BATCH_BYTES:-5368709120}"
 APPLY=no
 STORICI=()
 
@@ -65,6 +76,13 @@ for file in "${STORICI[@]}"; do
   [[ ! "$(realpath "$file")" -ef "$SOURCE_DIR/$latest" ]] || fail 'Il dump piu recente resta sul server'
 done
 
+posta_files() { # stampa "byte<TAB>percorso" degli originali, in ordine di percorso
+  # Senza il volume montato la cartella sembrerebbe vuota: e un errore.
+  docker exec "$POSTA_CONTAINER" mountpoint -q "$POSTA_PATH" 9>&- || return 1
+  docker exec "$POSTA_CONTAINER" find "$POSTA_PATH" -type f -name '*.eml.gz' -printf '%s\t%P\n' 9>&- \
+    | LC_ALL=C sort -t $'\t' -k 2
+}
+
 if [[ "$APPLY" != yes ]]; then
   for name in "${dumps[@]}"; do
     [[ -f "$SOURCE_DIR/$name.nas-ok" ]] || log "DRY-RUN copia sul NAS: $name"
@@ -72,6 +90,8 @@ if [[ "$APPLY" != yes ]]; then
   for name in "${expired_local[@]}"; do log "DRY-RUN togli dal disco di backup: $name"; done
   log "DRY-RUN ultimo backup in $LATEST_DIR: $latest"
   for file in "${STORICI[@]}"; do log "DRY-RUN sposta in storici: $file"; done
+  posta_total="$(posta_files | wc -l)" || fail "Archivio Posta non leggibile in $POSTA_CONTAINER"
+  log "DRY-RUN originali della Posta presenti: $posta_total (si copiano solo i nuovi)"
   exit 0
 fi
 
@@ -91,7 +111,7 @@ nas() { # nas CARTELLA COMANDI
 nas_names() { # stampa i nomi dei file regolari presenti in una cartella
   local listing
   listing="$(nas "$1" 'recurse OFF; ls' 2>&1)" || { printf '%s\n' "$listing" >&2; return 1; }
-  awk '$1 ~ /\.(dump|sha256|partial)$/ {print $1}' <<<"$listing"
+  awk '$1 ~ /\.(dump|tar|sha256|partial)$/ {print $1}' <<<"$listing"
 }
 
 nas_hash() { nas "$1" "get \"$2\" -" 2>/dev/null | sha256sum | cut -d ' ' -f 1; }
@@ -124,8 +144,47 @@ publish() { # publish FILE CARTELLA_NAS [NOME]: copia verificata, senza sovrascr
   log "VERIFIED $name"
 }
 
+copy_posta() { # copia sul NAS gli originali della Posta non ancora salvati
+  local work on_nas list name stamp part=0 count=0
+  mkdir -p -- "$POSTA_DIR" || return 1
+  rm -f -- "$POSTA_DIR"/posta-*.tar "$POSTA_DIR"/posta-*.tar.sha256 "$POSTA_DIR"/posta-*.list.partial
+  work="$(mktemp -d "$POSTA_DIR/.lavoro.XXXXXX")" || return 1
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$work'" EXIT
+  posta_files > "$work/all" || { log "ERROR: archivio Posta non leggibile in $POSTA_CONTAINER" >&2; return 1; }
+  on_nas="$(nas_names "$NAS_DIR/posta")" || return 1
+  # Vale solo l'elenco di un tar ancora presente sul NAS: se sparisce si ricopia.
+  for list in "$POSTA_DIR"/posta-*.list; do
+    [[ -f "$list" ]] || continue
+    name="$(basename "$list" .list).tar"
+    if grep -Fxq -- "$name" <<<"$on_nas"; then cat -- "$list"; else log "ATTENZIONE: $name assente dal NAS, si ricopia" >&2; fi
+  done > "$work/saved" || return 1
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  awk -F '\t' -v max="$POSTA_BATCH_BYTES" -v out="$work/new" '
+    FILENAME == ARGV[1] { saved[$1] = 1; next }
+    $2 in saved { next }
+    { if (part == 0 || (size > 0 && size + $1 > max)) { part++; size = 0 }
+      size += $1; printf "%s\n", $2 > sprintf("%s-%04d", out, part) }
+  ' "$work/saved" "$work/all" || return 1
+  for list in "$work"/new-*; do
+    [[ -f "$list" ]] || continue
+    part=$((part + 1))
+    name="$(printf 'posta-%s-%04d' "$stamp" "$part")"
+    docker exec -i "$POSTA_CONTAINER" tar -C "$POSTA_PATH" -cf - -T - < "$list" > "$POSTA_DIR/$name.tar" 9>&- \
+      || { log "ERROR: archivio Posta non creato: $name" >&2; return 1; }
+    tar -tf "$POSTA_DIR/$name.tar" | cmp -s - "$list" || { log "ERROR: archivio Posta incompleto: $name" >&2; return 1; }
+    publish "$POSTA_DIR/$name.tar" "$NAS_DIR/posta" || return 1
+    cp -- "$list" "$POSTA_DIR/$name.list.partial" || return 1
+    mv -- "$POSTA_DIR/$name.list.partial" "$POSTA_DIR/$name.list" || return 1
+    rm -f -- "$POSTA_DIR/$name.tar"
+    count=$((count + $(wc -l < "$list")))
+  done
+  printf '%s\n' "$(wc -l < "$work/all")" > "$POSTA_DIR/ultimo-ok" || return 1
+  log "POSTA copiati $count originali nuovi, $(cat "$POSTA_DIR/ultimo-ok") presenti in GAIA"
+}
+
 nas "$NAS_DIR" 'ls' >/dev/null 2>&1 || fail "Cartella NAS non raggiungibile: $NAS_DIR"
-for sub in daily-db storici; do
+for sub in daily-db storici posta; do
   nas "$NAS_DIR/$sub" 'ls' >/dev/null 2>&1 || nas "$NAS_DIR" "mkdir \"$sub\"" >/dev/null \
     || fail "Impossibile creare $sub sul NAS"
 done
@@ -170,6 +229,10 @@ for file in "${STORICI[@]}"; do
     errors=$((errors + 1))
   fi
 done
+# Un problema con la Posta non ferma la retention dei dump, ma lo script esce in errore.
+posta_failed=no
+copy_posta || posta_failed=yes
+
 (( errors == 0 )) || fail "$errors operazioni non riuscite: nessuna retention eseguita"
 
 age_hours=$(( ($(date +%s) - $(stat -c %Y "$SOURCE_DIR/$latest")) / 3600 ))
@@ -196,4 +259,5 @@ for name in "${older[@]}"; do
   nas "$NAS_DIR/daily-db" "del \"$name\"; del \"$name.sha256\"" >/dev/null || fail "Retention NAS fallita: $name"
   log "RETENTION rimosso dal NAS: $name"
 done
+[[ "$posta_failed" == no ]] || fail "Copia della Posta non riuscita; dump a posto: $latest"
 log "SUCCESS ultimo backup $latest"
