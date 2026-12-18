@@ -83,9 +83,10 @@ class PosteDispatchItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    # Exactly one source: a Ruolo reminder or a scarichi notice.
+    # Exactly one source: a Ruolo reminder, a scarichi notice or a survey contact.
     batch_item_id: UUID | None
     scarichi_notice_id: UUID | None = None
+    riordino_contact_id: UUID | None = None
     notice_number: str
     shipment_name: str
     status: str

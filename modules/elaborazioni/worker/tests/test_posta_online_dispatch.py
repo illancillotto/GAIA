@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -58,7 +59,7 @@ class Locator:
             self.page.log.append(
                 (action, self.selector, *[arg for arg in args if not isinstance(arg, int)])
             )
-            if action == "press_sequentially" and self.selector == "#raccomandataarlocalita":
+            if action == "press_sequentially" and self.selector.endswith("localita"):
                 self.page.locators["ul.ui-autocomplete:visible li"] = {
                     "texts": self.page.city_options
                 }
@@ -576,3 +577,83 @@ def test_a_missing_navigation_after_continua_is_uncertain():
 
     with pytest.raises(dispatch.DraftSubmitUncertain, match="no navigation"):
         run(portal.create_draft(_item(), b"%PDF", before_submit))
+
+
+def test_the_archive_rows_stay_available_for_the_letters():
+    from tests.test_posta_online_dispatch_portal import ARCHIVE_PAGE
+
+    portal = dispatch.PostaOnlineDispatchPortal(Client(Page([ARCHIVE_PAGE]), next_pages=0))
+    assert portal.archived == {}
+    run(portal.archive_index())
+    assert portal.archived["11280322"].name == "GAIA 020217801062586"
+
+
+LETTER_LINK = "a[onclick*=\"registraForm('posta4')\"]"
+
+
+def _letter(mode="directory", product="lettera_online"):
+    return replace(_item(mode), shipment_name="GAIA RIORDINO 0A1B2C3D4E5F", product=product)
+
+
+def _letter_page(**locators):
+    return _form_page(
+        **({"#posta4Summary": {"text": "1"}, "#posta4provincia": {"value": "OR"}} | locators)
+    )
+
+
+async def _never_submitted():
+    pytest.fail("CONTINUA must not be reached")
+
+
+def test_a_letter_uses_its_own_panel_without_the_registered_mail_switch():
+    page, submitted = _letter_page(), []
+
+    async def before_submit():
+        submitted.append(True)
+
+    run(dispatch.PostaOnlineDispatchPortal(Client(page)).create_draft(_letter(), b"%PDF", before_submit))
+    touched = [entry[:2] for entry in page.log]
+    assert ("click", LETTER_LINK) in touched and ("click", "#posta4_add_dest_button") in touched
+    assert ("fill", "#posta4nome", "ROSSI MARIO") in page.log
+    assert ("fill", "input[name=nomeInvio]", "GAIA RIORDINO 0A1B2C3D4E5F") in page.log
+    assert not any("raccomandata" in entry[1] or entry[1] == "#swlabel" for entry in page.log)
+    # Colour, duplex and address book keep the defaults of the portal.
+    assert not any(word in entry[1] for entry in page.log for word in ("Rubrica", "colore", "retro"))
+    assert touched.count(("click", "#continua")) == 1 and submitted == [True]
+
+
+def test_a_letter_accepts_a_manual_address():
+    page = _letter_page(**{"#posta4indirizzo": {"visible": False}})
+
+    async def before_submit():
+        return None
+
+    portal = dispatch.PostaOnlineDispatchPortal(Client(page))
+    run(portal.create_draft(_letter("manual"), b"%PDF", before_submit))
+    assert ("press_sequentially", "#posta4localita", "ORISTANO") in page.log
+    assert ("fill", "#posta4indirizzoautocomplete", "VIA CAGLIARI 170") in page.log
+    assert ("select_option", "#posta4cap", "09170") in page.log
+
+
+@pytest.mark.parametrize(
+    "locators,message",
+    [
+        ({"#posta4nome": {"visible": False}}, "Lettera Online non attivato"),
+        ({"#posta4Summary": {"text": ""}}, "attesi 1"),
+    ],
+)
+def test_letter_form_problems_stop_before_continua(locators, message):
+    page = _letter_page(**locators)
+    portal = dispatch.PostaOnlineDispatchPortal(Client(page))
+    with pytest.raises(dispatch.DraftNotSubmitted, match=message):
+        run(portal.create_draft(_letter(), b"%PDF", _never_submitted))
+    assert ("click", "#continua") not in [entry[:2] for entry in page.log]
+
+
+@pytest.mark.parametrize("product", ["telegramma", None])
+def test_an_unknown_product_never_opens_the_form(product):
+    page = _letter_page()
+    portal = dispatch.PostaOnlineDispatchPortal(Client(page))
+    with pytest.raises(dispatch.DraftNotSubmitted, match="sconosciuto"):
+        run(portal.create_draft(_letter(product=product), b"%PDF", _never_submitted))
+    assert page.log == []

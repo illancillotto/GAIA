@@ -2,12 +2,13 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_module, require_section
 from app.core.database import get_db
 from app.models.application_user import ApplicationUser
+from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem
 from app.modules.ruolo.poste_dispatch_schemas import (
     PosteDispatchAccountChoice,
     PosteDispatchAccountOut,
@@ -27,13 +28,34 @@ from app.modules.ruolo.services import poste_dispatch_final_check as final_check
 from app.modules.ruolo.services import poste_dispatch_views as views
 from app.modules.ruolo.services.poste_dispatch_duplicates import duplicate_report
 from app.modules.ruolo.services.poste_dispatch_final_report import check_report
-from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict, DispatchNotFound
+from app.modules.ruolo.services.poste_dispatch_state import (
+    DispatchConflict,
+    DispatchNotFound,
+    survey_lot_ids,
+)
 
 MANAGE = "ruolo.tributi.manage_status"
+
+
+def ruolo_lots_only(request: Request, db: Session = Depends(get_db)) -> None:
+    """The survey letters are read and commanded from Riordino, with its own permissions."""
+    lot_id = request.path_params.get("lot_id", "")
+    try:
+        lot = UUID(lot_id)
+    except ValueError:
+        return  # No lot in the path, or an invalid id that the route itself refuses.
+    if db.scalar(survey_lot_ids().where(PosteDispatchItem.lot_id == lot).limit(1)) is not None:
+        raise HTTPException(404, detail="Lotto Poste non trovato")
+
+
 router = APIRouter(
     prefix="/tributi/poste-dispatch",
     tags=["ruolo-tributi"],
-    dependencies=[Depends(require_module("ruolo")), Depends(require_section("ruolo.tributi.view"))],
+    dependencies=[
+        Depends(require_module("ruolo")),
+        Depends(require_section("ruolo.tributi.view")),
+        Depends(ruolo_lots_only),
+    ],
 )
 
 
@@ -189,6 +211,10 @@ def cancel_item(
 @router.get("/lots/{lot_id}/items/{item_id}/document")
 def item_document(lot_id: UUID, item_id: UUID, db: Session = Depends(get_db)):
     content = views.item_document(db, lot_id, item_id)
+    return document_response(item_id, content)
+
+
+def document_response(item_id: UUID, content: bytes | None) -> Response:
     if content is None:
         raise HTTPException(404, detail="PDF non più conservato: avviso spedito o annullato")
     return Response(

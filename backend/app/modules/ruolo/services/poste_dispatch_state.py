@@ -9,12 +9,15 @@ from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
 from app.models.posta_online import PostaOnlineRegisteredMailSyncJob
+from app.modules.riordino.models import RiordinoSurveyContact
 from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchEvent,
     PosteDispatchItem,
     PosteDispatchLot,
 )
 
+RACCOMANDATA_AR = "raccomandata_ar_online"
+LETTERA_ONLINE = "lettera_online"
 DRAFT_STATUSES = {
     "draft_creating",
     "draft_created",
@@ -38,6 +41,21 @@ def get_lot(db: Session, lot_id: UUID, *, lock: bool = False) -> PosteDispatchLo
     if lot is None:
         raise DispatchNotFound("Lotto Poste non trovato")
     return lot
+
+
+def lot_product(lot: PosteDispatchLot) -> str:
+    """The Poste service of the lot; lots older than the choice are registered mail."""
+    return (lot.postal_options or {}).get("product", RACCOMANDATA_AR)
+
+
+def survey_lot_ids(survey_id: UUID | None = None):
+    """Lots of the Riordino letters, of one survey or of all of them."""
+    query = select(PosteDispatchItem.lot_id).where(PosteDispatchItem.riordino_contact_id.is_not(None))
+    if survey_id is None:
+        return query
+    return query.join(
+        RiordinoSurveyContact, RiordinoSurveyContact.id == PosteDispatchItem.riordino_contact_id
+    ).where(RiordinoSurveyContact.survey_id == survey_id)
 
 
 def get_item(db: Session, lot_id: UUID, item_id: UUID) -> PosteDispatchItem:
@@ -75,11 +93,18 @@ def transition(db: Session, item: PosteDispatchItem, status: str, kind: str, **v
     record_event(db, None, item, kind, from_status=before, to_status=status, **values)
 
 
+def _document_key(item: PosteDispatchItem) -> str:
+    """Key of a document outside the reminders; 40 characters at most, as the column."""
+    if item.riordino_contact_id is not None:
+        return f"contact:{item.riordino_contact_id.hex}"
+    return f"scarichi:{item.notice_number}"
+
+
 def source_key(item: PosteDispatchItem) -> str:
-    """Global reservation of the source: one active shipment per reminder or scarichi notice."""
+    """Global reservation of the source: one active shipment per reminder, notice or contact."""
     if item.batch_item_id is not None:
         return str(item.batch_item_id)
-    return f"scarichi:{item.notice_number}"
+    return _document_key(item)
 
 
 def attach_artifact(item: PosteDispatchItem, artifact: bytes) -> None:

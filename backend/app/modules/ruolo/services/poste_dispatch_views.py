@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.ruolo.poste_dispatch_models import (
@@ -20,7 +20,7 @@ from app.modules.ruolo.poste_dispatch_schemas import (
     PosteDispatchLotSummary,
 )
 from app.modules.ruolo.services.poste_dispatch import active_job
-from app.modules.ruolo.services.poste_dispatch_state import get_lot
+from app.modules.ruolo.services.poste_dispatch_state import get_lot, survey_lot_ids
 
 DRAFT_LIFETIME = timedelta(days=7)
 _LIVE_DRAFTS = ("draft_created", "draft_priced")
@@ -62,12 +62,9 @@ def _summary(lot: PosteDispatchLot, counts: dict, prices: dict) -> dict:
     }
 
 
-def list_lots(
-    db: Session, *, page: int, page_size: int, credential_id: int | None = None
+def _lot_page(
+    db: Session, query: Select, *, page: int, page_size: int
 ) -> tuple[list[PosteDispatchLotSummary], int]:
-    query = select(PosteDispatchLot)
-    if credential_id is not None:
-        query = query.where(PosteDispatchLot.credential_id == credential_id)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     lots = list(
         db.scalars(
@@ -79,6 +76,23 @@ def list_lots(
     )
     counts, prices = _counts(db, [lot.id for lot in lots])
     return [PosteDispatchLotSummary(**_summary(lot, counts, prices)) for lot in lots], total
+
+
+def list_lots(
+    db: Session, *, page: int, page_size: int, credential_id: int | None = None
+) -> tuple[list[PosteDispatchLotSummary], int]:
+    """Lots of the Ruolo; the letters of the Riordino surveys are listed by their own office."""
+    query = select(PosteDispatchLot).where(PosteDispatchLot.id.not_in(survey_lot_ids()))
+    if credential_id is not None:
+        query = query.where(PosteDispatchLot.credential_id == credential_id)
+    return _lot_page(db, query, page=page, page_size=page_size)
+
+
+def list_survey_lots(
+    db: Session, survey_id: UUID, *, page: int, page_size: int
+) -> tuple[list[PosteDispatchLotSummary], int]:
+    query = select(PosteDispatchLot).where(PosteDispatchLot.id.in_(survey_lot_ids(survey_id)))
+    return _lot_page(db, query, page=page, page_size=page_size)
 
 
 def lot_detail(db: Session, lot_id: UUID) -> PosteDispatchLotDetail:

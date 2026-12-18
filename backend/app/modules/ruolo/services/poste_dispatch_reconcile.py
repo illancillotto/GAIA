@@ -78,12 +78,20 @@ def link_register(
     return None
 
 
-def record_sent(
-    db: Session, item_id: UUID, *, job_id: int, id_invio: str, detail_html: str
-) -> None:
+def _registered_item(db: Session, item_id: UUID) -> PosteDispatchItem:
+    """The locked item, refused when it is a Lettera Online: that is never registered mail."""
     item = db.scalar(
         select(PosteDispatchItem).where(PosteDispatchItem.id == item_id).with_for_update()
     )
+    if item.riordino_contact_id is not None:
+        raise DispatchConflict("Lettera Online: non è una raccomandata da importare")
+    return item
+
+
+def record_sent(
+    db: Session, item_id: UUID, *, job_id: int, id_invio: str, detail_html: str
+) -> None:
+    item = _registered_item(db, item_id)
     actor_id = checked_job(db, item.lot_id, job_id).requested_by_user_id
     if actor_id is None:
         raise DispatchConflict("Operatore GAIA della verifica Poste non disponibile")

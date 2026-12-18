@@ -18,15 +18,17 @@ assert targets <= set(tables), targets - set(tables)
 engine = create_engine("sqlite://")
 PosteDispatchItem.__table__.create(engine)
 with Session(engine) as db:
-    item = PosteDispatchItem(
-        lot_id=uuid4(), scarichi_notice_id=uuid4(), notice_number="1", shipment_name="GAIA 1",
-        status="address_pending", recipient={}, artifact_sha256="x", artifact_size=1,
-    )
-    db.add(item)
-    db.commit()
-    item.status = "address_ok"
-    db.commit()
-    print(item.status)
+    for source in ("batch_item_id", "scarichi_notice_id", "riordino_contact_id"):
+        item = PosteDispatchItem(
+            lot_id=uuid4(), notice_number="1", shipment_name="GAIA 1",
+            status="address_pending", recipient={}, artifact_sha256="x", artifact_size=1,
+            **{source: uuid4()},
+        )
+        db.add(item)
+        db.commit()
+        item.status = "address_ok"
+        db.commit()
+        print(source, item.status)
 """
 
 
@@ -44,4 +46,7 @@ def test_worker_imports_are_enough_to_write_an_item():
         [sys.executable, "-c", WORKER_WRITE], env=env, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    assert done.stdout.strip().endswith("address_ok")
+    assert done.stdout.split()[-6:] == [
+        "batch_item_id", "address_ok", "scarichi_notice_id", "address_ok",
+        "riordino_contact_id", "address_ok",
+    ]  # fmt: skip

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 
 from posta_online_dispatch_portal import (
     PHASE_POSTS,
+    ArchiveRow,
     allows_request,
     dwr_calls,
+    parse_archive_date,
     parse_archive_rows,
     parse_draft_rows,
     parse_price,
@@ -128,10 +131,20 @@ def test_real_draft_page_is_parsed():
     assert parse_draft_rows("<html>login</html>") == []
 
 
+# 07:56 of the Italian summer time.
+ARCHIVED_AT = datetime(2025, 4, 4, 5, 56, tzinfo=UTC)
+ARCHIVED = ArchiveRow("11280322", "GAIA 020217801062586", ARCHIVED_AT, Decimal("5.37"))
+
+
 def test_archive_rows_and_prices_are_parsed():
-    assert parse_archive_rows(ARCHIVE_PAGE) == [("11280322", "GAIA 020217801062586")]
+    assert parse_archive_rows(ARCHIVE_PAGE) == [ARCHIVED]
     assert parse_price("€ 1.234,50") == Decimal("1234.50")
     assert parse_price("in lavorazione") is None
+
+
+def test_archive_dates_are_italian_wall_clock():
+    assert parse_archive_date("18/12/2026 12:00") == datetime(2026, 12, 18, 11, tzinfo=UTC)
+    assert parse_archive_date("in lavorazione") is None
 
 
 def test_pending_upload_without_numeric_id_is_preserved():

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.application_user import ApplicationUser
 from app.models.posta_online import PostaOnlineCredential, PostaOnlineRegisteredMailSyncJob
 from app.models.section_permission import RoleSectionPermission, Section, UserSectionPermission
+from app.modules.riordino.models import RiordinoSurvey, RiordinoSurveyContact
 from app.modules.ruolo.models import (
     RuoloTributiNoticeNumber,
     RuoloTributiPayment,
@@ -43,6 +44,8 @@ MODELS = (
     RuoloTributiNoticeNumber,
     RuoloTributiReminderBatchItem,
     ScarichiNotice,
+    RiordinoSurvey,
+    RiordinoSurveyContact,
     PostaOnlineCredential,
     PostaOnlineRegisteredMailSyncJob,
     PosteDispatchLot,

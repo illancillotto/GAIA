@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }));
 
 const ALL_SECTIONS = [
-  "accessi.users", "organigramma.read", "organigramma.manage", "riordino.raccomandate", "riordino.config",
+  "accessi.users", "organigramma.read", "organigramma.manage", "riordino.indagini", "riordino.raccomandate", "riordino.config",
   "ruolo.dashboard", "ruolo.avvisi", "ruolo.import", "ruolo.stats", "ruolo.tributi.view", "ruolo.scarichi.view", "utenze.subjects",
 ];
 

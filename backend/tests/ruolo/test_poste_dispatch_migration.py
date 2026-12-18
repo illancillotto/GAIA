@@ -4,8 +4,9 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.util import load_python_file
-from sqlalchemy import inspect
+from sqlalchemy import Column, Table, Uuid, inspect
 
+from app.modules.riordino import models as riordino
 from app.modules.ruolo.poste_dispatch_models import (
     PosteDispatchEvent,
     PosteDispatchItem,
@@ -15,6 +16,23 @@ from app.modules.ruolo.poste_dispatch_models import (
 from .poste_dispatch_fixtures import dispatch_engine, dispatch_metadata
 
 MODELS = (PosteDispatchEvent, PosteDispatchItem, PosteDispatchLot)
+SURVEY_MODELS = (
+    riordino.RiordinoSurveyDeclaration,
+    riordino.RiordinoSurveyContactParcel,
+    riordino.RiordinoSurveyContact,
+    riordino.RiordinoSurveyParcel,
+    riordino.RiordinoSurvey,
+)
+
+
+def _survey_metadata():
+    """The outbox schema with all the survey tables, which the last migration creates."""
+    metadata = dispatch_metadata()
+    Table("cat_particelle", metadata, Column("id", Uuid, primary_key=True))
+    for model in SURVEY_MODELS:
+        if model.__tablename__ not in metadata.tables:
+            model.__table__.to_metadata(metadata)
+    return metadata
 
 
 def test_outbox_migration_matches_models_and_roundtrips():
@@ -30,17 +48,22 @@ def test_outbox_migration_matches_models_and_roundtrips():
         str(Path(__file__).parents[2] / "alembic" / "versions"),
         "20261209_1300_poste_scarichi_source.py",
     )
-    engine = dispatch_engine()
+    survey = load_python_file(
+        str(Path(__file__).parents[2] / "alembic" / "versions"),
+        "20261218_1200_riordino_survey.py",
+    )
+    engine, metadata = dispatch_engine(), _survey_metadata()
     with engine.begin() as connection:
-        for model in MODELS:
-            model.__table__.drop(connection)
+        for model in (*MODELS, *SURVEY_MODELS):
+            model.__table__.drop(connection, checkfirst=True)
+        metadata.tables["cat_particelle"].create(connection)
         with Operations.context(MigrationContext.configure(connection)):
             migration.upgrade()
             accounts.upgrade()
             scarichi.upgrade()
-            assert (
-                compare_metadata(MigrationContext.configure(connection), dispatch_metadata()) == []
-            )
+            survey.upgrade()
+            assert compare_metadata(MigrationContext.configure(connection), metadata) == []
+            survey.downgrade()
             scarichi.downgrade()
             accounts.downgrade()
             migration.downgrade()

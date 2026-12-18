@@ -29,6 +29,7 @@ from app.core.database import Base
 # points to in turn, must be known here, or the first write fails for every item, the
 # Ruolo reminders included.
 from app.modules.communications import models as _communications  # noqa: F401 - registers tables
+from app.modules.riordino import models as _riordino  # noqa: F401 - registers tables
 from app.modules.ruolo import notice_register_models as _register  # noqa: F401 - registers tables
 from app.modules.ruolo.scarichi import models as _scarichi  # noqa: F401 - registers tables
 
@@ -60,7 +61,9 @@ class PosteDispatchItem(Base):
         UniqueConstraint("active_key", name="uq_poste_dispatch_item_active_key"),
         UniqueConstraint("active_source_key", name="uq_poste_dispatch_item_active_source"),
         CheckConstraint(
-            "(batch_item_id IS NULL) <> (scarichi_notice_id IS NULL)",
+            "(CASE WHEN batch_item_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN scarichi_notice_id IS NULL THEN 0 ELSE 1 END)"
+            " + (CASE WHEN riordino_contact_id IS NULL THEN 0 ELSE 1 END) = 1",
             name="ck_poste_dispatch_item_one_source",
         ),
     )
@@ -69,7 +72,7 @@ class PosteDispatchItem(Base):
     lot_id: Mapped[UUID] = mapped_column(
         ForeignKey("ruolo_poste_dispatch_lots.id", ondelete="RESTRICT"), index=True
     )
-    # Exactly one source: a Ruolo reminder batch item or a scarichi notice.
+    # Exactly one source: a Ruolo reminder batch item, a scarichi notice or a survey contact.
     batch_item_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("ruolo_tributi_reminder_batch_items.id", ondelete="RESTRICT"),
         index=True,
@@ -80,6 +83,15 @@ class PosteDispatchItem(Base):
             "ruolo_scarichi_notices.id",
             ondelete="RESTRICT",
             name="fk_poste_dispatch_item_scarichi_notice",
+        ),
+        index=True,
+        nullable=True,
+    )
+    riordino_contact_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "riordino_survey_contacts.id",
+            ondelete="RESTRICT",
+            name="fk_poste_dispatch_item_riordino_contact",
         ),
         index=True,
         nullable=True,
