@@ -1,11 +1,13 @@
 # Guida utente GIS e QGIS
 
 **GAIA · Consorzio di Bonifica dell'Oristanese**<br>
-Versione 1.3 · 17 dicembre 2026
+Versione 1.4 · 18 dicembre 2026
 
 Questa guida accompagna l'operatore nella consultazione delle mappe GAIA e
 nell'apertura del progetto QGIS. Le funzioni di amministrazione, import e
 pubblicazione sono riservate agli utenti tecnici.
+
+Le immagini usano dati di esempio: nomi e numeri non sono reali.
 
 ## 1. Prima di iniziare
 
@@ -13,7 +15,7 @@ Servono un account GAIA attivo, il modulo **GIS** abilitato e un browser aggiorn
 
 ![Accesso GAIA](assets/gis-guida-utente/00-gaia-login.png)
 
-Apri `http://gaia.lan:8080` (o l'indirizzo comunicato dall'amministratore), inserisci username e password e seleziona **Accedi alla piattaforma**. Dopo l'accesso, nella barra superiore deve comparire **GIS Platform**.
+Apri `https://gaia.lan` (o l'indirizzo comunicato dall'amministratore), inserisci username e password e seleziona **Accedi alla piattaforma**. Dopo l'accesso, nel menu in alto **Territorio** deve comparire **GIS Platform**.
 
 ## 2. Catalogo delle mappe
 
@@ -21,7 +23,7 @@ Dal menu **GIS Platform → Catalogo mappe** si apre il catalogo centrale.
 
 ![Catalogo GIS](assets/gis-guida-utente/02-gaia-catalogo.png)
 
-Alcune immagini di questa guida mostrano l'aspetto precedente delle pagine. Cerca usando una parola comune, per esempio `distretti`, `particelle` o `condotte`, oppure filtra per **Catasto**, **Rete** o **Riordino**.
+Scrivi nella casella **Quale mappa cerchi?** una parola comune, per esempio `distretti`, `particelle` o `condotte`, oppure filtra per **Catasto**, **Rete** o **Riordino**.
 
 ![Ricerca nel catalogo](assets/gis-guida-utente/06-gaia-ricerca.png)
 
@@ -65,7 +67,7 @@ Seleziona una particella per aprire il dettaglio e, quando abilitato, la scheda 
 
 In orizzontale la scheda si apre sul lato destro. Per usare tutta l’area dello schermo premi **Schermo intero**. Il pulsante **Chiudi** riporta alla vista normale.
 
-![Pannello della mappa (aspetto precedente)](assets/gis-guida-utente/16-gaia-console.png)
+![Pannello «Cosa vedere»](assets/gis-guida-utente/16-gaia-console.png)
 
 **Misure** calcola distanze e aree a scopo operativo. **Stampa** prepara una stampa della vista corrente. Le misure e la scheda territoriale sono strumenti di consultazione e non sostituiscono un rilievo o una certificazione.
 
@@ -147,6 +149,8 @@ Chiedi all'ufficio IT di abilitarti alle mappe.
 
 **Devo dare le mappe a un collega (solo amministratori)**<br>
 Apri **GIS → Chi vede le mappe**, clicca la persona e metti la spunta alle mappe. Accanto a ogni nome vedi quante mappe ha già. Si salva da solo. La stessa pagina è nella scheda **Mappe** in **Utenti GAIA**.
+
+![Chi vede le mappe](assets/gis-guida-utente/17-gaia-chi-vede-le-mappe.png)
 
 **Una condotta non appare**<br>
 Verifica che il dato sia stato approvato e pubblicato. I file NAS non sono automaticamente dati ufficiali GAIA.
