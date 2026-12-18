@@ -5,9 +5,18 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.modules.presenze.models import PresenzeDailyRecord
+from app.modules.presenze.services.parser import detail_payload_cache
 
 
 def build_presenze_record_items(
+    db: Session, *, month: str, records: list[PresenzeDailyRecord]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    # The month build reads each INAZ detail dozens of times: parse it once per record.
+    with detail_payload_cache():
+        return _build_presenze_record_items(db, month=month, records=records)
+
+
+def _build_presenze_record_items(
     db: Session, *, month: str, records: list[PresenzeDailyRecord]
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     from app.services import gate_mobile_sync as sync
