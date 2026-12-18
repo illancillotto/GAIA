@@ -148,7 +148,7 @@ def _require_complete_import(job: PresenzeSyncJob, employee_code: str) -> None:
 def _scoped_snapshots(
     db: Session, collaborator: PresenzeCollaborator, month: str
 ) -> tuple[dict, dict]:
-    from app.modules.presenze.services.gate_mobile_record_items import build_presenze_record_items
+    from app.modules.presenze.services.gate_employment_records import build_employment_record_items
     from app.services.gate_mobile_sync import (
         EXPORT_RULES_VERSION,
         RULES_VERSION,
@@ -165,7 +165,7 @@ def _scoped_snapshots(
         )
         .order_by(PresenzeDailyRecord.work_date)
     ).all()
-    items, analyses = build_presenze_record_items(db, month=month, records=records)
+    items, analyses = build_employment_record_items(db, month=month, records=records)
     metadata = {
         "schema_version": 1,
         "source": "gaia",

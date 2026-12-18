@@ -25,6 +25,7 @@ from app.modules.operazioni.schemas.operators import GateMobileConsoleUpdateRequ
 from app.modules.organigramma.models.org_assignment import OrgAssignment
 from app.modules.organigramma.models.org_unit import OrgUnit
 from app.modules.presenze.employment_models import PresenzeEmploymentPeriod
+from app.modules.presenze.ended_employment_models import PresenzeEndedEmployment
 from app.modules.presenze.models import (
     OrganizationTeam,
     OrganizationTeamMembership,
@@ -2812,6 +2813,7 @@ def _build_session() -> Session:
             PresenzeShiftAssignment.__table__,
             PresenzePersonnelProfile.__table__,
             PresenzeEmploymentPeriod.__table__,
+            PresenzeEndedEmployment.__table__,
             PresenzePreviousEmployment.__table__,
             OrgUnit.__table__,
             OrgAssignment.__table__,

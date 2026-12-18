@@ -13,6 +13,7 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.presenze.ended_employment_models import PresenzeEndedEmployment
 from app.modules.presenze.models import PresenzeCollaborator
 from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
 
@@ -69,3 +70,28 @@ def test_migration_constraints_and_safe_rollback(operations_engine):
     run(migration.downgrade)
     run(migration.downgrade)
     assert "presenze_previous_employments" not in inspect(operations_engine).get_table_names()
+
+
+def test_ended_employments_migration_follows_the_collaborator(operations_engine):
+    migration = load_python_file(
+        str(Path(__file__).parents[1] / "alembic/versions"),
+        "20261218_0900_presenze_ended_employments.py",
+    )
+
+    def run(step):
+        with operations_engine.begin() as conn:
+            with Operations.context(MigrationContext.configure(conn)):
+                step()
+
+    run(migration.upgrade)
+    with Session(operations_engine) as db:
+        person = PresenzeCollaborator(employee_code="synthetic-ended", name="Synthetic")
+        db.add(person)
+        db.flush()
+        db.add(PresenzeEndedEmployment(collaborator_id=person.id, ended_on=date(2026, 11, 30)))
+        db.commit()
+        db.delete(person)
+        db.commit()
+        assert db.query(PresenzeEndedEmployment).count() == 0
+    run(migration.downgrade)
+    assert "presenze_ended_employments" not in inspect(operations_engine).get_table_names()

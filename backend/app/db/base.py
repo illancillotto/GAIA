@@ -69,6 +69,7 @@ from app.modules.dotazioni.models import DotazioneAsset, DotazioneCustody, Dotaz
 from app.modules.posta.models import PostaMailbox, PostaMessage
 from app.modules.elaborazioni.telemetry_models import SisterPortalEvent
 from app.modules.presenze.inaz_hr_models import InazHrCredential
+from app.modules.presenze.ended_employment_models import PresenzeEndedEmployment
 from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
 from app.modules.presenze.team_organization_models import PresenzeTeamOrganization
 from app.modules.presenze.mapping_audit import PresenzeCollaboratorMappingAudit

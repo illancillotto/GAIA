@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.presenze.models import PresenzeCollaborator, PresenzeEventSummary
+from app.modules.presenze.services.ended_employments import employed_on
 from app.modules.presenze.services.parser import duration_to_minutes
 
 EVENT_VALUE_KEYS = (
@@ -161,7 +162,7 @@ def load_export_records(
     if employee_codes:
         stmt = stmt.where(PresenzeCollaborator.employee_code.in_(employee_codes))
     if active_only:
-        stmt = stmt.where(PresenzeCollaborator.is_active.is_(True))
+        stmt = stmt.where(employed_on(PresenzeEventSummary.period_start))
     stmt = stmt.order_by(
         PresenzeCollaborator.employee_code.asc(),
         PresenzeEventSummary.period_start.asc(),

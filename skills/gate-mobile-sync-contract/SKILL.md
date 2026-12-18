@@ -120,3 +120,8 @@ giornate dopo la fine non sono inviate. Nell'organico HR il campo facoltativo
 `precedente` (azienda, matricola) sta sulla matricola attuale. Lo schema GATE
 dell'organico rifiuta i campi sconosciuti: rilasciare prima GATE, poi GAIA.
 Ore, giorni e buoni restano separati per matricola.
+
+Chi cessa senza essere riassunto segue la stessa regola con la data di fine
+letta da INAZ (`presenze_ended_employments`). Ogni invio di giornaliere verso
+GATE deve passare da `build_employment_record_items`, mai direttamente da
+`build_presenze_record_items`.
