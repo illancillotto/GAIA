@@ -11,9 +11,10 @@ export type PlatformModuleGroup = {
 
 const GROUPS: { key: string; label: string; hrefs: string[] }[] = [
   { key: "territorio", label: "Territorio", hrefs: ["/gis/catalogo", "/catasto", "/riordino"] },
-  { key: "contribuenza", label: "Contribuenza", hrefs: ["/utenze", "/ruolo", "/posta"] },
+  { key: "contribuenza", label: "Contribuenza", hrefs: ["/utenze", "/ruolo"] },
   { key: "persone", label: "Persone e mezzi", hrefs: ["/presenze", "/operazioni", "/dotazioni"] },
   { key: "informatica", label: "Informatica", hrefs: ["/nas-control", "/network", "/inventory", "/elaborazioni"] },
+  { key: "posta", label: "Posta", hrefs: ["/posta"] },
   { key: "wiki", label: "Wiki", hrefs: ["/wiki"] },
 ];
 

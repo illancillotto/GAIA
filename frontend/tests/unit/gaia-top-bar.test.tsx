@@ -126,6 +126,17 @@ describe("GaiaTopBar", () => {
     expect(screen.getByRole("link", { name: "Wiki" })).toHaveAttribute("aria-current", "location");
   });
 
+  test("shows Posta as a direct link only to users with the module", () => {
+    const { unmount } = renderBar("/posta/caselle", buildUser({ enabled_modules: ["ruolo", "utenze", "posta"] }));
+    const posta = screen.getByRole("link", { name: "Posta" });
+    expect(posta).toHaveAttribute("href", "/posta");
+    expect(posta).toHaveAttribute("aria-current", "location");
+    expect(screen.getByRole("button", { name: /Contribuenza/ })).toHaveAttribute("data-active", "false");
+    unmount();
+    renderBar("/");
+    expect(screen.queryByRole("link", { name: "Posta" })).not.toBeInTheDocument();
+  });
+
   test("user menu offers personal area, user management for managers and logout", () => {
     const { onLogout } = renderBar("/me/presenze");
     const trigger = screen.getByRole("button", { name: "Menu utente porcu.test" });
