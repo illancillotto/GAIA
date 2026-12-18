@@ -1,7 +1,6 @@
-"""Holders of a district: same people as the Catasto export, with a fixed number of queries."""
+"""Holders of a district: the people of the accounts, and only the co-owners that are certain."""
 
 import os
-from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -9,7 +8,6 @@ from riordino.survey_dataset import (
     ANNA,
     CLARA,
     COMPANY,
-    EARLIER,
     GIANNI,
     LUCA,
     MARIO,
@@ -22,8 +20,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db.base import Base
-from app.modules.catasto.routes.anagrafica.distretto_routes import _build_distretto_export_results
-from app.modules.catasto.routes.anagrafica.exports import _build_bulk_export_rows
 from app.modules.riordino.services.survey_holders import CHUNK, chunks, load_district
 
 TABLES = [name for name in Base.metadata.tables if name.startswith(("cat_", "ana_"))]
@@ -76,88 +72,87 @@ def db(engine):
         transaction.rollback()
 
 
-def _pairs(parcels):
-    return {
-        (*parcel.key, holder.tax_code)
-        for parcel in parcels
-        for holder in parcel.holders
-        if holder.tax_code
-    }
-
-
-def _exported(db, code="28"):
-    results, _ = _build_distretto_export_results(db, code)
-    rows = _build_bulk_export_rows("COMUNE_FOGLIO_PARTICELLA_INTESTATARI", results)
-    keys = ("comune", "sezione", "foglio", "particella", "sub")
-    return {
-        (*(str(row[key] or "").strip().casefold() for key in keys), row["cf"])
-        for row in rows
-        if row["cf"] not in ("", "UNKNOWN")
-    }
-
-
 def _by_parcel(db):
     return {(row.foglio, row.particella, row.sub): row for row in load_district(db, "28")}
 
 
-def test_people_are_those_of_the_catasto_export(db):
-    district = seed_district(db)
-    extra_cases(db, district)
-    parcels = load_district(db, "28")
-    assert _pairs(parcels) == _exported(db)
-    assert {code for *_, code in _pairs(parcels)} == {MARIO, CLARA, LUCA, COMPANY, ANNA, GIANNI}
+def _codes(parcel):
+    return {holder.tax_code for holder in parcel.holders}
 
 
-def extra_cases(db, district: District) -> None:
-    """Certificates chosen among several, placeholders and accounts beyond the latest 25."""
-    # The usable snapshot wins over a more recent error page; other places do not count.
-    parcel = district.parcel("13", "6")
-    district.occupancy(district.unit(parcel, "A"), "0003", ccs=None)
-    district.certificate("0003", (LUCA, "ALTRO LUOGO"), com="280")
-    district.certificate("0003", parsed_json={"raw_text": "Deadlock", "intestatari": [1]})
-    district.certificate("0003", (GIANNI, "PROVA GIANNI"), ccs=None, collected_at=EARLIER)
-    # Placeholder account number, shared by strangers.
-    district.occupancy(district.unit(parcel, "B"), "01499999")
-    district.certificate("01499999", (CLARA, "BIANCHI CLARA"))
-    # No usable snapshot: the latest one is still read; holders only in its JSON.
-    district.occupancy(district.unit(parcel, "C"), "0004")
-    district.certificate(
-        "0004",
-        parsed_json={
-            "intestatari": [
-                {"codice_fiscale": GIANNI, "denominazione": "PROVA GIANNI", "indirizzo": "VIA J 3"},
-                {"denominazione": "SENZA CODICE"},
-            ]
-        },
-    )
-    district.occupancy(district.unit(parcel, "D"), "0005")
-    district.certificate("0005", (ANNA, "DE MARTIS ANNA"), parsed_json={})
-    district.occupancy(district.unit(parcel, "E"), "0006")
-    # An inactive unit, and an account older than the latest 25.
-    district.unit(parcel, "F", is_active=False)
-    long = district.parcel("14", "7")
-    for year in range(2000, 2026):
-        district.account(long, year, codice_fiscale=ANNA if year == 2000 else MARIO)
-    # A parcel with its own sub uses its accounts, even when units exist for that number.
-    own = district.parcel("11", "4", subalterno="Z")
-    district.account(own, codice_fiscale=MARIO, denominazione="ROSSI MARIO")
-
-
-def test_each_source_fills_the_holder(db):
+def test_each_parcel_has_the_people_of_its_accounts(db):
     seed_district(db)
     parcels = _by_parcel(db)
-    mario, clara = sorted(parcels["8", "1", None].holders, key=lambda row: row.name, reverse=True)
-    assert (mario.tax_code, mario.address, mario.birth_date) == (
-        MARIO, "VIA PROVA 1", date(1980, 1, 1),
-    )  # fmt: skip
-    assert (clara.name, clara.city, clara.subject_id) == ("BIANCHI CLARA", "TERRALBA", None)
-    assert parcels["9", "2", None].holders[0].last_name == "VERDI"
+    assert {key: _codes(parcel) for key, parcel in parcels.items()} == {
+        ("8", "1", None): {MARIO, CLARA},
+        ("9", "2", None): {LUCA},
+        ("10", "3", None): {COMPANY},
+        ("11", "4", "A"): {ANNA, MARIO, None},
+        ("11", "4", "B"): set(),
+        ("12", "5", None): set(),
+    }
+    clara = next(row for row in parcels["8", "1", None].holders if row.tax_code == CLARA)
+    assert (clara.name, clara.address, clara.city) == ("BIANCHI CLARA", "VIA CERTIFICATO 1", "L122")
     assert parcels["10", "3", None].holders[0].name == "AGRICOLA PROVA SRL"
-    assert parcels["11", "4", "A"].holders[0].address == "VIA CERTIFICATO 1"
-    assert parcels["11", "4", "B"].holders == parcels["12", "5", None].holders == []
     assert (parcels["11", "4", "A"].riordino_code, parcels["11", "4", "A"].lotto) == ("R1", "L1")
     assert parcels["8", "1", None].maglia == "M1"
     assert float(parcels["11", "4", "A"].area_sqm) == 500
+
+
+def test_owners_of_somebody_else_are_never_listed(db):
+    """The portal answered with the owners of the request before: wrong people to summon."""
+    district = District(db)
+    parcel = district.parcel("8", "1")
+    district.account(parcel, cco="0008", codice_fiscale=MARIO, denominazione="ROSSI MARIO")
+    district.certificate("0007", (LUCA, "VERDI LUCA"))
+    district.certificate("0008", (LUCA, "VERDI LUCA"))
+    assert _codes(load_district(db, "28")[0]) == {MARIO}
+    # Same number in another municipality or section, or no owner with a code.
+    district.certificate("0008", (MARIO, "ROSSI MARIO"), (ANNA, "ALTRO COMUNE"), com="280")
+    district.certificate("0008", (MARIO, "ROSSI MARIO"), (GIANNI, "ALTRA FRAZIONE"), fra="02")
+    district.certificate("0008", (None, "SENZA CODICE"))
+    assert _codes(load_district(db, "28")[0]) == {MARIO}
+
+
+def test_a_repeated_answer_is_not_trusted_even_when_it_names_the_person(db):
+    district = District(db)
+    parcel = district.parcel("8", "1")
+    district.account(parcel, cco="0008", codice_fiscale=MARIO)
+    couple = ((MARIO, "ROSSI MARIO"), (ANNA, "DE MARTIS ANNA"))
+    district.certificate("0007", *couple)
+    district.certificate("0008", *couple)
+    assert _codes(load_district(db, "28")[0]) == {MARIO}
+    # A later answer of its own is good, and the latest good one wins.
+    district.certificate("0008", (MARIO, "ROSSI MARIO"), (GIANNI, "PROVA GIANNI"))
+    district.certificate("0008", (MARIO, "ROSSI MARIO"), (CLARA, "BIANCHI CLARA"))
+    assert _codes(load_district(db, "28")[0]) == {MARIO, CLARA}
+
+
+def test_accounts_and_units_that_count(db):
+    district = District(db)
+    long = district.parcel("14", "7")
+    for year in range(2000, 2026):
+        district.account(long, year, codice_fiscale=ANNA if year == 2000 else MARIO)
+    parcel = district.parcel("13", "6")
+    # The latest account of the number; a placeholder number is shared by strangers.
+    district.occupancy(district.unit(parcel, "A"), "0003", ccs=None)
+    elsewhere = district.parcel("1", "1", num_distretto="8")
+    for year, code in ((2025, LUCA), (2026, GIANNI)):
+        district.account(elsewhere, year, cco="0003", codice_fiscale=code)
+    district.occupancy(district.unit(parcel, "B"), "01499999")
+    district.account(elsewhere, cco="01499999", codice_fiscale=CLARA)
+    district.occupancy(district.unit(parcel, "C"), "0004")
+    district.unit(parcel, "D", is_active=False)
+    # A parcel with its own sub uses its accounts, even when units exist for that number.
+    own = district.parcel("13", "6", subalterno="Z")
+    district.account(own, codice_fiscale=MARIO)
+    assert {key: _codes(row) for key, row in _by_parcel(db).items()} == {
+        ("14", "7", None): {MARIO},
+        ("13", "6", "A"): {GIANNI},
+        ("13", "6", "B"): set(),
+        ("13", "6", "C"): set(),
+        ("13", "6", "Z"): {MARIO},
+    }
 
 
 def test_two_records_of_one_parcel_become_one(db):
