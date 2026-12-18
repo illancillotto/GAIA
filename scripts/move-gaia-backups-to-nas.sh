@@ -23,9 +23,9 @@ USAGE
 }
 
 SOURCE_DIR="${SOURCE_DIR:-/mnt/gaia-backup/gaia/daily-db}"
-NAS_SHARE="${NAS_SHARE:-//192.168.1.2/Settore Catasto}"
-NAS_DIR="${NAS_DIR:-CED - SIT/GAIA}"
-NAS_CREDENTIALS="${NAS_CREDENTIALS:-$HOME/.config/gaia-backup/nas-smb.credentials}"
+NAS_SHARE="${NAS_SHARE:-//192.168.1.98/GAIA}"
+NAS_DIR="${NAS_DIR:-backup}"
+NAS_CREDENTIALS="${NAS_CREDENTIALS:-$HOME/.config/gaia-backup/nas-qts-smb.credentials}"
 LATEST_DIR="${LATEST_DIR:-/mnt/gaia-archive/gaia/latest-db}"
 LOCAL_KEEP_COUNT="${LOCAL_KEEP_COUNT:-14}"
 NAS_DAILY_COUNT="${NAS_DAILY_COUNT:-14}"
