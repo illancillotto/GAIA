@@ -54,6 +54,7 @@ async def test_register_platform_schedulers_registers_each_family_once(
         "register_anpr_scheduler",
         "register_visure_router_scheduler",
         "register_wiki_telemetry_scheduler",
+        "register_poste_auto_reconcile_scheduler",
     )
 
     for name in registrar_names:
