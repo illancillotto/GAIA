@@ -8,12 +8,14 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.modules.presenze.models import PresenzeDailyRecord
+from app.modules.presenze.services.afternoon_shift_voucher import afternoon_avventizio_shift
 from app.modules.presenze.services.employee_meal_voucher import meal_voucher_extra_minutes
 from app.modules.presenze.services.manual_presence import lock_for_manual_benefit
 from app.modules.presenze.services.meal_voucher_audit import record_manual_meal_voucher_change
 from app.modules.presenze.services.morning_shift_voucher import shift_voucher_entitled
+from app.modules.presenze.services.shift_voucher_payload import shift_voucher_record_values
 from app.modules.presenze.services.shift_voucher_policy import shift_voucher_profile
-from app.modules.presenze.services.shift_worker_rules import shift_record_values
+from app.modules.presenze.services.shift_worker_rules import shift_voucher_hours
 
 AUTOMATIC_MEAL_VOUCHER_START = date(2026, 8, 26)
 
@@ -23,7 +25,7 @@ def meal_voucher_values(record: PresenzeDailyRecord, classification: Any) -> dic
     manual = bool(getattr(record, "meal_voucher_manual", False))
     sources = ((automatic_source, bool(automatic_source)), ("manual", manual))
     return {
-        **shift_record_values(record),
+        **shift_voucher_record_values(record),
         "meal_voucher_shift": automatic_source == "shift",
         "meal_voucher_manual": manual,
         "meal_voucher_automatic": automatic_source is not None,
@@ -37,6 +39,8 @@ def automatic_meal_voucher_source(record: PresenzeDailyRecord, classification: A
     extra_hours = two_extra_hours(record, classification)
     if shift_voucher_profile(record):
         return "shift" if shift_voucher_entitled(record, extra_hours) else None
+    if afternoon_avventizio_shift(record) and shift_voucher_hours(record):
+        return "shift"
     return "automatic" if extra_hours else None
 
 

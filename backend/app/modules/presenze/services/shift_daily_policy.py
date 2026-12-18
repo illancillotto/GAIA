@@ -77,12 +77,10 @@ def _shift_worked_minutes(record, punches, expected):
 
 
 def shift_voucher_worked_minutes(record):
-    from app.modules.presenze.services.shift_worker_rules import (
-        record_shift_punches,
-        shift_punch_minutes,
-    )
+    from app.modules.presenze.services.overnight_shift import record_voucher_punches
+    from app.modules.presenze.services.shift_worker_rules import shift_punch_minutes
 
-    worked = shift_punch_minutes(record_shift_punches(record)) or 0
+    worked = shift_punch_minutes(record_voucher_punches(record)) or 0
     return worked
 
 

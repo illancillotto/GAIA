@@ -77,9 +77,12 @@ def record_shift_punches(record):
 
 
 def shift_meal_voucher(record):
+    return shift_voucher_profile(record) and shift_voucher_hours(record)
+
+
+def shift_voucher_hours(record):
     return (
-        shift_voucher_profile(record)
-        and record.work_date >= date(2026, 8, 26)
+        record.work_date >= date(2026, 8, 26)
         and shift_voucher_worked_minutes(record) >= SHIFT_EXPECTED_MINUTES
         and not shift_voucher_travel_review(record)
     )

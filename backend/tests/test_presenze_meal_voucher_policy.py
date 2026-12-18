@@ -135,7 +135,11 @@ def test_profile_revocation_travel_review_and_manual_grants_keep_their_precedenc
     record.shift_punches = [punch("14:00", "21:00")]
     totals = SimpleNamespace(ordinary_minutes=420, extra_minutes=0)
     record.shift_worker_source = "gate"
+    # 18/12/2026: without the shift profile an avventizio keeps the afternoon shift voucher.
+    assert meal_voucher_values(record, totals)["meal_voucher_sources"] == ["shift"]
+    record.personnel_profile.employment_relationship = "fisso"
     assert meal_voucher_values(record, totals)["meal_voucher_count"] == 0
+    record.personnel_profile.employment_relationship = "avventizio"
     record.shift_worker_type = "telecontrollo"
     assert meal_voucher_values(record, totals)["meal_voucher_count"] == 1
     record.trasferta_minutes = 60

@@ -6,8 +6,8 @@ afternoons and nights keep the seven-hour rule. Mirrors GATE
 presenze-morning-shift-voucher.ts.
 """
 
+from app.modules.presenze.services.overnight_shift import record_voucher_punches
 from app.modules.presenze.services.shift_worker_rules import (
-    record_shift_punches,
     shift_meal_voucher,
     shift_punch_intervals,
 )
@@ -17,7 +17,7 @@ MORNING_UNTIL = 9 * 60
 
 
 def morning_shift(record) -> bool:
-    intervals = shift_punch_intervals(record_shift_punches(record))
+    intervals = shift_punch_intervals(record_voucher_punches(record))
     return bool(intervals) and MORNING_FROM <= intervals[0][0] < MORNING_UNTIL
 
 

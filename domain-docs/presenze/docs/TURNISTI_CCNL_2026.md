@@ -30,7 +30,7 @@ interpretati come configurazioni di singoli dipendenti.
 | CCNL 47 | Sabato non festivo per il solo giorno della settimana | Calendario GAIA: sabato feriale salvo festività effettiva |
 | CCNL 49/83/137 | Notturno 22:00–06:00 | Conteggio per minuto; soglie 22:00 e 06:00 esatte |
 | CCNL 83 | Festivo/domenicale distinto dal feriale | Ogni minuto segue il giorno civile, anche dopo mezzanotte |
-| Accordo 2.2.b | Buono per almeno 7 ore effettivamente lavorate in turno | 419 minuti: zero; 420 minuti: uno; timbrature incomplete/overlap: zero automatico. Dal 17/12/2026 la mattina richiede anche 2 ore extra: [giornate di mattina](GATE_MEAL_VOUCHER_ENTRY.md) |
+| Accordo 2.2.b | Buono per almeno 7 ore effettivamente lavorate in turno | 419 minuti: zero; 420 minuti: uno; timbrature incomplete/overlap: zero automatico. Dal 17/12/2026 la mattina richiede anche 2 ore extra: [giornate di mattina](GATE_MEAL_VOUCHER_ENTRY.md); dal 18/12/2026 la notte vale nel giorno di inizio |
 | Accordo 3 | Valore nominale del buono €7 | Informazione contrattuale; nessuna conversione del diritto in denaro |
 | Accordo 5.a | Nessun buono per giornata di assenza | Assenza e riposo senza lavoro non producono buono; giustificativi non diventano ore lavorate |
 | Accordo 5.b | Escluso se il vitto in trasferta è rimborsato | Trasferta segnalata: diritto automatico sospeso in attesa di verifica; non si presume il rimborso dal solo numero di minuti |
