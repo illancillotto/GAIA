@@ -103,7 +103,7 @@ describe("registro avvisi workspace", () => {
     expect(screen.getByRole("main")).toHaveAttribute("data-section", "ruolo.tributi.view");
     expect(await screen.findByText("Accesso in sola lettura.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Registra avviso storico" })).toBeNull();
-    const sections = getModuleSections({ currentModuleKey: "ruolo" }).flatMap((s) => s.items).flatMap((entry) => entry.subItems ?? [entry]);
+    const sections = getModuleSections({ currentModuleKey: "ruolo", grantedSectionKeys: ["ruolo.tributi.view"] }).flatMap((s) => s.items).flatMap((entry) => entry.subItems ?? [entry]);
     expect(sections).toContainEqual(expect.objectContaining({ href: "/ruolo/tributi/registro-avvisi", label: "Notifiche e recupero (STEP)" }));
     fireEvent.click(screen.getByRole("button", { name: "Anomalie" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("view=anomalie"), expect.anything()));

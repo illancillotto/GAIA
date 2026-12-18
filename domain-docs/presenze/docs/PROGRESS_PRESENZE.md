@@ -1,3 +1,7 @@
+## Menu Presenze a sette voci · 2026-12-17
+
+Da 16 voci a sette: Dashboard, Giornaliera individuale, Giornaliere, Anomalie, Collaboratori e squadre, Recuperi e banca ore, Export. Regole, Festività, Configurazione, Promemoria WhatsApp e Credenziali INAZ stanno in Amministrazione, chiusa all'apertura. Recuperi e banca ore compare solo a HR e amministratori; Festività, Configurazione e Promemoria WhatsApp solo agli amministratori, come già richiesto da pagine e API. Un capo settore vede sei voci. URL, permessi e API invariati.
+
 ## Stato corrente dopo le slice turnisti — 2026-10-05
 
 ## Buono impiegati allineato a GATE · 2026-12-14

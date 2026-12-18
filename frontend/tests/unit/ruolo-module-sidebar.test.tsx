@@ -11,6 +11,7 @@ const DAILY = ["Contribuenti", "Avvisi e pagamenti", "Solleciti e notifiche", "R
 const ADMINISTRATION = [
   "Dashboard", "Cambi di distretto", "Storico e recupero particelle", "Calcolo e scostamenti", "Statistiche", "Storico workflow",
 ];
+const RUOLO_SECTIONS = ["ruolo.dashboard", "ruolo.avvisi", "ruolo.import", "ruolo.stats", "ruolo.tributi.view", "ruolo.scarichi.view"];
 /** Tutte le pagine raggiungibili dal menu a 15 voci precedente. */
 const PREVIOUS_ROUTES = [
   "/ruolo", "/ruolo/avvisi", "/ruolo/crea-avviso", "/ruolo/crea-avviso/distretti", "/ruolo/tributi",
@@ -21,7 +22,7 @@ const PREVIOUS_ROUTES = [
 const linkNames = () => screen.getAllByRole("link").map((link) => link.textContent);
 const renderOn = (pathname: string, grantedSectionKeys: string[] = []) => {
   state.pathname = pathname;
-  return render(<ModuleSidebar currentModuleKey="ruolo" grantedSectionKeys={grantedSectionKeys} />);
+  return render(<ModuleSidebar currentModuleKey="ruolo" currentUserRole="admin" grantedSectionKeys={[...RUOLO_SECTIONS, ...grantedSectionKeys]} />);
 };
 
 describe("menu Ruolo", () => {
@@ -56,6 +57,7 @@ describe("menu Ruolo", () => {
   test.each([
     ["/ruolo/avvisi/abc", "Avvisi e pagamenti", ["Avvisi", "Tributi"], "Avvisi"],
     ["/ruolo/tributi/import-pagamenti", "Avvisi e pagamenti", ["Avvisi", "Tributi"], "Tributi"],
+    ["/gaia/communications", "Solleciti e notifiche", ["Invio solleciti", "Notifiche e recupero (STEP)", "Raccomandate"], "Invio solleciti"],
     ["/ruolo/raccomandate", "Solleciti e notifiche", ["Invio solleciti", "Notifiche e recupero (STEP)", "Raccomandate"], "Raccomandate"],
     ["/ruolo/morosi/abc", "Contribuenti", ["Avvisi morosi"], "Avvisi morosi"],
   ])("on %s opens only %s", (pathname, group, pages, activePage) => {
@@ -69,11 +71,11 @@ describe("menu Ruolo", () => {
 
   test("shows the contributor list only to who can open it", () => {
     renderOn("/ruolo/morosi", ["utenze.subjects"]);
-    expect(screen.getByRole("link", { name: "Elenco contribuenti" })).toHaveAttribute("href", "/utenze/import#utenze-soggetti");
+    expect(screen.getByRole("link", { name: "Elenco contribuenti" })).toHaveAttribute("href", "/utenze/subjects");
   });
 
   test("keeps every previous page reachable", () => {
-    const items = getModuleSections({ currentModuleKey: "ruolo" }).flatMap((section) => section.items);
+    const items = getModuleSections({ currentModuleKey: "ruolo", currentUserRole: "admin", grantedSectionKeys: RUOLO_SECTIONS }).flatMap((section) => section.items);
     const hrefs = items.flatMap((item) => item.subItems ?? [item]).map((item) => item.href);
     expect([...hrefs].sort()).toEqual([...PREVIOUS_ROUTES].sort());
   });

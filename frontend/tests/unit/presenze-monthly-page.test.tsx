@@ -19,7 +19,7 @@ beforeEach(() => { vi.resetAllMocks(); mocks.token.mockReturnValue("token"); moc
 
 describe("monthly page", () => {
   it("renders the navigation, month, employee, matrix, refresh and print", async () => {
-    expect(presenzeNavigationSections[1].items.some(item => item.href === "/presenze/giornaliera-individuale")).toBe(true);
+    expect(presenzeNavigationSections[0].items.some(item => item.href === "/presenze/giornaliera-individuale")).toBe(true);
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
     render(<Page />);
     await screen.findByRole("table");
