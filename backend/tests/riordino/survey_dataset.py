@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,6 @@ from app.models.catasto_phase1 import (
     CatDistretto,
     CatImportBatch,
     CatParticella,
-    CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
 from app.modules.utenze.models import AnagraficaCompany, AnagraficaPerson, AnagraficaSubject
@@ -87,6 +86,7 @@ class District:
 
     def __init__(self, db: Session) -> None:
         self.db = db
+        self.certificates = 0
         self.batch = add(db, CatImportBatch(filename="prova.xlsx", tipo="capacitas_ruolo"))
         self.towns = {
             name: add(
@@ -126,22 +126,9 @@ class District:
                 import_batch_id=self.batch.id,
                 anno_campagna=year,
                 particella_id=parcel.id,
+                cod_comune_capacitas=parcel.cod_comune_capacitas,
+                cod_frazione=1,
                 **values,
-            ),
-        )
-
-    def holder(self, account: CatUtenzaIrrigua, code: str | None, name: str, **values):
-        return add(
-            self.db,
-            CatUtenzaIntestatario(
-                **{
-                    "utenza_id": account.id,
-                    "codice_fiscale": code,
-                    "denominazione": name,
-                    "anno_riferimento": account.anno_campagna,
-                    "collected_at": NOW,
-                }
-                | values
             ),
         )
 
@@ -166,6 +153,7 @@ class District:
         )
 
     def certificate(self, cco: str, *holders, **values) -> CatCapacitasCertificato:
+        self.certificates += 1
         row = add(
             self.db,
             CatCapacitasCertificato(
@@ -176,7 +164,7 @@ class District:
                     "fra": "01",
                     "ccs": "00000",
                     "parsed_json": {"partita_code": "1"},
-                    "collected_at": NOW,
+                    "collected_at": NOW + timedelta(minutes=self.certificates),
                 }
                 | values
             ),
@@ -205,31 +193,32 @@ def seed_district(db: Session) -> District:
     for code, name in (("28", "Distretto Prova"), ("8", "Otto"), ("FD", "Fuori")):
         add(db, CatDistretto(num_distretto=code, nome_distretto=name))
     district = District(db)
-    mario = add_person(
+    add_person(
         db, MARIO, "ROSSI", "MARIO", indirizzo="VIA PROVA 1", comune_residenza="URAS",
         cap="09099", data_nascita=date(1980, 1, 1), telefono="0783000000",
     )  # fmt: skip
     # 8/1: co-owners of the account, one in the registry and one known by Capacitas only.
     shared = district.parcel("8", "1")
-    account = district.account(shared)
-    district.holder(account, MARIO, "ROSSI MARIO", subject_id=mario.subject_id)
-    district.holder(
-        account, CLARA, "BIANCHI CLARA", residenza="VIA CAPACITAS 2", comune_residenza="TERRALBA",
-        cap="09098", data_agg=NOW,
-    )  # fmt: skip
-    old = district.account(shared, 2025)
-    district.holder(old, MARIO, "ROSSI M.", subject_id=mario.subject_id)
+    for year in (2025, 2026):
+        district.account(
+            shared, year, cco="0008", codice_fiscale=MARIO, denominazione="ROSSI MARIO"
+        )
+    district.certificate("0008", (MARIO, "ROSSI MARIO"), (CLARA, "BIANCHI CLARA"))
     district.segment(district.unit(shared, None, particella_id=shared.id), riordino_maglia="M1")
     # 9/2, outside the letter's sheets: the registry person with the account's tax code.
     add_person(db, LUCA, "VERDI", "LUCA", capacitas_deceduto=True)
     district.account(district.parcel("9", "2"), codice_fiscale=LUCA, denominazione="VERDI L.")
-    # 10/3: only the name written on the latest account.
+    # 10/3: a company, known by what is written on the account.
     named = district.parcel("10", "3")
     district.account(named, codice_fiscale=COMPANY, denominazione="AGRICOLA PROVA SRL")
-    # 11/4: two subs, with the holders of their certificates.
+    # 11/4: two subs, the first with the account of its number and the certificate's owners.
     divided = district.parcel("11", "4", superficie_mq=None, superficie_grafica_mq=500)
     first, second = district.unit(divided, "A"), district.unit(divided, "B")
     district.occupancy(first, "0001")
+    district.account(
+        district.parcel("11", "40", num_distretto=None), cco="0001", codice_fiscale=ANNA,
+        denominazione="DE MARTIS ANNA",
+    )  # fmt: skip
     owners = ((ANNA, "DE MARTIS ANNA"), (MARIO, "ROSSI MARIO"), (None, "SENZA CODICE"))
     district.certificate("0001", *owners)
     district.segment(first, riordino_code="R1", riordino_lotto="L1")

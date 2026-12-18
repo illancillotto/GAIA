@@ -70,3 +70,18 @@ Backend `riordino/{models,schemas,routes,services}/survey*.py`; API
 `/api/riordino/surveys`; frontend `app/riordino/indagini`, `components/riordino/surveys`.
 Le persone e le particelle sono copiate nell'indagine: aggiornamenti successivi del
 catasto non cambiano chi è stato convocato. «Cerca nuovi proprietari» aggiunge soltanto.
+
+## Da dove vengono le persone (correzione del 18/12/2026)
+
+La persona di ogni particella è quella dell'utenza irrigua, la stessa a cui va il Ruolo.
+I comproprietari si aggiungono solo dal certificato Capacitas della stessa utenza, e solo se
+il certificato nomina anche quella persona e non ripete gli intestatari del certificato
+raccolto subito prima.
+
+Motivo: da settembre 2026 il portale ha risposto quasi sempre con gli intestatari della
+richiesta precedente. Nel distretto 28 gli «intestatari annuali» (`cat_utenza_intestatari`)
+coincidono con il Ruolo su 504 particelle su 7.749; la persona dell'utenza su 9.053 su 9.059.
+L'elenco «Intestatari» del Catasto usa ancora quei dati: non va usato per convocare.
+
+Conseguenze: mancano i comproprietari che nessun certificato affidabile riporta, e le
+particelle senza utenza restano senza persona. Si aggiungono a mano allo sportello.

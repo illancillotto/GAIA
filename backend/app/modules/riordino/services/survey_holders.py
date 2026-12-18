@@ -1,11 +1,10 @@
-"""Holders of the land of a district, as the district export of Catasto lists them.
+"""Holders of the land of a district.
 
-Same sources and same precedence as catasto/routes/anagrafica/matching.py, with one query
-per source for the whole district instead of several per parcel:
-
-- a parcel with active sub-units: for each sub, the holders of the current certificate;
-- any other parcel: the holders of its latest 25 irrigation accounts, else the registry
-  persons with the tax codes of those accounts, else the name on the latest account.
+Who holds a parcel is the person of its irrigation accounts, the one the Ruolo charges.
+Co-owners come from the Capacitas certificate of the same account, but only from one that
+names that person too and does not repeat the owners of the certificate read just before it:
+since September 2026 the portal answered most requests with the owners of the previous one,
+and the Catasto export (catasto/routes/anagrafica) still lists those.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import groupby
+from operator import attrgetter
 from uuid import UUID
 
 from sqlalchemy import Row, func, or_, select
@@ -27,15 +28,9 @@ from app.models.catasto_phase1 import (
     CatConsorzioUnit,
     CatConsorzioUnitSegment,
     CatParticella,
-    CatUtenzaIntestatario,
     CatUtenzaIrrigua,
 )
-from app.modules.catasto.routes.anagrafica.intestatari import (
-    _append_snapshot_intestatari,
-    _context_from_occupancy,
-    _is_sentinel_cco,
-    _is_usable_certificato_snapshot,
-)
+from app.modules.catasto.routes.anagrafica.intestatari import _is_sentinel_cco
 from app.modules.catasto.routes.anagrafica.normalization import _normalize_cf
 from app.modules.catasto.services.indici import expand_distretto_code_variants
 from app.modules.utenze.models import AnagraficaPerson
@@ -43,17 +38,9 @@ from app.modules.utenze.models import AnagraficaPerson
 ACCOUNTS_PER_PARCEL = 25
 # PostgreSQL accepts at most 65,535 parameters in one statement.
 CHUNK = 5_000
-PAYLOAD_CHUNK = 100
-CERTIFICATE_PLACE = (
-    CatCapacitasCertificato.id,
-    CatCapacitasCertificato.cco,
-    CatCapacitasCertificato.com,
-    CatCapacitasCertificato.pvc,
-    CatCapacitasCertificato.fra,
-    CatCapacitasCertificato.ccs,
-)
-
-Context = tuple[str | None, str | None, str | None, str | None]
+# Account number, municipality and section: the number alone is used in several places.
+Place = tuple[str, str, str]
+Payer = tuple[Place, str]
 
 
 @dataclass(frozen=True)
@@ -97,10 +84,10 @@ class LoadedParcel:
         return tuple((value or "").strip().casefold() for value in values)
 
 
-def chunks(values: Iterable, size: int = CHUNK) -> Iterator[list]:
+def chunks(values: Iterable) -> Iterator[list]:
     items = list(values)
-    for start in range(0, len(items), size):
-        yield items[start : start + size]
+    for start in range(0, len(items), CHUNK):
+        yield items[start : start + CHUNK]
 
 
 def person_holder(person: AnagraficaPerson, *, deceased: bool = False) -> Holder:
@@ -122,7 +109,7 @@ def person_holder(person: AnagraficaPerson, *, deceased: bool = False) -> Holder
     )
 
 
-def _capacitas_holder(row: CatUtenzaIntestatario | CatCapacitasIntestatario) -> Holder:
+def _capacitas_holder(row: CatCapacitasIntestatario) -> Holder:
     return Holder(
         tax_code=_normalize_cf(row.codice_fiscale),
         name=row.denominazione,
@@ -136,18 +123,25 @@ def _capacitas_holder(row: CatUtenzaIntestatario | CatCapacitasIntestatario) -> 
     )
 
 
-def _snapshot_holder(item) -> Holder:
-    return Holder(
-        tax_code=None if item.codice_fiscale == "UNKNOWN" else item.codice_fiscale,
-        name=item.denominazione or item.ragione_sociale,
-        birth_place=item.luogo_nascita,
-        address=item.indirizzo,
-        city=item.comune_residenza,
-        cap=item.cap,
-        phone=item.telefono,
-        email=item.email,
-        seen_at=item.last_verified_at,
-    )
+def _place(cco: str, com: str | int | None, fra: str | int | None) -> Place:
+    """The sources write the same codes as 97 and "097"."""
+    return (cco, str(com or "").lstrip("0"), str(fra or "").lstrip("0"))
+
+
+def _payer(account: Row) -> Payer:
+    place = _place(account.cco or "", account.cod_comune_capacitas, account.cod_frazione)
+    return (place, account.tax_code)
+
+
+ACCOUNT_COLUMNS = (
+    CatUtenzaIrrigua.id,
+    CatUtenzaIrrigua.particella_id,
+    CatUtenzaIrrigua.cco,
+    CatUtenzaIrrigua.cod_comune_capacitas,
+    CatUtenzaIrrigua.cod_frazione,
+    func.upper(func.trim(CatUtenzaIrrigua.codice_fiscale)).label("tax_code"),
+    CatUtenzaIrrigua.denominazione.label("name"),
+)
 
 
 def current_parcels_filter(district_code: str) -> tuple:
@@ -237,7 +231,7 @@ class DistrictReader:
         return units
 
     def _unit_holders(self) -> dict[UUID, list[Holder]]:
-        """Holders of the certificate of each unit's best occupancy, when it is current."""
+        """Holders of the account of each unit's best occupancy, when it is current."""
         occupancies = self.db.scalars(
             select(CatConsorzioOccupancy)
             .where(
@@ -255,65 +249,68 @@ class DistrictReader:
         best: dict[UUID, CatConsorzioOccupancy] = {}
         for occupancy in occupancies:
             best.setdefault(occupancy.unit_id, occupancy)
-        current = {
-            unit_id: (row.cco, _context_from_occupancy(row))
+        places = {
+            unit_id: _place(row.cco, row.com, row.fra)
             for unit_id, row in best.items()
             if row.cco and row.is_current and not _is_sentinel_cco(row.cco)
         }
-        holders = self._certificate_holders(set(current.values()))
-        return {unit_id: holders.get(key, []) for unit_id, key in current.items()}
-
-    def _certificate_holders(
-        self, keys: set[tuple[str, Context]]
-    ) -> dict[tuple[str, Context], list[Holder]]:
-        snapshots: dict[str, list[Row]] = defaultdict(list)
-        for ccos in chunks({cco for cco, _ in keys}):
-            for certificate in self.db.execute(
-                select(*CERTIFICATE_PLACE)
-                .where(CatCapacitasCertificato.cco.in_(ccos))
-                .order_by(CatCapacitasCertificato.collected_at.desc(), CatCapacitasCertificato.id)
-            ):
-                snapshots[certificate.cco].append(certificate)
-        found = {
-            key: [row.id for row in snapshots[key[0]] if _matches(row, key[1])] for key in keys
+        accounts = self._accounts_by_place(set(places.values()))
+        holders = self._holders(accounts.values())
+        return {
+            unit_id: holders[_payer(accounts[place])]
+            for unit_id, place in places.items()
+            if place in accounts
         }
-        chosen = self._best_certificates({key: ids for key, ids in found.items() if ids})
+
+    def _accounts_by_place(self, places: set[Place]) -> dict[Place, Row]:
+        """The latest account of each place whose person is known."""
+        accounts: dict[Place, Row] = {}
+        for ccos in chunks({cco for cco, _, _ in places}):
+            for account in self.db.execute(
+                select(*ACCOUNT_COLUMNS)
+                .where(CatUtenzaIrrigua.cco.in_(ccos), CatUtenzaIrrigua.codice_fiscale.is_not(None))
+                .order_by(CatUtenzaIrrigua.anno_campagna.desc(), CatUtenzaIrrigua.id)
+            ):
+                accounts.setdefault(_payer(account)[0], account)
+        return {place: account for place, account in accounts.items() if place in places}
+
+    def _holders(self, accounts: Iterable[Row]) -> dict[Payer, list[Holder]]:
+        """The person of each account, then the owners of its certificate."""
+        names: dict[Payer, str | None] = {}
+        for account in accounts:
+            names.setdefault(_payer(account), account.name)
+        chosen = self._certificates(names.keys())
         certified = self._certified_holders(set(chosen.values()))
-        for row in self._payloads(set(chosen.values()) - certified.keys()):
-            certified[row.id] = [
-                _snapshot_holder(item) for item in _append_snapshot_intestatari(row, [], set())
-            ]
-        return {key: certified.get(certificate_id, []) for key, certificate_id in chosen.items()}
+        return {
+            payer: [Holder(tax_code=payer[1], name=name), *certified.get(chosen.get(payer), [])]
+            for payer, name in names.items()
+        }
 
-    def _payloads(self, certificate_ids: Iterable[UUID]) -> Iterator[Row]:
-        """Parsed pages, few at a time: one can exceed 200 KB and a district has thousands."""
-        for ids in chunks(certificate_ids, PAYLOAD_CHUNK):
-            yield from self.db.execute(
-                select(
-                    CatCapacitasCertificato.id,
-                    CatCapacitasCertificato.collected_at,
-                    CatCapacitasCertificato.parsed_json,
-                ).where(CatCapacitasCertificato.id.in_(ids))
+    def _certificates(self, payers: Iterable[Payer]) -> dict[Payer, UUID]:
+        """The latest certificate naming the account's person, repeated answers excluded."""
+        wanted = set(payers)
+        rows = self.db.execute(
+            select(
+                CatCapacitasCertificato.id,
+                CatCapacitasCertificato.cco,
+                CatCapacitasCertificato.com,
+                CatCapacitasCertificato.fra,
+                CatCapacitasIntestatario.codice_fiscale,
             )
-
-    def _best_certificates(self, found: dict[tuple, list[UUID]]) -> dict[tuple, UUID]:
-        """The latest usable snapshot of each place, else the latest one.
-
-        Snapshots are read only where there is a choice, from the latest backwards."""
-        best = {key: ids[0] for key, ids in found.items()}
-        undecided = {key: ids for key, ids in found.items() if len(ids) > 1}
-        while undecided:
-            latest = {ids[0] for ids in undecided.values()}
-            usable = {
-                row.id for row in self._payloads(latest) if _is_usable_certificato_snapshot(row)
-            }
-            best |= {key: ids[0] for key, ids in undecided.items() if ids[0] in usable}
-            undecided = {
-                key: ids[1:]
-                for key, ids in undecided.items()
-                if ids[0] not in usable and len(ids) > 1
-            }
-        return best
+            .join(CatCapacitasIntestatario)
+            .where(CatCapacitasIntestatario.codice_fiscale.is_not(None))
+            .order_by(CatCapacitasCertificato.collected_at, CatCapacitasCertificato.id)
+        )
+        chosen: dict[Payer, UUID] = {}
+        previous: set[str | None] = set()
+        for certificate_id, group in groupby(rows, key=attrgetter("id")):
+            owners = list(group)
+            codes = {_normalize_cf(row.codice_fiscale) for row in owners}
+            if codes != previous:
+                place = _place(owners[0].cco, owners[0].com, owners[0].fra)
+                chosen |= {(place, code): certificate_id for code in codes}
+            previous = codes
+        return {payer: chosen[payer] for payer in wanted & chosen.keys()}
 
     def _certified_holders(self, certificate_ids: set[UUID]) -> dict[UUID, list[Holder]]:
         holders: dict[UUID, list[Holder]] = defaultdict(list)
@@ -327,14 +324,11 @@ class DistrictReader:
                 holders[row.certificato_id].append(_capacitas_holder(row))
         return holders
 
-    def _accounts(self):
-        """The latest accounts of each parcel, numbered from the most recent."""
+    def _account_holders(self) -> dict[UUID, list[Holder]]:
+        """Holders of the latest accounts of each parcel, the most recent first."""
         ranked = (
             select(
-                CatUtenzaIrrigua.id,
-                CatUtenzaIrrigua.particella_id,
-                func.upper(func.trim(CatUtenzaIrrigua.codice_fiscale)).label("tax_code"),
-                CatUtenzaIrrigua.denominazione.label("name"),
+                *ACCOUNT_COLUMNS,
                 func.row_number()
                 .over(
                     partition_by=CatUtenzaIrrigua.particella_id,
@@ -345,62 +339,16 @@ class DistrictReader:
             .where(CatUtenzaIrrigua.particella_id.in_(self.scope))
             .subquery()
         )
-        return (
+        accounts = self.db.execute(
             select(ranked)
-            .where(ranked.c.position <= ACCOUNTS_PER_PARCEL)
-            .subquery("latest_account")
-        )
-
-    def _account_holders(self) -> dict[UUID, list[Holder]]:
-        accounts = self._accounts()
-        holders = self._annual_holders(accounts)
-        for parcel_id, fallback in self._named_holders(accounts).items():
-            holders.setdefault(parcel_id, fallback)
-        return holders
-
-    def _annual_holders(self, accounts) -> dict[UUID, list[Holder]]:
-        rows = self.db.execute(
-            select(accounts.c.particella_id, CatUtenzaIntestatario, AnagraficaPerson)
-            .options(defer(CatUtenzaIntestatario.raw_payload_json))
-            .join(CatUtenzaIntestatario, CatUtenzaIntestatario.utenza_id == accounts.c.id)
-            .outerjoin(
-                AnagraficaPerson, AnagraficaPerson.subject_id == CatUtenzaIntestatario.subject_id
-            )
-            .order_by(
-                CatUtenzaIntestatario.anno_riferimento.desc(),
-                CatUtenzaIntestatario.data_agg.desc(),
-                CatUtenzaIntestatario.denominazione,
-                CatUtenzaIntestatario.id,
-            )
-        )
+            .where(ranked.c.position <= ACCOUNTS_PER_PARCEL, ranked.c.tax_code.is_not(None))
+            .order_by(ranked.c.position)
+        ).all()
+        people = self._holders(accounts)
         holders: dict[UUID, list[Holder]] = defaultdict(list)
-        seen: set[tuple] = set()
-        for parcel_id, row, person in rows:
-            # The same person comes back every year: the latest description is enough.
-            key = row.subject_id or _normalize_cf(row.codice_fiscale) or row.idxana or row.id
-            if (parcel_id, key) in seen:
-                continue
-            seen.add((parcel_id, key))
-            holders[parcel_id].append(
-                person_holder(person, deceased=row.deceduto) if person else _capacitas_holder(row)
-            )
-        return dict(holders)
-
-    def _named_holders(self, accounts) -> dict[UUID, list[Holder]]:
-        """Registry persons with the accounts' tax codes, else the name on the latest one."""
-        rows = self.db.execute(
-            select(accounts, AnagraficaPerson)
-            .outerjoin(AnagraficaPerson, AnagraficaPerson.codice_fiscale == accounts.c.tax_code)
-            .order_by(accounts.c.position)
-        )
-        people: dict[UUID, list[Holder]] = defaultdict(list)
-        latest: dict[UUID, list[Holder]] = {}
-        for row in rows:
-            if row.AnagraficaPerson is not None:
-                people[row.particella_id].append(person_holder(row.AnagraficaPerson))
-            if row.position == 1 and (row.tax_code or row.name):
-                latest[row.particella_id] = [Holder(tax_code=row.tax_code, name=row.name)]
-        return {**latest, **people}
+        for account in accounts:
+            holders[account.particella_id].extend(people[_payer(account)])
+        return holders
 
     def _riordino_fields(self) -> dict[UUID, Row]:
         """Latest reorganisation references, by parcel and by unit."""
@@ -435,13 +383,6 @@ class DistrictReader:
             if row.is_active:
                 fields.setdefault(row.particella_id, row)
         return fields
-
-
-def _matches(certificate: Row, context: Context) -> bool:
-    com, pvc, fra, ccs = context
-    pairs = ((com, certificate.com), (pvc, certificate.pvc), (fra, certificate.fra))
-    same_place = all(wanted is None or wanted == found for wanted, found in pairs)
-    return same_place and ccs == (certificate.ccs if certificate.ccs is not None else "00000")
 
 
 def _parcel(row: Row, sub: str | None, riordino: Row | None, holders: list[Holder]) -> LoadedParcel:
