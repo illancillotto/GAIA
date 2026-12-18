@@ -62,7 +62,11 @@ def test_preview_and_simulated_send(db, sample):
     assert "uscita mancante" in data["text"] and "INAZ" in data["text"]
     assert str(record.work_date.year) in data["text"]
     assert db.scalar(select(PresenzeWhatsAppMessage)) is None
-    result = routes.send_manual_whatsapp(record.id, request(db, record), db, user, user)
+    with pytest.raises(HTTPException, match="disattivato") as refused:
+        routes.send_manual_whatsapp(record.id, request(db, record), db, user, user)
+    assert refused.value.status_code == 403
+    assert db.scalar(select(PresenzeWhatsAppMessage)) is None
+    result = sending.send_manual(db, record.id, request(db, record), user.id)
     assert result["status"] == "DRY_RUN"
     message = db.scalar(select(PresenzeWhatsAppMessage))
     assert message.days_json[0]["requested_by_user_id"] == user.id
@@ -277,7 +281,9 @@ def test_manual_http_authorization_and_confirmation(db, sample):
             headers=headers,
             json={"fingerprint": data["fingerprint"], "reason": "Uscita mancante: verifica INAZ"},
         )
-        assert result.status_code == 200 and result.json()["status"] == "DRY_RUN"
+        assert result.status_code == 403
+        assert result.json()["detail"].startswith("Invio WhatsApp da GAIA disattivato")
+        assert db.scalar(select(PresenzeWhatsAppMessage)) is None
         user.role = "user"
         db.commit()
         assert client.get(url + "/preview", headers=headers).status_code == 403
