@@ -43,6 +43,15 @@ from app.modules.utenze.models import AnagraficaPerson
 ACCOUNTS_PER_PARCEL = 25
 # PostgreSQL accepts at most 65,535 parameters in one statement.
 CHUNK = 5_000
+PAYLOAD_CHUNK = 100
+CERTIFICATE_PLACE = (
+    CatCapacitasCertificato.id,
+    CatCapacitasCertificato.cco,
+    CatCapacitasCertificato.com,
+    CatCapacitasCertificato.pvc,
+    CatCapacitasCertificato.fra,
+    CatCapacitasCertificato.ccs,
+)
 
 Context = tuple[str | None, str | None, str | None, str | None]
 
@@ -88,10 +97,10 @@ class LoadedParcel:
         return tuple((value or "").strip().casefold() for value in values)
 
 
-def chunks(values: Iterable) -> Iterator[list]:
+def chunks(values: Iterable, size: int = CHUNK) -> Iterator[list]:
     items = list(values)
-    for start in range(0, len(items), CHUNK):
-        yield items[start : start + CHUNK]
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
 
 
 def person_holder(person: AnagraficaPerson, *, deceased: bool = False) -> Holder:
@@ -257,25 +266,54 @@ class DistrictReader:
     def _certificate_holders(
         self, keys: set[tuple[str, Context]]
     ) -> dict[tuple[str, Context], list[Holder]]:
-        snapshots: dict[str, list[CatCapacitasCertificato]] = defaultdict(list)
+        snapshots: dict[str, list[Row]] = defaultdict(list)
         for ccos in chunks({cco for cco, _ in keys}):
-            for certificate in self.db.scalars(
-                select(CatCapacitasCertificato)
+            for certificate in self.db.execute(
+                select(*CERTIFICATE_PLACE)
                 .where(CatCapacitasCertificato.cco.in_(ccos))
                 .order_by(CatCapacitasCertificato.collected_at.desc(), CatCapacitasCertificato.id)
             ):
                 snapshots[certificate.cco].append(certificate)
-        chosen = {
-            key: certificate
-            for key in keys
-            if (certificate := _best_certificate(snapshots[key[0]], key[1])) is not None
+        found = {
+            key: [row.id for row in snapshots[key[0]] if _matches(row, key[1])] for key in keys
         }
-        certified = self._certified_holders({row.id for row in chosen.values()})
-        return {
-            key: certified.get(row.id)
-            or [_snapshot_holder(item) for item in _append_snapshot_intestatari(row, [], set())]
-            for key, row in chosen.items()
-        }
+        chosen = self._best_certificates({key: ids for key, ids in found.items() if ids})
+        certified = self._certified_holders(set(chosen.values()))
+        for row in self._payloads(set(chosen.values()) - certified.keys()):
+            certified[row.id] = [
+                _snapshot_holder(item) for item in _append_snapshot_intestatari(row, [], set())
+            ]
+        return {key: certified.get(certificate_id, []) for key, certificate_id in chosen.items()}
+
+    def _payloads(self, certificate_ids: Iterable[UUID]) -> Iterator[Row]:
+        """Parsed pages, few at a time: one can exceed 200 KB and a district has thousands."""
+        for ids in chunks(certificate_ids, PAYLOAD_CHUNK):
+            yield from self.db.execute(
+                select(
+                    CatCapacitasCertificato.id,
+                    CatCapacitasCertificato.collected_at,
+                    CatCapacitasCertificato.parsed_json,
+                ).where(CatCapacitasCertificato.id.in_(ids))
+            )
+
+    def _best_certificates(self, found: dict[tuple, list[UUID]]) -> dict[tuple, UUID]:
+        """The latest usable snapshot of each place, else the latest one.
+
+        Snapshots are read only where there is a choice, from the latest backwards."""
+        best = {key: ids[0] for key, ids in found.items()}
+        undecided = {key: ids for key, ids in found.items() if len(ids) > 1}
+        while undecided:
+            latest = {ids[0] for ids in undecided.values()}
+            usable = {
+                row.id for row in self._payloads(latest) if _is_usable_certificato_snapshot(row)
+            }
+            best |= {key: ids[0] for key, ids in undecided.items() if ids[0] in usable}
+            undecided = {
+                key: ids[1:]
+                for key, ids in undecided.items()
+                if ids[0] not in usable and len(ids) > 1
+            }
+        return best
 
     def _certified_holders(self, certificate_ids: set[UUID]) -> dict[UUID, list[Holder]]:
         holders: dict[UUID, list[Holder]] = defaultdict(list)
@@ -399,20 +437,11 @@ class DistrictReader:
         return fields
 
 
-def _matches(certificate: CatCapacitasCertificato, context: Context) -> bool:
+def _matches(certificate: Row, context: Context) -> bool:
     com, pvc, fra, ccs = context
     pairs = ((com, certificate.com), (pvc, certificate.pvc), (fra, certificate.fra))
     same_place = all(wanted is None or wanted == found for wanted, found in pairs)
     return same_place and ccs == (certificate.ccs if certificate.ccs is not None else "00000")
-
-
-def _best_certificate(
-    snapshots: list[CatCapacitasCertificato], context: Context
-) -> CatCapacitasCertificato | None:
-    """The latest usable snapshot of that place, else the latest one."""
-    found = [row for row in snapshots if _matches(row, context)]
-    usable = (row for row in found if _is_usable_certificato_snapshot(row))
-    return next(usable, found[0] if found else None)
 
 
 def _parcel(row: Row, sub: str | None, riordino: Row | None, holders: list[Holder]) -> LoadedParcel:
