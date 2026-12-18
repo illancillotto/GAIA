@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-17 — Elenco contribuenti
+
+`/utenze/subjects` mostra l'elenco dei contribuenti in una pagina propria, la seconda voce
+del menu Utenze. Prima rimandava a una scheda di Import dati, che resta disponibile con
+`/utenze/import#utenze-soggetti`. In entrambe ricerca ed elenco precedono il caricamento CSV;
+il riepilogo dell'import sta in `utenze-csv-import-report.tsx`.
+Anomalie visure e Config. ANPR stanno in Amministrazione, visibile agli amministratori.
+
 ## 2026-11-23 — Verifica della scheda soggetto
 
 La pagina `/utenze/[id]` gestisce il form persona/azienda, la visura e

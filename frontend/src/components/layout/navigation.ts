@@ -1,29 +1,17 @@
 import type { ComponentType, SVGProps } from "react";
 
 import {
-  AlertTriangleIcon,
-  BellIcon,
   BookOpenIcon,
-  CalendarIcon,
-  CheckIcon,
   ClipboardIcon,
   ClockIcon,
   CpuIcon,
-  DocumentIcon,
-  FolderIcon,
-  GridIcon,
   HardDriveIcon,
   LayersIcon,
-  LockIcon,
   MailIcon,
   MapIcon,
   NetworkIcon,
   PackageIcon,
   ReceiptIcon,
-  RefreshIcon,
-  SearchIcon,
-  ServerIcon,
-  ShieldIcon,
   ShuffleIcon,
   TruckIcon,
   UserIcon,
@@ -34,9 +22,18 @@ import { canManageUsers as canManageGaiaUsers } from "@/lib/user-management-poli
 import type { CurrentUser } from "@/types/api";
 
 import { elaborazioniNavigationSections } from "./elaborazioni-navigation";
+import { getNasNavigationSections, networkNavigationSections } from "./informatica-navigation";
+import { getVisibleSections } from "./navigation-access";
+import { operazioniNavigationSections } from "./operazioni-navigation";
+import {
+  dotazioniNavigationSections, gaiaNavigationSections, inventoryNavigationSections, meNavigationSections, postaNavigationSections,
+  organigrammaNavigationSections, utenzeNavigationSections,
+} from "./persone-navigation";
 import { presenzeNavigationSections } from "./presenze-navigation";
 import { riordinoNavigationSections } from "./riordino-navigation";
-import { getRuoloNavigationSections } from "./ruolo-navigation";
+import { ruoloNavigationSections } from "./ruolo-navigation";
+import { catastoNavigationSections, gisNavigationSections } from "./territorio-navigation";
+import { wikiNavigationSections } from "./wiki-navigation";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -70,6 +67,10 @@ export type NavigationItem = {
   disabled?: boolean;
   inactiveWhenHash?: string;
   inactivePathPrefixes?: string[];
+  /** Se presente, la voce compare solo a questi ruoli: stessa regola della pagina o delle sue API. */
+  roles?: string[];
+  /** Se presente, la voce compare solo a chi ha questo permesso di sezione. */
+  section?: string;
   /** Pagine raccolte sotto la voce: nella sidebar compaiono solo quando una di loro è aperta. */
   subItems?: NavigationItem[];
 };
@@ -211,15 +212,6 @@ function item(
   return { href, icon, label, ...options };
 }
 
-const gisAdminItems: NavigationItem[] = [
-  item("/gis/amministrazione", UsersIcon, "Chi vede le mappe", { match: "prefix" }),
-  item("/gis/strumenti", RefreshIcon, "Strumenti tecnici", { match: "prefix" }),
-];
-
-function isAdministrativeRole(role: string | undefined): boolean {
-  return role === "admin" || role === "super_admin";
-}
-
 export function getCurrentModuleKey(pathname: string): CurrentModuleKey {
   const routes: [string, CurrentModuleKey][] = [
     ["/gaia/users", "gaia"], ["/gaia/communications", "ruolo"], ["/me", "me"], ["/nas-control", "nas_control"],
@@ -287,227 +279,27 @@ export function getModuleSections({
   grantedSectionKeys = [],
   currentUserRole,
 }: ModuleNavigationOptions): NavigationSection[] {
-  const canAccessUsersSection = grantedSectionKeys.includes("accessi.users");
-  const canAccessUtenzeAnprConfig = isAdministrativeRole(currentUserRole);
-  const canManageCatastoAdmin = isAdministrativeRole(currentUserRole);
-  const canManageGisAdmin = isAdministrativeRole(currentUserRole);
-  const canManageUtenzeAdmin = isAdministrativeRole(currentUserRole);
-  const canReadOrganigramma = grantedSectionKeys.includes("organigramma.read");
-  const canManageOrganigramma = grantedSectionKeys.includes("organigramma.manage");
-
-  switch (currentModuleKey) {
-    case "nas_control":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/nas-control", GridIcon, "Dashboard"),
-            item("/nas-control/sync", RefreshIcon, "Sincronizzazione"),
-          ],
-        },
-        {
-          label: "Dominio NAS",
-          items: [
-            item("/nas-control/users", UserIcon, "Utenti", {
-              badge: canAccessUsersSection ? userBadge || undefined : undefined,
-              disabled: !canAccessUsersSection,
-              match: "prefix",
-            }),
-            item("/nas-control/groups", UsersIcon, "Gruppi"),
-            item("/nas-control/shares", FolderIcon, "Cartelle condivise", { match: "prefix" }),
-            item("/nas-control/effective-permissions", LockIcon, "Permessi effettivi"),
-          ],
-        },
-        {
-          label: "Validazione",
-          items: [
-            item("/nas-control/reviews", CheckIcon, "Review NAS", {
-              badge: reviewBadge || undefined,
-              badgeVariant: "danger",
-            }),
-            item("/nas-control/reports", DocumentIcon, "Report"),
-          ],
-        },
-      ];
-    case "me":
-      return [
-        {
-          label: "Self service",
-          items: [
-            item("/me", GridIcon, "Panoramica"),
-            item("/me/presenze", CalendarIcon, "Presenze"),
-            item("/me/operativita", RefreshIcon, "Operatività"),
-            item("/me/dotazioni", ServerIcon, "Dotazioni"),
-            item("/me/anomalie", AlertTriangleIcon, "Anomalie"),
-            item("/me/straordinari", DocumentIcon, "Richiesta straordinari", { match: "prefix" }),
-          ],
-        },
-      ];
-    case "catasto":
-      return [
-        {
-          label: "Panoramica",
-          items: [item("/catasto/gis", MapIcon, "Mappa del Catasto", { match: "prefix" }), item("/catasto/statistiche", BookOpenIcon, "Statistiche", { match: "prefix" })],
-        },
-        {
-          label: "Catasto operativo",
-          items: [
-            item("/catasto/particelle", FolderIcon, "Particelle", { match: "prefix" }),
-            item("/catasto/domande-irrigue", DocumentIcon, "Domande irrigue", { match: "prefix" }),
-            item("/catasto/letture-contatori", DocumentIcon, "Contatori irrigui", { match: "prefix" }),
-            item("/catasto/anomalie", AlertTriangleIcon, "Anomalie", { match: "prefix" }),
-            item("/catasto/elaborazioni-massive", UserIcon, "Elaborazione massiva", { match: "prefix" }),
-            item("/catasto/import", RefreshIcon, "Import", { match: "prefix" }),
-            ...(canManageCatastoAdmin
-              ? [item("/catasto/punti-consegna-configurazione", LockIcon, "Config. punti consegna", { match: "prefix" })]
-              : []),
-          ],
-        },
-        {
-          label: "Link rapidi",
-          items: [item("/catasto/archive", DocumentIcon, "Archivio documenti", { match: "prefix" })],
-        },
-      ];
-    case "gis":
-      return [
-        {
-          label: "Mappe",
-          items: [
-            item("/gis/catalogo", GridIcon, "Catalogo mappe", { match: "prefix" }),
-            item("/catasto/gis", MapIcon, "Mappa del Catasto", { match: "prefix" }),
-          ],
-        },
-        ...(canManageGisAdmin ? [{ label: "Solo amministratori", items: gisAdminItems }] : []),
-      ];
-    case "elaborazioni":
-      return elaborazioniNavigationSections;
-    case "network":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/network", GridIcon, "Dashboard"),
-            item("/network/devices", ServerIcon, "Dispositivi", { match: "prefix" }),
-            item("/network/firewalls", ShieldIcon, "Firewall", { match: "prefix" }),
-            item("/network/vpn-access", ShieldIcon, "Accessi VPN", { match: "prefix" }),
-            item("/network/vpn-bypass", ShieldIcon, "VPN / Proxy Bypass", { match: "prefix" }),
-            item("/network/statistics", SearchIcon, "Statistiche", { match: "prefix" }),
-            item("/network/floor-plan", FolderIcon, "Planimetria"),
-            item("/network/alerts", AlertTriangleIcon, "Alert"),
-            item("/network/scans", RefreshIcon, "Scansioni", { match: "prefix" }),
-            item("/network/sophos", BellIcon, "Sophos", { match: "prefix" }),
-          ],
-        },
-      ];
-    case "gaia":
-      return [
-        {
-          label: "Amministrazione",
-          items: [
-            item("/gaia/users", UserIcon, "Utenti GAIA", { aliases: ["/gaia/users/attivita"] }),
-            item("/gaia/users/operatori-cruscotto", AlertTriangleIcon, "Cruscotto operatori (Dati WhiteCompany)", { match: "prefix" }),
-          ],
-        },
-      ];
-    case "utenze":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/utenze", GridIcon, "Dashboard"),
-            item("/utenze/import", RefreshIcon, "Import dati", { match: "prefix" }),
-            ...(canManageUtenzeAdmin
-              ? [item("/utenze/visure-routing-anomalies", AlertTriangleIcon, "Anomalie visure", { match: "prefix" })]
-              : []),
-            ...(canAccessUtenzeAnprConfig
-              ? [item("/anagrafica/anpr-config", LockIcon, "Config. ANPR", { match: "prefix" })]
-              : []),
-          ],
-        },
-      ];
-    case "operazioni":
-      return [
-        {
-          label: "Panoramica",
-          items: [item("/operazioni", GridIcon, "Dashboard")],
-        },
-        {
-          label: "Analisi",
-          items: [item("/operazioni/analisi", CalendarIcon, "Analisi operazioni", { match: "prefix" })],
-        },
-        {
-          label: "Gestione",
-          items: [
-            item("/operazioni/operatori", UsersIcon, "Operatori", { match: "prefix" }),
-            item("/operazioni/carte-carburante", DocumentIcon, "Carte carburante", { match: "prefix" }),
-            item("/operazioni/mezzi", TruckIcon, "Mezzi", { match: "prefix" }),
-            item("/operazioni/attivita", RefreshIcon, "Attività", { match: "prefix" }),
-            item("/operazioni/attivita-contatori", DocumentIcon, "Attività contatori", { match: "prefix" }),
-            item("/operazioni/segnalazioni/cruscotto", GridIcon, "Cruscotto segnalazioni", { match: "prefix" }),
-            item("/operazioni/segnalazioni", AlertTriangleIcon, "Segnalazioni", { match: "prefix" }),
-            item("/operazioni/pratiche", DocumentIcon, "Pratiche", { match: "prefix" }),
-          ],
-        },
-      ];
-    case "riordino":
-      return riordinoNavigationSections;
-    case "ruolo":
-      return getRuoloNavigationSections(grantedSectionKeys);
-    case "presenze":
-      return presenzeNavigationSections;
-    case "organigramma":
-      return [
-        {
-          label: "Organigramma",
-          items: [
-            item("/organigramma", UsersIcon, "Albero & dettaglio", { disabled: !canReadOrganigramma }),
-            item("/organigramma#chi-vede-chi", SearchIcon, "Chi vede chi", { disabled: !canReadOrganigramma }),
-          ],
-        },
-        ...(canManageOrganigramma
-          ? [
-              {
-                label: "Gestione",
-                items: [item("/organigramma#override", ShieldIcon, "Eccezioni visibilità")],
-              },
-            ]
-          : []),
-      ];
-    case "wiki":
-      return [
-        {
-          label: "Panoramica",
-          items: [
-            item("/wiki", DocumentIcon, "Wiki"),
-            item("/wiki/mcp", DocumentIcon, "MCP sintetico", { match: "prefix" }),
-            item("/wiki/support", AlertTriangleIcon, "Supporto", { match: "prefix" }),
-            item("/wiki/conversations", FolderIcon, "Conversazioni", { match: "prefix" }),
-            item("/wiki/conversations/analytics", CalendarIcon, "Analytics conversazioni", { match: "prefix" }),
-            item("/wiki/conversations/settings", DocumentIcon, "Settings conversazioni", { match: "prefix" }),
-          ],
-        },
-        {
-          label: "Governance",
-          items: [
-            item("/wiki/support/inbox", AlertTriangleIcon, "Inbox supporto", { match: "prefix" }),
-            item("/wiki/support/analytics", CalendarIcon, "Analytics supporto", { match: "prefix" }),
-            item("/wiki/requests", BellIcon, "Richieste", { match: "prefix" }),
-            item("/wiki/audit", SearchIcon, "Audit tool call", { match: "prefix" }),
-            item("/wiki/telemetry", GridIcon, "Telemetria", { match: "prefix" }),
-          ],
-        },
-      ];
-    default:
-      return (standaloneModuleSections[currentModuleKey] ?? standaloneModuleSections.inventory)(currentUserRole);
-  }
+  const sections = currentModuleKey === "nas_control"
+    ? getNasNavigationSections(reviewBadge, userBadge)
+    : moduleSections[currentModuleKey] ?? inventoryNavigationSections;
+  return getVisibleSections(sections, { role: currentUserRole, grantedSectionKeys });
 }
 
-const postaAdminItems: NavigationItem[] = [item("/posta/caselle", LockIcon, "Caselle e accessi")];
-
-const standaloneModuleSections: Record<string, (role?: string) => NavigationSection[]> = {
-  inventory: () => [{ label: "Panoramica", items: [item("/inventory", SearchIcon, "Dashboard")] }],
-  dotazioni: () => [{ label: "Dotazioni", items: [item("/dotazioni", SearchIcon, "Beni e custodie", { match: "prefix" })] }],
-  posta: (role) => [
-    { label: "Posta", items: [item("/posta", SearchIcon, "Cerca nella posta"), ...(role === "super_admin" ? postaAdminItems : [])] },
-  ],
+const moduleSections: Record<Exclude<CurrentModuleKey, "nas_control">, NavigationSection[]> = {
+  me: meNavigationSections,
+  gaia: gaiaNavigationSections,
+  gis: gisNavigationSections,
+  catasto: catastoNavigationSections,
+  riordino: riordinoNavigationSections,
+  utenze: utenzeNavigationSections,
+  ruolo: ruoloNavigationSections,
+  posta: postaNavigationSections,
+  presenze: presenzeNavigationSections,
+  operazioni: operazioniNavigationSections,
+  dotazioni: dotazioniNavigationSections,
+  organigramma: organigrammaNavigationSections,
+  network: networkNavigationSections,
+  inventory: inventoryNavigationSections,
+  elaborazioni: elaborazioniNavigationSections,
+  wiki: wikiNavigationSections,
 };

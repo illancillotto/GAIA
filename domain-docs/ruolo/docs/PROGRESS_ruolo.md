@@ -1,5 +1,12 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Voci di menu secondo i permessi — 17 dicembre 2026
+
+- Il menu Ruolo mostra solo le pagine che l'utente può aprire, con gli stessi permessi
+  richiesti dalle pagine. Un gruppo si apre sulla prima pagina consentita.
+- «Elenco contribuenti» porta a `/utenze/subjects`, ora pagina propria di Utenze.
+- «Solleciti e notifiche» resta aperto anche su Amministrazione comunicazioni.
+
 ## Menu Ruolo a sei voci — 17 dicembre 2026
 
 - La sidebar passa da 15 voci a sei: **Contribuenti**, **Avvisi e pagamenti**,

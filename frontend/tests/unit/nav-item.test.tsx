@@ -45,7 +45,7 @@ describe("navigation path and hash matching", () => {
     ["/ruolo/controlli-capacitas", "Calcolo e scostamenti"],
   ])("highlights only the relevant Ruolo item on %s", (pathname, activeLabel) => {
     state.pathname = pathname;
-    render(<ModuleSidebar currentModuleKey="ruolo" />);
+    render(<ModuleSidebar currentModuleKey="ruolo" grantedSectionKeys={["ruolo.avvisi", "ruolo.stats", "ruolo.tributi.view"]} />);
 
     const activeLinks = screen.getAllByRole("link").filter((link) => link.classList.contains("bg-[#EAF3E8]"));
     expect(activeLinks).toEqual([screen.getByRole("link", { name: activeLabel })]);

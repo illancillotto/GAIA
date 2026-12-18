@@ -146,7 +146,7 @@ describe("layout navigation helpers", () => {
       expect(state.currentModuleKey).toBe("ruolo");
       expect(state.currentModuleLabel).toBe("Ruolo");
       expect(getActivePlatformModule(pathname, admin)?.href).toBe("/ruolo");
-      expect(getModuleSections(state).flatMap((section) => section.items)).toContainEqual(
+      expect(getModuleSections({ ...state, grantedSectionKeys: ["ruolo.tributi.view"] }).flatMap((section) => section.items)).toContainEqual(
         expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Solleciti e notifiche" }),
       );
       expect(getActivePlatformModule(pathname, buildUser({ enabled_modules: ["accessi"] }))).toBeUndefined();
@@ -180,14 +180,14 @@ describe("layout navigation helpers", () => {
   });
 
   test("marks only one administration entry as current", () => {
-    const [users, operators] = getModuleSections({ currentModuleKey: "gaia" })[0].items;
+    const [users, operators] = getModuleSections({ currentModuleKey: "gaia", currentUserRole: "admin" })[0].items;
     expect(users).toMatchObject({ href: "/gaia/users", aliases: ["/gaia/users/attivita"] });
     expect(users.match).not.toBe("prefix");
     expect(operators.href).toBe("/gaia/users/operatori-cruscotto");
   });
 
   test("keeps the administrative Presenze export link in the module sidebar", () => {
-    const items = getModuleSections({ currentModuleKey: "presenze" }).flatMap((section) => section.items);
+    const items = getModuleSections({ currentModuleKey: "presenze", currentUserRole: "admin" }).flatMap((section) => section.items);
 
     expect(items).toEqual(
       expect.arrayContaining([
@@ -206,7 +206,7 @@ describe("layout navigation helpers", () => {
   });
 
   test("groups Invio solleciti under Solleciti e notifiche in the Ruolo sidebar", () => {
-    const items = getModuleSections({ currentModuleKey: "ruolo" }).flatMap((section) => section.items);
+    const items = getModuleSections({ currentModuleKey: "ruolo", grantedSectionKeys: ["ruolo.tributi.view"] }).flatMap((section) => section.items);
     const group = items.find((entry) => entry.label === "Solleciti e notifiche");
 
     expect(group?.subItems?.[0]).toEqual(expect.objectContaining({ href: "/ruolo/tributi/solleciti", label: "Invio solleciti" }));
@@ -227,7 +227,8 @@ describe("layout navigation helpers", () => {
   });
 
   test("exposes official VPN access management in the network sidebar", () => {
-    const items = getModuleSections({ currentModuleKey: "network" }).flatMap((section) => section.items);
+    const items = getModuleSections({ currentModuleKey: "network", currentUserRole: "admin" })
+      .flatMap((section) => section.items).flatMap((entry) => entry.subItems ?? [entry]);
 
     expect(items).toEqual(
       expect.arrayContaining([
@@ -260,7 +261,7 @@ describe("layout navigation helpers", () => {
       const sections = getModuleSections({
         currentModuleKey,
         currentUserRole: "super_admin",
-        grantedSectionKeys: ["accessi.users", "organigramma.read", "organigramma.manage"],
+        grantedSectionKeys: ["accessi.users", "organigramma.read", "organigramma.manage", "ruolo.tributi.view"],
         reviewBadge: 3,
         userBadge: 2,
       });
@@ -268,7 +269,7 @@ describe("layout navigation helpers", () => {
     }
 
     const elaborazioniItems = getModuleSections({ currentModuleKey: "elaborazioni" })
-      .flatMap((section) => section.items);
+      .flatMap((section) => section.items).flatMap((entry) => entry.subItems ?? [entry]);
     expect(elaborazioniItems).toContainEqual(expect.objectContaining({
       href: "/elaborazioni/sister",
       label: "SISTER / Visure",
@@ -295,9 +296,9 @@ describe("layout navigation helpers", () => {
       grantedSectionKeys: ["accessi.users"],
     });
     expect(restrictedNas.flatMap((section) => section.items).find((entry) => entry.label === "Utenti"))
-      .toMatchObject({ disabled: true, badge: undefined });
+      .toBeUndefined();
     expect(allowedNasWithoutCount.flatMap((section) => section.items).find((entry) => entry.label === "Utenti"))
-      .toMatchObject({ disabled: false, badge: undefined });
+      .toMatchObject({ href: "/nas-control/users", badge: undefined });
 
     const catastoViewer = getModuleSections({ currentModuleKey: "catasto", currentUserRole: "viewer" });
     const utenzeViewer = getModuleSections({ currentModuleKey: "utenze", currentUserRole: "viewer" });
@@ -313,8 +314,6 @@ describe("layout navigation helpers", () => {
       expect(hrefs("utenze").filter((href) => href.startsWith("/catasto"))).toEqual([]);
     }
 
-    const restrictedOrganigramma = getModuleSections({ currentModuleKey: "organigramma" });
-    expect(restrictedOrganigramma).toHaveLength(1);
-    expect(restrictedOrganigramma[0].items.every((entry) => entry.disabled)).toBe(true);
+    expect(getModuleSections({ currentModuleKey: "organigramma" })).toEqual([]);
   });
 });

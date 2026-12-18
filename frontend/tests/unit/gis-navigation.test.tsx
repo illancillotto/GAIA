@@ -86,6 +86,7 @@ describe("GIS platform navigation", () => {
 
   test("shows GIS administration only to platform administrators", () => {
     render(<Sidebar currentUser={buildUser({ role: "admin", enabled_modules: ["gis"] })} onLogout={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Amministrazione" }));
     expect(screen.getByRole("link", { name: "Chi vede le mappe" })).toHaveAttribute("href", "/gis/amministrazione");
     expect(screen.getByRole("link", { name: "Strumenti tecnici" })).toHaveAttribute("href", "/gis/strumenti");
   });
