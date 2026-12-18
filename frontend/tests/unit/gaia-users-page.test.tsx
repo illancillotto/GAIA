@@ -57,9 +57,10 @@ vi.mock("@/lib/presence-actions", () => ({
 }));
 
 vi.mock("@/components/app/protected-page", () => ({
-  ProtectedPage: ({ children, title }: { children: ReactNode; title: string }) => (
+  ProtectedPage: ({ children, title, topbarActions }: { children: ReactNode; title: string; topbarActions?: ReactNode }) => (
     <div>
       <h1>{title}</h1>
+      {topbarActions}
       {children}
     </div>
   ),

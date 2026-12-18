@@ -29,10 +29,10 @@ for (const channel of ["pec", "email"]) for (const width of [1440, 390]) {
     await expectRuoloNavigation(page, width < 768);
     await page.getByRole("link", { name: "Amministrazione comunicazioni" }).click();
     await expect(page).toHaveURL(/\/gaia\/communications$/);
-    await expect(page.getByRole("heading", { name: "GAIA Communications", exact: true, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "GAIA Communications", exact: true, level: 1 })).toBeVisible();
     await expectRuoloNavigation(page, width < 768);
     await page.reload();
-    await expect(page.getByRole("heading", { name: "GAIA Communications", exact: true, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "GAIA Communications", exact: true, level: 1 })).toBeVisible();
     await expectRuoloNavigation(page, width < 768);
     await page.locator('main').getByRole("link", { name: "Invio solleciti", exact: true }).click();
     await expect(page).toHaveURL(/\/ruolo\/tributi\/solleciti\/pec$/);

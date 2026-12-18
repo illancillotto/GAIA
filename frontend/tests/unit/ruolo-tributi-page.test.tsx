@@ -550,17 +550,10 @@ describe("Ruolo tributi page", () => {
     expect(screen.getAllByText(/CNC 020210002922120/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Parziale").length).toBeGreaterThan(0);
     expect(screen.getAllByText("60,00 €").length).toBeGreaterThan(0);
-    expect(screen.getByText("Da inviare")).toBeInTheDocument();
-    expect(screen.getByText("Avvisi inviati")).toBeInTheDocument();
-    expect(screen.getByText("Via PEC")).toBeInTheDocument();
-    expect(screen.getByText("Via raccomandata")).toBeInTheDocument();
-    expect(screen.getByText("Totale avvisi")).toBeInTheDocument();
-    expect(screen.getByText("Totale via PEC")).toBeInTheDocument();
-    expect(screen.getByText("Totale via raccomandata")).toBeInTheDocument();
-    expect(screen.getByText("180,00 €")).toBeInTheDocument();
-    expect(screen.getAllByText("100,00 €").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("0,00 €").length).toBeGreaterThan(0);
-    expect(screen.getByText("In attesa del file Excel raccomandate")).toBeInTheDocument();
+    expect(screen.getByLabelText("Riepilogo avvisi")).toHaveTextContent(
+      "2 avvisi per 180,00 €: 1 da inviare, 1 inviati, di cui 1 via PEC (100,00 €) e raccomandate non ancora disponibili.",
+    );
+    expect(screen.getByText("1 da inviare")).toHaveClass("text-amber-800");
     expect(await screen.findByText("Gestori annualita tributo")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Fino al 2017 · Agenzia delle Entrate" })).not.toBeInTheDocument();
     expect(screen.getByText("Fino al 2017 · Agenzia delle Entrate")).toBeInTheDocument();
@@ -1381,10 +1374,7 @@ describe("Ruolo tributi page", () => {
 
     render(<RuoloTributiPage />);
 
-    expect(await screen.findByText("Via raccomandata")).toBeInTheDocument();
-    expect(screen.getByText("Avvisi tracciati da archivio raccomandate")).toBeInTheDocument();
-    expect(screen.getByText("75,00 €")).toBeInTheDocument();
-    expect(screen.getByText("2 avvisi inviati via raccomandata")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Riepilogo avvisi")).toHaveTextContent("e 2 per raccomandata (75,00 €).");
   });
 
   test("marks summary KPI as partial when the backend scan limit is reached", async () => {
@@ -1397,8 +1387,7 @@ describe("Ruolo tributi page", () => {
 
     render(<RuoloTributiPage />);
 
-    expect(await screen.findByText("Totale avvisi")).toBeInTheDocument();
-    expect(screen.getByText("2 avvisi su 500 righe analizzate: KPI parziale per limite 500")).toBeInTheDocument();
+    expect(await screen.findByText("Conteggio parziale: analizzate 500 righe su un limite di 500.")).toBeInTheDocument();
   });
 
   test("loads detail and submits payment, status and note", async () => {
@@ -2381,7 +2370,7 @@ describe("Ruolo tributi page", () => {
 
     render(<RuoloTributiPage />);
 
-    expect(await screen.findByText("Pagato")).toBeInTheDocument();
+    expect((await screen.findAllByText("Pagato")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Eccedenza").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Da verificare").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Non pagato").length).toBeGreaterThan(0);
@@ -2396,9 +2385,10 @@ describe("Ruolo tributi page", () => {
     expect(screen.getByRole("link", { name: "Apri pagina" })).toHaveAttribute("href", "/utenze/subject-paid");
     fireEvent.click(screen.getByRole("button", { name: "Chiudi" }));
 
-    const comboboxes = screen.getAllByRole("combobox");
-    fireEvent.change(comboboxes[0], { target: { value: "paid" } });
-    fireEvent.change(comboboxes[1], { target: { value: "moroso" } });
+    const statuses = screen.getByRole("group", { name: "Stato pagamento" });
+    fireEvent.click(within(statuses).getByRole("button", { name: "Pagati" }));
+    expect(within(statuses).getByRole("button", { name: "Pagati" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "moroso" } });
     await waitFor(() => {
       expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining("payment_status=paid"));
       expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining("open_only=false"));

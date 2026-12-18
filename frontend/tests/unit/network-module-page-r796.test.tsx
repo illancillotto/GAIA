@@ -138,11 +138,11 @@ describe("NetworkModulePage characterization (R796)", () => {
     expect(mockGetMyPermissions).toHaveBeenCalledWith("tok", { timeoutMs: 8_000 });
     const shell = screen.getByTestId("app-shell");
     expect(shell).toHaveAttribute("data-granted", "a,b");
-    expect(screen.getByTestId("topbar")).toHaveTextContent("ReteRete / DispositiviAzione");
-    expect(screen.getByRole("heading", { level: 2, name: "Rete" })).toHaveClass("page-heading");
+    expect(screen.getByTestId("topbar")).toHaveTextContent(/^Rete$/);
+    expect(screen.getByRole("heading", { level: 1, name: "Rete" })).toHaveClass("page-heading");
     expect(screen.getAllByText("Descrizione modulo")[0]).toHaveClass("mt-1", "text-sm", "text-gray-500");
     expect(screen.getByText("contenuto tok a|b").parentElement).toHaveClass("page-stack");
-    expect(shell.querySelector("section.page-body > div.mb-6 + div.page-stack")).not.toBeNull();
+    expect(shell.querySelector("section.page-body > header.mb-6 + div.page-stack")).not.toBeNull();
     expect(shell.querySelector("section.page-body")?.children).toHaveLength(2);
     expect(childrenSpy).toHaveBeenCalledWith(
       expect.objectContaining({ token: "tok", grantedSectionKeys: ["a", "b"] }),
@@ -161,11 +161,11 @@ describe("NetworkModulePage characterization (R796)", () => {
     expect(detail).toHaveClass("mt-2", "text-sm", "text-gray-600");
     const shell = screen.getByTestId("app-shell");
     expect(shell).toHaveAttribute("data-granted", "a,b");
-    expect(shell.querySelector("section.page-body > div.mb-6 + article.panel-card")).not.toBeNull();
+    expect(shell.querySelector("section.page-body > header.mb-6 + article.panel-card")).not.toBeNull();
     expect(shell.querySelector("section.page-body")?.children).toHaveLength(2);
     expect(shell.querySelector(".page-stack")).toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: "Rete" })).toHaveClass("page-heading");
-    expect(screen.getByTestId("topbar")).toHaveTextContent("ReteRete / DispositiviAzione");
+    expect(screen.getByRole("heading", { level: 1, name: "Rete" })).toHaveClass("page-heading");
+    expect(screen.getByTestId("topbar")).toHaveTextContent(/^Rete$/);
     expect(childrenSpy).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
   });

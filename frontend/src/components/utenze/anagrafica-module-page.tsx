@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { PageHeader } from "@/components/layout/page-header";
 import { Topbar } from "@/components/layout/topbar";
 import { useModuleSession } from "@/lib/use-module-session";
 import type { CurrentUser } from "@/types/api";
@@ -11,6 +12,7 @@ import type { CurrentUser } from "@/types/api";
 type AnagraficaModulePageProps = {
   title: string;
   description: string;
+  /** Non più mostrato: il titolo della pagina basta. Resta per compatibilità con le pagine che lo passano. */
   breadcrumb?: string;
   actions?: ReactNode;
   children: (context: { token: string; currentUser: CurrentUser; grantedSectionKeys: string[] }) => ReactNode;
@@ -19,7 +21,6 @@ type AnagraficaModulePageProps = {
 export function AnagraficaModulePage({
   title,
   description,
-  breadcrumb,
   actions,
   children,
 }: AnagraficaModulePageProps) {
@@ -75,12 +76,9 @@ export function AnagraficaModulePage({
 
   return (
     <AppShell currentUser={currentUser} onLogout={handleLogout} grantedSectionKeys={grantedSectionKeys}>
-      <Topbar pageTitle={title} breadcrumb={breadcrumb} actions={actions} />
+      <Topbar pageTitle={title} titleInPage />
       <section className="page-body">
-        <div className="mb-6">
-          <h2 className="page-heading">{title}</h2>
-          <p className="mt-1 text-sm text-gray-500">{description}</p>
-        </div>
+        <PageHeader title={title} description={description} actions={actions} />
         {hasUtenzeModule ? (
           <div className="page-stack">{children({ token, currentUser, grantedSectionKeys })}</div>
         ) : (

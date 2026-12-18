@@ -2,8 +2,7 @@
 
 import { useCallback, useReducer, useState, type Dispatch } from "react";
 
-import { ModuleWorkspaceHero, ModuleWorkspaceNoticeCard } from "@/components/layout/module-workspace-hero";
-import { DocumentIcon } from "@/components/ui/icons";
+import { ModuleWorkspaceNoticeCard } from "@/components/layout/module-workspace-hero";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import type { DraftOut } from "@/types/ruolo-crea-avviso";
 
@@ -40,14 +39,9 @@ export function visibleStep(requested: Step, enabled: Record<Step, boolean>): St
   return reachable[reachable.length - 1].key;
 }
 
-function Hero({ canManage }: { canManage: boolean }) {
-  return <ModuleWorkspaceHero
-    compact
-    badge={<><DocumentIcon className="h-3.5 w-3.5" />Ruolo consortile</>}
-    title="Crea un nuovo avviso."
-    description="Contribuente, anno, particelle e calcolo degli importi: la bozza resta fuori dal ruolo fino alla conferma, che numera, stampa e registra l'avviso."
-    actions={canManage ? undefined : <ModuleWorkspaceNoticeCard compact tone="warning" title="Sola consultazione" description="Puoi verificare e calcolare, ma non salvare né emettere avvisi." />}
-  />;
+function ReadOnlyNotice({ canManage }: { canManage: boolean }) {
+  if (canManage) return null;
+  return <ModuleWorkspaceNoticeCard compact tone="warning" title="Sola consultazione" description="Puoi verificare e calcolare, ma non salvare né emettere avvisi." />;
 }
 
 function StepTabs({ current, enabled, onStep }: { current: Step; enabled: Record<Step, boolean>; onStep: (step: Step) => void }) {
@@ -69,7 +63,7 @@ function CreaAvvisoWorkspace({ access }: { access: Access }) {
   const step = visibleStep(state.step, enabled);
   const onDraft = (type: "saved" | "confirmed") => (draft: DraftOut) => { dispatch({ type, draft }); refreshDrafts(); };
   return <div className="space-y-6">
-    <Hero canManage={access.canManage} />
+    <ReadOnlyNotice canManage={access.canManage} />
     <div className="grid gap-6 xl:grid-cols-[1fr,22rem]">
       <div className="min-w-0 space-y-6">
         {state.confirmed

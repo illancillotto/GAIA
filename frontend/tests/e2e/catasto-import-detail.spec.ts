@@ -99,7 +99,7 @@ test("admin opens catasto import detail page for a completed batch", async ({ pa
 
   await page.goto("/catasto/import/00000000-0000-0000-0000-000000000333");
 
-  await expect(page.getByRole("heading", { name: "Dettaglio import", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dettaglio import", level: 1 })).toBeVisible();
   await expect(page.getByText("capacitas-detail.xlsx")).toBeVisible();
   await expect(page.getByText("Sintesi batch")).toBeVisible();
   await expect(page.getByText("Distretti rilevati")).toBeVisible();
@@ -159,7 +159,7 @@ test("admin opens catasto import detail page for a distretti batch", async ({ pa
 
   await page.goto("/catasto/import/00000000-0000-0000-0000-000000000553");
 
-  await expect(page.getByRole("heading", { name: "Dettaglio import", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dettaglio import", level: 1 })).toBeVisible();
   await expect(page.getByText("distretti-detail.zip")).toBeVisible();
   await expect(page.getByText("Sintesi batch")).toBeVisible();
   await expect(page.getByText("Righe totali")).toBeVisible();

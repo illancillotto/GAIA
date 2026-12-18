@@ -1,5 +1,19 @@
 # GAIA Ruolo — Progress Tracking v1.0
 
+## Pagina tipo su Avvisi, Tributi, Rateizzazioni e Crea avviso — 18 dicembre 2026
+
+- Il titolo compare una volta sola, con la frase e le azioni sulla stessa riga. Via i riquadri
+  verdi introduttivi, che ripetevano il titolo.
+- **Tributi**: i sette indicatori diventano una riga di riepilogo; ricerca e filtri stanno nel
+  riquadro dell'elenco; lo stato di pagamento si sceglie solo con i pulsanti, che ora coprono
+  anche Pagati, Eccedenza e Da verificare (scegliendo uno di questi «Solo non pagati» si spegne);
+  gestori annualità e regole di calcolo passano sotto l'elenco; tolto il pulsante «Solleciti»,
+  già nel menu.
+- **Avvisi**: tolti riquadro e indicatori di pagina; restano ricerca ed elenco.
+- **Rateizzazioni** e **Crea avviso**: resta solo l'avviso «Sola consultazione» per chi non può salvare.
+- URL, filtri nell'indirizzo, permessi e API invariati. «Solo non pagati» resta attivo
+  all'apertura di Tributi.
+
 ## Voci di menu secondo i permessi — 17 dicembre 2026
 
 - Il menu Ruolo mostra solo le pagine che l'utente può aprire, con gli stessi permessi

@@ -47,7 +47,7 @@ vi.mock("@/components/layout/app-shell", () => ({
 }));
 
 vi.mock("@/components/layout/topbar", () => ({
-  Topbar: ({ breadcrumb }: { breadcrumb: string }) => <header data-testid="breadcrumb">{breadcrumb}</header>,
+  Topbar: () => <div data-testid="topbar" />,
 }));
 
 vi.mock("@/components/anagrafica/AnprStatusCard", () => ({
@@ -207,7 +207,7 @@ describe("campaign Utenze detail page characterization", () => {
     await readyPage();
     expect(mocks.getUtenzeSubject).toHaveBeenCalledWith("campaign-token", "subject-1");
     expect(mocks.getUtenzeSubjectPaymentNotices).toHaveBeenCalledWith("campaign-token", "subject-1");
-    expect(screen.getByTestId("breadcrumb")).toHaveTextContent("RSSMRA80A01H501U");
+    expect(screen.getByText(/^Scheda utenza completa del soggetto/)).toHaveTextContent("RSSMRA80A01H501U");
     expect(screen.getByText("Sola lettura")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salva scheda" })).toBeDisabled();
     expect(screen.getByLabelText("Cognome / ragione sociale")).toHaveAttribute("readonly");
@@ -442,7 +442,7 @@ describe("campaign Utenze detail page characterization", () => {
     window.history.replaceState(null, "", "/utenze/subject-1?embedded=1");
     await readyPage();
     expect(screen.queryByRole("button", { name: "Torna alla lista" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("breadcrumb")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("topbar")).not.toBeInTheDocument();
   });
 
   test("a missing NAS status uses the error fallback without hiding the subject", async () => {
@@ -459,7 +459,7 @@ describe("campaign Utenze detail page characterization", () => {
     render(<UtenzeSubjectDetailPage />);
     expect(await screen.findByText("Acme SRL")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Ragione sociale")).toHaveValue("Acme SRL"));
-    expect(screen.getByTestId("breadcrumb")).toHaveTextContent("12345678901");
+    expect(screen.getByText(/^Scheda utenza completa del soggetto/)).toHaveTextContent("12345678901");
     expect(screen.queryByTestId("anpr")).not.toBeInTheDocument();
   });
 
@@ -551,7 +551,7 @@ describe("campaign Utenze detail page characterization", () => {
     mocks.createElaborazioneRichiesta.mockResolvedValue({ id: "batch-7", name: "Verifica" });
     render(<UtenzeSubjectDetailPage />);
     expect(await screen.findByText("Partita IVA: 12345678901")).toBeVisible();
-    expect(screen.getByTestId("breadcrumb")).toHaveTextContent("ABC");
+    expect(screen.getByText(/^Scheda utenza completa del soggetto/)).toHaveTextContent("ABC");
     fireEvent.click(screen.getByRole("button", { name: "Richiedi visura" }));
     expect(mocks.createElaborazioneRichiesta).toHaveBeenCalledWith("campaign-token", expect.objectContaining({
       subject_kind: "PNF", subject_id: "12345678901", intestazione: "Acme SRL",
@@ -565,7 +565,7 @@ describe("campaign Utenze detail page characterization", () => {
     mocks.getUtenzeSubject.mockResolvedValue(subject);
     render(<UtenzeSubjectDetailPage />);
     expect(await screen.findByRole("button", { name: "Richiedi visura" })).toBeDisabled();
-    expect(screen.getByTestId("breadcrumb")).toHaveTextContent("12345678901");
+    expect(screen.getByText(/^Scheda utenza completa del soggetto/)).toHaveTextContent("12345678901");
     expect(mocks.createElaborazioneRichiesta).not.toHaveBeenCalled();
   });
 

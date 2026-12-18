@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 
-import { ModuleWorkspaceHero, ModuleWorkspaceNoticeCard } from "@/components/layout/module-workspace-hero";
-import { FolderIcon } from "@/components/ui/icons";
+import { ModuleWorkspaceNoticeCard } from "@/components/layout/module-workspace-hero";
 import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 
 import { PraticaDetail } from "./detail";
@@ -33,13 +32,7 @@ function PraticheWorkspace({ access }: { access: Access }) {
   const vai = (prossima: Scheda) => { setAperta(null); setScheda(prossima); };
   const apri = (id: string) => { setScheda("elenco"); setAperta(id); };
   return <div className="space-y-6">
-    <ModuleWorkspaceHero
-      compact
-      badge={<><FolderIcon className="h-3.5 w-3.5" />Ruolo consortile</>}
-      title="Pratiche e rateizzazioni."
-      description="Calcola quanto deve un contribuente sui suoi avvisi, prepara le rate e stampa istanza, ricevuta e riepilogo."
-      actions={access.canManage ? undefined : <ModuleWorkspaceNoticeCard compact tone="warning" title="Sola consultazione" description="Puoi calcolare e stampare, ma non salvare né confermare pratiche." />}
-    />
+    {access.canManage ? null : <ModuleWorkspaceNoticeCard compact tone="warning" title="Sola consultazione" description="Puoi calcolare e stampare, ma non salvare né confermare pratiche." />}
     <div role="tablist" aria-label="Sezioni" className="flex flex-wrap gap-2">
       {(Object.keys(SCHEDE) as Scheda[]).map((key) => <button key={key} type="button" role="tab" aria-selected={scheda === key}
         className={scheda === key ? "btn-primary" : "btn-secondary"} onClick={() => vai(key)}>{SCHEDE[key]}</button>)}
