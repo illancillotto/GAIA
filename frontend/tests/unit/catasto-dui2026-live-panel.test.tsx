@@ -27,47 +27,17 @@ describe("Dui2026LivePanel", () => {
   test("renders Martin tile metadata and stats", () => {
     render(<Dui2026LivePanel data={layer} loading={false} error={null} visible={true} onToggleVisible={vi.fn()} />);
 
-    expect(screen.getByText("DUI 2026")).toBeInTheDocument();
+    expect(screen.getByText("Domande irrigue 2026")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.getByText("Rendering:")).toBeInTheDocument();
-    expect(screen.getByText("tile Martin cat_dui_2026_current")).toBeInTheDocument();
+    expect(screen.getByText("Dati del 2026-06-25")).toBeInTheDocument();
   });
 
   test("renders fallback status and disables toggle without data", () => {
     const onToggleVisible = vi.fn();
     render(<Dui2026LivePanel data={null} loading={true} error={null} visible={false} onToggleVisible={onToggleVisible} />);
 
-    expect(screen.getByText("Caricamento layer DUI 2026 dal NAS…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Nascosto/ })).toBeDisabled();
-  });
-
-  test("renders GeoJSON fallback metadata", () => {
-    render(
-      <Dui2026LivePanel
-        data={{ ...layer, tile_layer: null, rendering_mode: "geojson_fallback" }}
-        loading={false}
-        error={null}
-        visible={true}
-        onToggleVisible={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("fallback GeoJSON")).toBeInTheDocument();
-  });
-
-  test("renders Martin tile metadata without layer name", () => {
-    const { tile_layer: _tileLayer, ...withoutTileLayer } = layer;
-    render(
-      <Dui2026LivePanel
-        data={withoutTileLayer}
-        loading={false}
-        error={null}
-        visible={true}
-        onToggleVisible={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("tile Martin")).toBeInTheDocument();
+    expect(screen.getByText("Caricamento domande irrigue…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Mostra sulla mappa/ })).toBeDisabled();
   });
 
   test("renders explicit load errors", () => {

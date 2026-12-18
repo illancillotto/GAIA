@@ -157,7 +157,7 @@ function ReportActions({ token, busy, theme, onLoadLayer, onFiltersChange }: { t
   return (
     <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
       <button type="button" onClick={() => void onLoadLayer()} disabled={busy || !token} className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-gray-300">
-        {busy ? "Carico..." : "Applica filtri"}
+        {busy ? "Carico..." : "Cerca"}
       </button>
       <button type="button" onClick={() => { onFiltersChange(EMPTY_WHITECOMPANY_REPORT_FILTERS); void onLoadLayer(EMPTY_WHITECOMPANY_REPORT_FILTERS); }} disabled={busy || !token} className={`rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${theme.secondaryButton}`}>
         Azzera
@@ -183,12 +183,12 @@ export default function WhiteCompanyReportsPanel(props: WhiteCompanyReportsPanel
     <div className={`rounded-2xl border p-3 ${theme.panel}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={`text-[10px] font-semibold uppercase tracking-widest ${theme.title}`}>Segnalazioni WhiteCompany</p>
-          <p className={`mt-1 text-xs leading-5 ${theme.bodyText}`}>Layer puntuale da segnalazioni importate, filtrabile per data, tipologia e operatore.</p>
+          <p className={`text-[10px] font-semibold uppercase tracking-widest ${theme.title}`}>Segnalazioni</p>
+          <p className={`mt-1 text-xs leading-5 ${theme.bodyText}`}>Puoi filtrarle per data, tipo e operatore.</p>
         </div>
         <label className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${theme.visibility}`}>
           <input type="checkbox" checked={props.visible} onChange={() => props.onVisibleChange((value) => !value)} className="h-3.5 w-3.5 rounded border-gray-300 text-rose-600 focus:ring-rose-500" />
-          Visibile
+          Mostra
         </label>
       </div>
       <ReportStats isDark={props.isDark} layer={props.layer} />

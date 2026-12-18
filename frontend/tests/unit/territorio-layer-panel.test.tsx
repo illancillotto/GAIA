@@ -100,15 +100,21 @@ describe("TerritorioLayerPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  test("collapses and reports loading state", () => {
-    const { container } = render(<TerritorioLayerPanel {...state({ loading: true, enabled: {} })} basemap="osm" embedded />);
-    expect(container.querySelector("aside")).toHaveClass("w-full");
+  test("collapses on the map and stays open inside the console", () => {
+    const loading = state({ loading: true, enabled: {} });
+    const floating = render(<TerritorioLayerPanel {...loading} basemap="osm" />);
     const button = screen.getByRole("button", { name: /Territorio/i });
     expect(button).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(button);
-    expect(screen.getByText("Caricamento strati...")).toBeInTheDocument();
+    expect(screen.getByText("Caricamento mappe...")).toBeInTheDocument();
     fireEvent.click(button);
-    expect(screen.queryByText("Caricamento strati...")).not.toBeInTheDocument();
+    expect(screen.queryByText("Caricamento mappe...")).not.toBeInTheDocument();
+    floating.unmount();
+
+    const { container } = render(<TerritorioLayerPanel {...loading} basemap="osm" embedded />);
+    expect(container.querySelector("aside")).toHaveClass("w-full");
+    expect(screen.queryByRole("button", { name: /Territorio/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Caricamento mappe...")).toBeInTheDocument();
   });
 
   test("uses AdE source labels and layer defaults while a legend is loading", () => {

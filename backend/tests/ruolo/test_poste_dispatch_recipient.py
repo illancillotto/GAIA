@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from uuid import uuid4
+
 import pytest
 
 from app.modules.ruolo.services import poste_dispatch_address as address
@@ -126,3 +129,14 @@ def test_ambiguous_or_missing_directory_entries_go_to_review():
     assert none.suggestion is None and "Nessun indirizzo" in none.reason
     no_number = address.normalize_suggestions([ORISTANO | {"number": None}])
     assert address.suggestion_label(no_number[0]) == "VIA CAGLIARI, ORISTANO (OR), 09170"
+
+
+def test_a_scarichi_letter_is_recognizable_on_poste_within_the_name_limit():
+    copy = SimpleNamespace(
+        scarichi_notice_id=uuid4(), notice_number="22026212400070 EE831CD6DF29C", recipient={}
+    )
+    name = recipient.item_shipment_name(copy)
+    assert name == "GAIA SCARICHI 22026212400070 EE831CD6DF2"
+    assert len(name) == recipient.SHIPMENT_NAME_LIMIT
+    reminder = SimpleNamespace(scarichi_notice_id=None, notice_number="1", recipient={})
+    assert recipient.item_shipment_name(reminder) == "GAIA 1"

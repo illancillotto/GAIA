@@ -91,15 +91,13 @@ export function GisActivityCenter({
   }
 
   return (
-    <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
+    <section>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#526a59]">Attività persistenti</p>
-          <h3 className="mt-2 text-xl font-semibold text-gray-950">Coda e storico GIS</h3>
-          <p className="mt-2 text-sm leading-6 text-gray-600">Le attività restano disponibili anche dopo aver chiuso o aggiornato la pagina.</p>
+          <h3 className="text-lg font-semibold text-gray-950">Attività recenti</h3>
         </div>
         <button className="btn-secondary" type="button" disabled={loading} onClick={() => setReloadKey((value) => value + 1)}>
-          {loading ? "Aggiornamento..." : "Aggiorna storico"}
+          {loading ? "Aggiornamento..." : "Aggiorna"}
         </button>
       </div>
 
@@ -107,7 +105,7 @@ export function GisActivityCenter({
       {loading ? <p className="mt-4 text-sm text-gray-600" role="status">Caricamento attività...</p> : null}
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <HistoryColumn title="Import recenti" empty="Nessun import registrato.">
+        <HistoryColumn title="Caricamenti" empty="Nessun caricamento.">
           {imports.map((item) => (
             <HistoryItem
               key={item.id}
@@ -117,7 +115,7 @@ export function GisActivityCenter({
             />
           ))}
         </HistoryColumn>
-        <HistoryColumn title="Export recenti" empty="Nessun export registrato.">
+        <HistoryColumn title="Esportazioni" empty="Nessuna esportazione.">
           {exports.map((item) => (
             <HistoryItem
               key={item.id}

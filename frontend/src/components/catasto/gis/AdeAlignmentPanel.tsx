@@ -61,10 +61,10 @@ function AdeAlignmentHeader({ isDark }: AdeThemeProps) {
     <div className="flex items-start justify-between gap-3">
       <div>
         <p className={`text-[10px] font-semibold uppercase tracking-widest ${isDark ? "text-amber-200" : "text-amber-700"}`}>
-          Stato allineamento AdE
+          Confronto con l&apos;Agenzia delle Entrate
         </p>
         <p className={`mt-1 text-xs leading-5 ${isDark ? "text-white/60" : "text-slate-600"}`}>
-          Il workflow operativo di run, monitor e apply è stato spostato in `Elaborazioni`. Nel GIS restano l&apos;ultimo stato disponibile, il report differenze e la preview cartografica.
+          Qui vedi l&apos;ultimo confronto tra le nostre particelle e quelle ufficiali. Per avviarne uno nuovo vai in Elaborazioni.
         </p>
       </div>
       <Link
@@ -74,7 +74,7 @@ function AdeAlignmentHeader({ isDark }: AdeThemeProps) {
         }`}
       >
         <span className="material-symbols-outlined text-[16px]">open_in_new</span>
-        Apri workspace
+        Vai a Elaborazioni
       </Link>
     </div>
   );
@@ -86,7 +86,7 @@ function AdeRunStatusCard({ isDark, adeRunStatus }: AdeThemeProps & { adeRunStat
       {adeRunStatus ? (
         <>
           <div className="flex items-center justify-between gap-2">
-            <div className="font-semibold text-slate-900">Run {adeRunStatus.run_id.slice(0, 8)}</div>
+            <div className="font-semibold text-slate-900">Confronto {adeRunStatus.run_id.slice(0, 8)}</div>
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${runStatusBadgeClass(adeRunStatus.status)}`}>
               {ADE_RUN_STATUS_LABELS[adeRunStatus.status] ?? adeRunStatus.status}
             </span>
@@ -101,7 +101,7 @@ function AdeRunStatusCard({ isDark, adeRunStatus }: AdeThemeProps & { adeRunStat
           {adeRunStatus.error ? <div className="mt-2 text-rose-700">{adeRunStatus.error}</div> : null}
         </>
       ) : (
-        <div>Nessun run AdE disponibile. Avvia il comprensorio dal workspace elaborazioni.</div>
+        <div>Nessun confronto disponibile.</div>
       )}
     </div>
   );
@@ -180,7 +180,7 @@ function AdeReportSection({ adeRunStatus, adeReport }: Omit<AdeAlignmentPanelPro
         disabled={adeReport.loading}
         className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-wait disabled:opacity-70"
       >
-        {adeReport.loading ? "Calcolo differenze in corso..." : "Mostra report differenze"}
+        {adeReport.loading ? "Calcolo differenze in corso..." : "Mostra le differenze"}
       </button>
       {adeReport.error ? <div role="alert" className="mt-2 text-[11px] text-rose-700">{adeReport.error}</div> : null}
     </div>

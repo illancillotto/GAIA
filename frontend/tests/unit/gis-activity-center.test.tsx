@@ -73,7 +73,7 @@ describe("GisActivityCenter", () => {
     expect(mocks.listGisAuditLogs).toHaveBeenCalledWith("token", { limit: 25 });
     fireEvent.click(screen.getByRole("button", { name: "Riprendi" }));
     expect(onResume).toHaveBeenCalledWith(importItem);
-    fireEvent.click(screen.getByRole("button", { name: "Aggiorna storico" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aggiorna" }));
     await waitFor(() => expect(mocks.listGisShapefileImports).toHaveBeenCalledTimes(2));
   });
 
@@ -82,8 +82,8 @@ describe("GisActivityCenter", () => {
     mocks.listGisCatalogLayerExports.mockResolvedValueOnce({ items: [], total: 0, limit: 25, offset: 0, has_more: false });
     render(<GisActivityCenter token="token" layers={[]} />);
 
-    expect(await screen.findByText("Nessun import registrato.")).toBeInTheDocument();
-    expect(screen.getByText("Nessun export registrato.")).toBeInTheDocument();
+    expect(await screen.findByText("Nessun caricamento.")).toBeInTheDocument();
+    expect(screen.getByText("Nessuna esportazione.")).toBeInTheDocument();
     expect(screen.queryByText(/audit amministrativo/)).not.toBeInTheDocument();
     expect(mocks.listGisAuditLogs).not.toHaveBeenCalled();
   });
@@ -134,7 +134,7 @@ describe("GisActivityCenter", () => {
     expect(screen.queryByText("Obsoleto")).not.toBeInTheDocument();
     expect(screen.getByText("Rete importata")).toBeInTheDocument();
     expect(screen.getByText("Consulta audit amministrativo (1)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Aggiorna storico" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Aggiorna" })).toBeEnabled();
   });
 
   test("falls back to raw import status and generic audit target labels", async () => {

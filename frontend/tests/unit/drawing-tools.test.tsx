@@ -7,11 +7,11 @@ describe("DrawingTools", () => {
   test("renders horizontal empty and loading states and starts drawing", () => {
     const draw = vi.fn();
     const view = render(<DrawingTools onDrawPolygon={draw} onClearDrawing={vi.fn()} isLoading={false} hasSelection={false} />);
-    expect(screen.getByText("Disegna un'area nel GIS")).toBeInTheDocument();
+    expect(screen.getByText("Nessuna area disegnata")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Disegna area" }));
     expect(draw).toHaveBeenCalled();
     view.rerender(<DrawingTools onDrawPolygon={draw} onClearDrawing={vi.fn()} isLoading hasSelection={false} />);
-    expect(screen.getByText("Analisi in corso...")).toBeInTheDocument();
+    expect(screen.getByText("Conto le particelle...")).toBeInTheDocument();
     view.rerender(<DrawingTools onDrawPolygon={draw} onClearDrawing={vi.fn()} isLoading={false} hasSelection nParticelle={1} />);
     expect(screen.getByRole("button", { name: "Cancella selezione" })).toBeInTheDocument();
   });
@@ -23,7 +23,7 @@ describe("DrawingTools", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancella selezione" }));
     expect(clear).toHaveBeenCalled();
     view.rerender(<DrawingTools orientation="vertical" onDrawPolygon={vi.fn()} onClearDrawing={clear} isLoading={false} hasSelection />);
-    expect(screen.getByText("Disegna un'area nel GIS")).toBeInTheDocument();
+    expect(screen.getByText("Nessuna area disegnata")).toBeInTheDocument();
   });
 
   test("exposes measurement mode callbacks and optional result", () => {

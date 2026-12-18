@@ -14,10 +14,10 @@ export function Dui2026LivePanel({ data, loading, error, visible, onToggleVisibl
     <section className="rounded-2xl border border-cyan-100 bg-cyan-50/40 p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-cyan-700">Layer live NAS</p>
-          <h3 className="mt-1 text-sm font-semibold text-slate-900">DUI 2026</h3>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-cyan-700">Dati più recenti</p>
+          <h3 className="mt-1 text-sm font-semibold text-slate-900">Domande irrigue 2026</h3>
           <p className="mt-1 text-[11px] leading-4 text-slate-500">
-            Ultimo backup letto dal NAS e pubblicato su Martin, marcato rispetto alle domande presenti nel ruolo 2025.
+            In verde le domande già nel ruolo 2025, in arancione quelle che non ci sono.
           </p>
         </div>
         <button
@@ -31,12 +31,12 @@ export function Dui2026LivePanel({ data, loading, error, visible, onToggleVisibl
           } ${toggleDisabled ? "cursor-not-allowed opacity-60" : ""}`}
         >
           <span className={`h-1.5 w-1.5 rounded-full ${visible ? "bg-cyan-500" : "bg-gray-300"}`} />
-          {visible ? "Visibile" : "Nascosto"}
+          {visible ? "Nascondi" : "Mostra sulla mappa"}
         </button>
       </div>
 
       {loading ? (
-        <p className="mt-3 text-xs text-slate-500">Caricamento layer DUI 2026 dal NAS…</p>
+        <p className="mt-3 text-xs text-slate-500">Caricamento domande irrigue…</p>
       ) : error ? (
         <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>
       ) : data ? (
@@ -52,24 +52,15 @@ export function Dui2026LivePanel({ data, loading, error, visible, onToggleVisibl
             </div>
             <div className="rounded-xl bg-amber-50 px-2 py-2">
               <div className="font-semibold text-amber-700">{data.stats.not_in_ruolo_2025.toLocaleString("it-IT")}</div>
-              <div className="text-amber-700/70">fuori ruolo</div>
+              <div className="text-amber-700/70">non a ruolo</div>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-600">
             <span className="rounded-full bg-white/80 px-2.5 py-1">Contatore: {data.stats.with_contatore.toLocaleString("it-IT")}</span>
             <span className="rounded-full bg-white/80 px-2.5 py-1">Senza contatore: {data.stats.without_contatore.toLocaleString("it-IT")}</span>
-            <span className="rounded-full bg-white/80 px-2.5 py-1">Telerilev.: {data.stats.with_telerilev.toLocaleString("it-IT")}</span>
+            <span className="rounded-full bg-white/80 px-2.5 py-1">Telerilevamento: {data.stats.with_telerilev.toLocaleString("it-IT")}</span>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">
-            Snapshot <span className="font-medium text-slate-700">{data.source_date}</span> · file{" "}
-            <span className="font-medium text-slate-700">{data.source_filename}</span>
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Rendering:{" "}
-            <span className="font-medium text-slate-700">
-              {data.rendering_mode === "martin_tiles" ? `tile Martin ${data.tile_layer ?? ""}`.trim() : "fallback GeoJSON"}
-            </span>
-          </p>
+          <p className="mt-2 text-[11px] text-slate-500">Dati del {data.source_date}</p>
           <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-[#0F766E]" />

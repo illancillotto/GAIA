@@ -986,8 +986,8 @@ La terza slice separa le responsabilita prima concentrate nel catalogo:
   contestuale della mappa;
 - `/gis/strumenti` per import shapefile guidati, coda persistente, anteprima,
   publish/reject, progetto QGIS e piano OGC;
-- `/gis/amministrazione` («Chi vede le mappe»: persona e spunte; il resto è in
-  «Strumenti tecnici») per creazione layer, metadata, lifecycle, export,
+- `/gis/amministrazione` («Chi vede le mappe»: elenco persone e spunte); dal
+  2026-12-17 le impostazioni avanzate di `/gis/strumenti` servono per creazione layer, metadata, lifecycle, export,
   permessi, governance QGIS e consultazione audit;
 - `GET /gis/imports`, `GET /gis/exports`, `GET /gis/audit` e
   `GET /gis/runtime-health` per continuita operativa e monitoraggio reale.
@@ -1249,6 +1249,18 @@ dell'interrogazione e corretto e non deve essere mascherato.
 - M20 applica modifiche reali su PostGIS opt-in: prima di abilitarlo su nuovi
   layer servono backup, permessi DB coerenti e una procedura di rollback basata
   sugli snapshot audit o su versioning dominio.
+
+## Semplificazione Delle Pagine GIS 2026-12-17
+
+- «Chi vede le mappe» mostra subito tutte le persone attive con il numero di mappe
+  visibili (`GET /gis/users/maps`, solo amministratori, nessuna migrazione).
+- `/catasto/gis` («Mappa del Catasto»): un solo pannello a voci richiudibili, uguale a
+  vista normale e a schermo intero; le voci restano montate, quindi filtri e strati
+  territoriali non si perdono chiudendole.
+- Catalogo: nelle schede restano titolo, descrizione e pulsanti; permessi, gruppo e
+  controlli tecnici sono in sezioni chiuse.
+- «Strumenti tecnici»: caricamento, storico e, solo su richiesta, permessi avanzati,
+  pubblicazione e piano OGC (prima in `/gis/amministrazione`).
 
 ## Prossima Azione Raccomandata
 

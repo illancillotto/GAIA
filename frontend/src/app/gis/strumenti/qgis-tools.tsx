@@ -5,8 +5,6 @@ import { useState } from "react";
 import { getGisOgcPoc } from "@/lib/api/gis";
 import type { GisOgcPocResponse } from "@/types/gis";
 
-import { QgisOpenCard } from "../qgis-open-card";
-
 export function GisQgisTools({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,12 +23,9 @@ export function GisQgisTools({ token }: { token: string }) {
   }
 
   return (
-    <div className="space-y-4">
-    <QgisOpenCard token={token} />
-    <section className="rounded-[28px] border border-[#c9d6c8] bg-[#17231d] p-5 text-white shadow-xl sm:p-7">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#c6ddbd]">Solo utenti tecnici</p>
-      <h3 className="mt-2 text-2xl font-semibold">Servizi OGC</h3>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-[#dce8db]">Il piano OGC è informativo e mantiene WMS/WFS in sola lettura.</p>
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 className="text-lg font-semibold text-gray-950">Servizi OGC</h3>
+      <p className="mt-2 text-sm leading-6 text-gray-600">Il piano OGC è informativo e mantiene WMS/WFS in sola lettura.</p>
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
         <button className="btn-secondary" type="button" disabled={busy} onClick={() => void inspectOgc()}>{busy ? "Verifica..." : "Verifica piano OGC"}</button>
       </div>
@@ -43,10 +38,9 @@ export function GisQgisTools({ token }: { token: string }) {
         </div>
       ) : null}
     </section>
-    </div>
   );
 }
 
 function QgisFact({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-white/10 bg-white/10 p-4"><p className="text-xs uppercase tracking-[0.14em] text-[#bcd6b1]">{label}</p><p className="mt-2 font-semibold">{value}</p></div>;
+  return <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4"><p className="text-xs uppercase tracking-[0.14em] text-gray-600">{label}</p><p className="mt-2 font-semibold">{value}</p></div>;
 }

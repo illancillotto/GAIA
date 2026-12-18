@@ -57,18 +57,17 @@ export default function GisWorkspace({ children, consoleOpen, onConsoleChange, o
 
   return (
     <div ref={ref} className={`${styles.workspace} relative -mx-4 -mb-4 -mt-4 flex min-h-0 flex-col overflow-hidden bg-[#101b17] md:-mx-7 md:-mb-6 md:-mt-6`} data-console-open={consoleOpen}>
-      <div data-gis-toolbar className="flex shrink-0 items-center justify-between gap-2 border-y border-slate-200 bg-white px-3 py-2">
-        <h2 className="text-xs font-bold tracking-widest text-emerald-900">GAIA GIS</h2>
+      <div data-gis-toolbar className="flex shrink-0 items-center justify-end gap-2 border-y border-slate-200 bg-white px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <div id="gis-toolbar-tools" className="flex shrink-0 items-center gap-1" />
           <GisBasemapControl {...{ basemap, onBasemapChange, googleTilesConfigured }} />
-          <button type="button" aria-label="Vista estesa" onClick={onExpand} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-2.5 text-xs font-semibold text-white sm:px-3">
+          <button type="button" aria-label="Schermo intero" onClick={onExpand} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:px-3">
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">fullscreen</span>
-            <span className="hidden sm:inline">Vista estesa</span>
+            <span className="hidden sm:inline">Schermo intero</span>
           </button>
-          <button type="button" aria-label={consoleOpen ? "Nascondi Console GIS" : "Apri Console GIS"} aria-expanded={consoleOpen} aria-controls="gis-console" onClick={() => onConsoleChange(!consoleOpen)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-900 sm:px-3">
+          <button type="button" aria-label={consoleOpen ? "Chiudi il pannello" : "Cosa vedere"} aria-expanded={consoleOpen} aria-controls="gis-console" onClick={() => onConsoleChange(!consoleOpen)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 sm:px-3">
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">tune</span>
-            <span className="hidden sm:inline">{consoleOpen ? "Nascondi Console GIS" : "Apri Console GIS"}</span>
+            <span className="hidden sm:inline">{consoleOpen ? "Chiudi il pannello" : "Cosa vedere"}</span>
           </button>
         </div>
       </div>

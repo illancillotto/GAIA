@@ -24,3 +24,16 @@ class GisUserMapsResponse(BaseModel):
 class GisUserMapsUpdate(BaseModel):
     grant: list[UUID] = Field(default_factory=list, max_length=500)
     revoke: list[UUID] = Field(default_factory=list, max_length=500)
+
+
+class GisPersonMaps(BaseModel):
+    user_id: int
+    name: str
+    can_receive_maps: bool
+    sees_all: bool
+    visible_count: int
+
+
+class GisPeopleMapsResponse(BaseModel):
+    map_count: int
+    items: list[GisPersonMaps]

@@ -30,6 +30,7 @@ vi.mock("@/app/gis/strumenti/activity-center", () => ({
     <button type="button" onClick={() => onResumeImport?.({ ...importItem, status: "rejected" })}>Riprendi import rigettato</button>
   </>,
 }));
+vi.mock("@/app/gis/amministrazione/administration-workspace", () => ({ GisAdministrationWorkspace: ({ token }: { token: string }) => <div>Permessi avanzati {token}</div> }));
 vi.mock("@/app/gis/strumenti/qgis-tools", () => ({ GisQgisTools: () => <div>QGIS tools</div> }));
 
 const editableLayer = {
@@ -98,17 +99,25 @@ describe("GisToolsWorkspace", () => {
     expect(mocks.listGisCatalogLayers).not.toHaveBeenCalled();
   });
 
+  test("loads the advanced settings only on request", () => {
+    render(<GisToolsWorkspace token="token" />);
+    expect(screen.queryByText("QGIS tools")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mostra le impostazioni avanzate" }));
+    expect(screen.getByText("QGIS tools")).toBeInTheDocument();
+    expect(screen.getByText("Permessi avanzati token")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Nascondi le impostazioni avanzate" }));
+    expect(screen.queryByText("Permessi avanzati token")).not.toBeInTheDocument();
+  });
+
   test("uploads, previews and publishes a guided import", async () => {
     mocks.createGisShapefileImport.mockResolvedValue(importItem);
     mocks.publishGisShapefileImport.mockResolvedValue({ ...importItem, status: "published" });
     render(<GisToolsWorkspace token="token" />);
-    const qgisTools = await screen.findByText("QGIS tools");
-    const uploadHeading = screen.getByRole("heading", { name: "1. Carica una nuova fonte" });
-    expect(qgisTools.compareDocumentPosition(uploadHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Carica una mappa nuova")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("File shapefile ZIP"), { target: { files: [new File(["zip"], "Rilievo Rète 2026.zip", { type: "application/zip" })] } });
+    fireEvent.change(screen.getByLabelText("File ZIP"), { target: { files: [new File(["zip"], "Rilievo Rète 2026.zip", { type: "application/zip" })] } });
     expect(screen.getByLabelText("Nome tecnico")).toHaveValue("rilievo_rete_2026");
-    expect(screen.getByLabelText("Titolo comprensibile")).toHaveValue("rilievo rete 2026");
+    expect(screen.getByLabelText("Nome della mappa")).toHaveValue("rilievo rete 2026");
     fireEvent.click(screen.getByRole("button", { name: "Controlla e carica" }));
 
     await waitFor(() => expect(mocks.createGisShapefileImport).toHaveBeenCalledWith("token", expect.objectContaining({
@@ -140,7 +149,7 @@ describe("GisToolsWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Riprendi import test" }));
     expect(await screen.findByText("Rilievo rete")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Rigetta import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scarta" }));
     fireEvent.click(screen.getByRole("button", { name: "Conferma rigetto" }));
     await waitFor(() => expect(mocks.rejectGisShapefileImport).toHaveBeenCalledWith("token", "import-1"));
     expect(screen.getByText("Import rigettato e area di prova rimossa.")).toBeInTheDocument();
@@ -148,11 +157,11 @@ describe("GisToolsWorkspace", () => {
 
   test("validates technical fields and handles file clearing and non-previewable imports", async () => {
     render(<GisToolsWorkspace token="token" />);
-    const fileInput = screen.getByLabelText("File shapefile ZIP");
+    const fileInput = screen.getByLabelText("File ZIP");
     fireEvent.change(fileInput, { target: { files: [new File(["zip"], "Dati.zip")] } });
-    fireEvent.change(screen.getByLabelText("Titolo comprensibile"), { target: { value: "Titolo scelto" } });
+    fireEvent.change(screen.getByLabelText("Nome della mappa"), { target: { value: "Titolo scelto" } });
     fireEvent.change(fileInput, { target: { files: [new File(["zip"], "Altro.zip")] } });
-    expect(screen.getByLabelText("Titolo comprensibile")).toHaveValue("Titolo scelto");
+    expect(screen.getByLabelText("Nome della mappa")).toHaveValue("Titolo scelto");
     fireEvent.change(screen.getByLabelText("Sistema coordinate"), { target: { value: "zero" } });
     fireEvent.change(screen.getByLabelText("Codifica testo"), { target: { value: "latin1" } });
     fireEvent.change(screen.getByLabelText("Area"), { target: { value: "catasto" } });
@@ -172,7 +181,7 @@ describe("GisToolsWorkspace", () => {
       .mockRejectedValueOnce("offline")
       .mockResolvedValueOnce(importItem);
     render(<GisToolsWorkspace token="token" />);
-    const fileInput = screen.getByLabelText("File shapefile ZIP");
+    const fileInput = screen.getByLabelText("File ZIP");
     fireEvent.change(fileInput, { target: { files: [new File(["zip"], "rilievo.zip")] } });
     fireEvent.change(screen.getByLabelText("Area"), { target: { value: "catasto" } });
     fireEvent.click(screen.getByRole("button", { name: "Controlla e carica" }));
@@ -186,8 +195,8 @@ describe("GisToolsWorkspace", () => {
   test("uploads a valid SRID, encoding and trimmed title without rewriting domain mapping", async () => {
     mocks.createGisShapefileImport.mockResolvedValue(importItem);
     render(<GisToolsWorkspace token="token" />);
-    fireEvent.change(screen.getByLabelText("File shapefile ZIP"), { target: { files: [new File(["zip"], "rilievo.zip")] } });
-    fireEvent.change(screen.getByLabelText("Titolo comprensibile"), { target: { value: "  Rilievo ufficiale  " } });
+    fireEvent.change(screen.getByLabelText("File ZIP"), { target: { files: [new File(["zip"], "rilievo.zip")] } });
+    fireEvent.change(screen.getByLabelText("Nome della mappa"), { target: { value: "  Rilievo ufficiale  " } });
     fireEvent.change(screen.getByLabelText("Sistema coordinate"), { target: { value: "3003" } });
     fireEvent.change(screen.getByLabelText("Codifica testo"), { target: { value: "latin1" } });
     fireEvent.change(screen.getByLabelText("Area"), { target: { value: "riordino" } });
@@ -303,8 +312,8 @@ describe("GisToolsWorkspace", () => {
   test("handles catalogs without editable maps and the numeric lower bound", async () => {
     mocks.listGisCatalogLayers.mockResolvedValueOnce({ items: [{ ...editableLayer, can_edit: false }], total: 1 });
     render(<GisToolsWorkspace token="token" />);
-    await screen.findByText("QGIS tools");
-    fireEvent.change(screen.getByLabelText("File shapefile ZIP"), { target: { files: [new File(["zip"], "dato.zip")] } });
+    await waitFor(() => expect(mocks.listGisCatalogLayers).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText("File ZIP"), { target: { files: [new File(["zip"], "dato.zip")] } });
     fireEvent.change(screen.getByLabelText("Sistema coordinate"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Controlla e carica" }));
     expect(screen.getByText("Il sistema di coordinate deve essere un numero valido.")).toBeInTheDocument();

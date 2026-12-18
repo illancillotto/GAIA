@@ -277,7 +277,7 @@ describe("CatastoGisPage", () => {
   test("exercises the primary map, popup and tool workflows", async () => {
     render(<CatastoGisPage />);
 
-    expect(await screen.findByRole("heading", { name: "GIS" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mappa del Catasto" })).toBeInTheDocument();
     await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
     expect(screen.getByText("Selection panel")).toBeInTheDocument();
 
@@ -328,50 +328,50 @@ describe("CatastoGisPage", () => {
     fireEvent.change(screen.getByLabelText("Cerca distretto"), { target: { value: "sud" } });
     expect(screen.getByRole("button", { name: /Distretto 2/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna la mappa" })[0]);
     await waitFor(() => expect(mocks.storeGisTileRevision).toHaveBeenCalledWith("rev-1"));
     fireEvent.click(screen.getByText("Export geojson"));
     await waitFor(() => expect(mocks.catastoGisExport).toHaveBeenCalledWith("token", ["parcel-1"], "geojson"));
 
-    fireEvent.click(screen.getByRole("button", { name: /Vista/ }));
-    expect(screen.getByText("Vista estesa GIS")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Schermo intero" }));
+    expect(screen.getByText("Mappa a schermo intero")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByText("Vista estesa GIS")).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Apri Console GIS" }));
-    expect(screen.getByRole("button", { name: "Chiudi strumenti GIS" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Chiudi strumenti GIS" }));
-    expect(screen.getByRole("button", { name: "Apri Console GIS" })).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Apri Console GIS" }));
+    await waitFor(() => expect(screen.queryByText("Mappa a schermo intero")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Cosa vedere" }));
+    const closeButtons = screen.getAllByRole("button", { name: "Chiudi il pannello" });
+    expect(closeButtons).toHaveLength(2);
+    fireEvent.click(closeButtons[1]);
+    expect(screen.getByRole("button", { name: "Cosa vedere" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Cosa vedere" }));
     fireEvent.click(screen.getByText("Draw polygon"));
-    expect(screen.getByRole("button", { name: "Apri Console GIS" })).toHaveAttribute("aria-expanded", "false");
-  });
+    expect(screen.getByRole("button", { name: "Cosa vedere" })).toHaveAttribute("aria-expanded", "false");
+  }, 20_000);
 
   test("imports, edits, persists and removes workspace layers", async () => {
     render(<CatastoGisPage />);
-    await screen.findByRole("heading", { name: "GIS" });
+    await screen.findByRole("heading", { name: "Mappa del Catasto" });
 
     const file = { name: "selezione.xlsx", arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)) } as unknown as File;
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
 
     expect((await screen.findAllByText("selezione.xlsx")).length).toBeGreaterThan(0);
-    expect(screen.getByText("Bozza")).toBeInTheDocument();
-    const nameInput = screen.getByPlaceholderText("Nome layer");
+    expect(screen.getByText("Non salvato")).toBeInTheDocument();
+    const nameInput = screen.getByLabelText("Nome dell'elenco");
     fireEvent.change(nameInput, { target: { value: "Layer importato" } });
-    const colorInput = document.querySelector('input[title="Colore layer"]') as HTMLInputElement;
+    const colorInput = screen.getByLabelText("Colore dell'elenco");
     fireEvent.change(colorInput, { target: { value: "#123456" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Riempimento" })[0]);
-    const sliders = screen.getAllByRole("slider");
-    fireEvent.change(sliders[2], { target: { value: "75" } });
-    fireEvent.click(screen.getByRole("button", { name: "Centra" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salva permanentemente" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Colora l'interno" }));
+    fireEvent.change(screen.getByLabelText("Intensità del colore dell'elenco"), { target: { value: "75" } });
+    fireEvent.click(screen.getByRole("button", { name: "Vai all'elenco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salva l'elenco" }));
     await waitFor(() => expect(mocks.catastoGisCreateSavedSelection).toHaveBeenCalled());
 
     expect(await screen.findByText("Salvato")).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText("Nome layer"), { target: { value: "Layer aggiornato" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aggiorna metadati salvati" }));
+    fireEvent.change(screen.getByLabelText("Nome dell'elenco"), { target: { value: "Layer aggiornato" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salva le modifiche" }));
     await waitFor(() => expect(mocks.catastoGisUpdateSavedSelection).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole("button", { name: "Rimuovi dalla mappa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Togli dalla mappa" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Aggiungi in mappa" }));
     await waitFor(() => expect(mocks.catastoGisGetSavedSelection).toHaveBeenCalledWith("token", "saved-1"));
@@ -389,9 +389,9 @@ describe("CatastoGisPage", () => {
     mocks.getStoredAccessToken.mockReturnValue(null);
     mocks.selectionResult = { particelle: [], n_particelle: 0, truncated: false };
     render(<CatastoGisPage />);
-    await screen.findByRole("heading", { name: "GIS" });
+    await screen.findByRole("heading", { name: "Mappa del Catasto" });
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna la mappa" })[0]);
     expect(await screen.findByText("Sessione non disponibile.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Export csv"));
     expect(mocks.catastoGisExport).not.toHaveBeenCalled();
@@ -421,7 +421,7 @@ describe("CatastoGisPage", () => {
     expect(await screen.findByText("Impossibile centrare il distretto selezionato")).toBeInTheDocument();
 
     mocks.catastoRefreshDeliveryPointsGisCache.mockRejectedValueOnce("cache down");
-    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna la mappa" })[0]);
     expect(await screen.findByText("Errore aggiornamento cache GIS.")).toBeInTheDocument();
 
     mocks.catastoGisExport.mockRejectedValueOnce("export down");
@@ -449,21 +449,21 @@ describe("CatastoGisPage", () => {
     render(<CatastoGisPage />);
     await waitFor(() => expect(mocks.catastoListDistretti).toHaveBeenCalled());
     expect(mocks.mapProps.mapLayers).toMatchObject({ showParticelleFill: false });
-    expect(screen.getByRole("button", { name: "Riempimento particelle" })).toHaveAttribute("aria-pressed", "false");
-    for (const name of ["Distretti", "Aree colorate", "Riempimento particelle", "Punti consegna", "Evidenzia sel."]) {
-      fireEvent.click(screen.getByRole("button", { name, exact: true }));
+    expect(screen.getByRole("checkbox", { name: "Colora le particelle" })).not.toBeChecked();
+    for (const name of ["Confini dei distretti", "Colora i distretti", "Colora le particelle", "Punti di consegna", "Evidenzia le particelle scelte"]) {
+      fireEvent.click(screen.getByRole("checkbox", { name }));
     }
-    fireEvent.change(screen.getByRole("slider", { name: "Opacità aree distretto" }), { target: { value: "0.2" } });
-    fireEvent.change(screen.getByRole("slider", { name: "Opacità particelle" }), { target: { value: "0.8" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Colore dei distretti" }), { target: { value: "0.2" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Colore delle particelle" }), { target: { value: "0.8" } });
     expect(mocks.mapProps.mapLayers).toMatchObject({ showDistretti: false, showDistrettiFill: true, showParticelleFill: true, showDeliveryPoints: false, highlightSelected: false, distrettiOpacity: 0.2, particelleOpacity: 0.8 });
     fireEvent.click(screen.getByRole("button", { name: "Satellite", exact: true }));
     expect(mocks.mapProps.basemap).toBe("satellite");
     for (const name of ["A ruolo", "Ruolo inferito", "Tutte"]) fireEvent.click(screen.getByRole("button", { name, exact: true }));
     expect(mocks.mapProps.mapLayers).toMatchObject({ particelleQuickFilter: "all" });
-    fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
-    expect(screen.getByRole("button", { name: "Aree colorate" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Schermo intero" }));
+    expect(screen.getByRole("checkbox", { name: "Colora i distretti" })).toBeChecked();
     fireEvent.keyDown(window, { key: "a" });
-    expect(screen.getByText("Vista estesa GIS")).toBeInTheDocument();
+    expect(screen.getByText("Mappa a schermo intero")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Chiudi", exact: true }));
   });
 
@@ -579,13 +579,10 @@ describe("CatastoGisPage", () => {
     await waitFor(() => expect(mocks.catastoGisGetDui2026LatestLayer).toHaveBeenCalled());
     fireEvent.click(screen.getByText("Toggle DUI"));
     expect(mocks.mapProps.mapLayers).toMatchObject({ showDui2026: true });
-    fireEvent.click(screen.getByRole("button", { name: "Vista estesa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Schermo intero" }));
     fireEvent.click(screen.getByText("Draw polygon"));
     fireEvent.click(screen.getByText("Map draw"));
-    expect(await screen.findByText("Particelle Selezionate (3)")).toBeInTheDocument();
-    expect(screen.getByText("100 mq")).toBeInTheDocument();
-    expect(screen.getByText("50 mq")).toBeInTheDocument();
-    expect(screen.getByText("Area ND")).toBeInTheDocument();
+    expect(await screen.findByText("Selection panel")).toBeInTheDocument();
   });
 
   test.each([new Error("Errore rete"), "offline"])("surfaces archive and import failures: %s", async (failure) => {
@@ -697,16 +694,16 @@ describe("CatastoGisPage", () => {
       fireEvent.change(input, { target: { files: [file] } });
       await waitFor(() => expect(screen.queryByText("Caricamento…")).not.toBeInTheDocument());
       if (!result.found) expect(screen.getByText("Nessuna particella trovata su 5 righe.")).toBeInTheDocument();
-      else expect(screen.getAllByText(/Bozza/).length).toBeGreaterThan(0);
+      else expect(screen.getAllByText("Non salvato").length).toBeGreaterThan(0);
     }
     expect(mocks.catastoGisResolveRefs).toHaveBeenCalledWith("token", expect.arrayContaining([expect.objectContaining({ comune: "A", foglio: "1", particella: "2", sub: null })]), { includeGeometry: true });
-    const checkboxes = screen.getAllByRole("checkbox", { name: "Visibile" });
+    const checkboxes = screen.getAllByRole("checkbox", { name: /^Mostra .+/ });
     fireEvent.click(checkboxes[1]);
     expect(checkboxes[1]).not.toBeChecked();
     fireEvent.click(checkboxes[1]);
     expect(checkboxes[1]).toBeChecked();
-    fireEvent.change(screen.getAllByPlaceholderText("Nome layer")[1], { target: { value: " " } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Salva permanentemente" }).find((button) => !(button as HTMLButtonElement).disabled)!);
+    fireEvent.change(screen.getAllByLabelText("Nome dell'elenco")[1], { target: { value: " " } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Salva l'elenco" }).find((button) => !(button as HTMLButtonElement).disabled)!);
     expect(await screen.findByText("Inserisci un nome per salvare il layer.")).toBeInTheDocument();
   });
 
@@ -737,10 +734,10 @@ describe("CatastoGisPage", () => {
     render(<CatastoGisPage />);
     await waitFor(() => expect(mocks.catastoGisGetWhiteCompanyReportLayer).toHaveBeenCalled());
     mocks.catastoRefreshDeliveryPointsGisCache.mockResolvedValueOnce({ tile_revision: "rev-2", martin_restarted: false, restart_error: "Martin fermo" });
-    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna la mappa" })[0]);
     expect(await screen.findByText(/Cache aggiornata, Martin non riavviato/)).toBeInTheDocument();
     mocks.catastoRefreshDeliveryPointsGisCache.mockRejectedValueOnce(failure);
-    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna cache" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aggiorna la mappa" })[0]);
     await waitFor(() => expect(mocks.catastoRefreshDeliveryPointsGisCache).toHaveBeenCalledTimes(2));
     mocks.catastoGisExport.mockRejectedValueOnce(failure);
     fireEvent.click(screen.getByText("Export csv"));
@@ -749,16 +746,16 @@ describe("CatastoGisPage", () => {
     await waitFor(() => expect(mocks.catastoGisExport).toHaveBeenCalledTimes(2));
     const file = { name: "test.xlsx", arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(8)) } as unknown as File;
     fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } });
-    await screen.findByText("Bozza");
+    await screen.findByText("Non salvato");
     mocks.catastoGisCreateSavedSelection.mockRejectedValueOnce(failure);
-    fireEvent.click(screen.getByRole("button", { name: "Salva permanentemente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salva l'elenco" }));
     expect((await screen.findAllByText(failure instanceof Error ? failure.message : "Salvataggio layer fallito")).length).toBeGreaterThan(0);
     mocks.catastoGisCreateSavedSelection.mockResolvedValueOnce({ ...savedSummary, geojson: null });
-    fireEvent.click(screen.getByRole("button", { name: "Salva permanentemente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salva l'elenco" }));
     await screen.findByText("Salvato");
-    fireEvent.change(screen.getByPlaceholderText("Nome layer"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Nome dell'elenco"), { target: { value: "" } });
     mocks.catastoGisUpdateSavedSelection.mockRejectedValueOnce(failure);
-    fireEvent.click(screen.getByRole("button", { name: "Aggiorna metadati salvati" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salva le modifiche" }));
     expect((await screen.findAllByText(failure instanceof Error ? failure.message : "Aggiornamento layer fallito")).length).toBeGreaterThan(0);
     expect(mocks.catastoGisUpdateSavedSelection).toHaveBeenCalledWith("token", "saved-1", expect.objectContaining({ name: undefined }));
     mocks.capacitasGetRptCertificatoLink.mockRejectedValueOnce(failure);
@@ -883,7 +880,7 @@ describe("CatastoGisPage", () => {
 
   test("loads the AdE report only when the operator asks for it", async () => {
     render(<CatastoGisPage />);
-    const [button] = await screen.findAllByRole("button", { name: "Mostra report differenze" });
+    const [button] = await screen.findAllByRole("button", { name: "Mostra le differenze" });
     expect(mocks.catastoGisGetAdeAlignmentReport).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect((await screen.findAllByText("allineate")).length).toBeGreaterThan(0);

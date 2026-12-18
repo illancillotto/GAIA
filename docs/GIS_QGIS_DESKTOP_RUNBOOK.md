@@ -37,11 +37,12 @@ super admin: gli altri utenti non lo vedono nel menu e vengono portati al catalo
 - File perso o condiviso: in `/gaia/users`, scheda **Mappe**, `Blocca il file già scaricato`.
   La persona può crearne uno nuovo con «Apri in QGIS»; per impedirlo togliere le mappe o
   il modulo GIS.
-- Assegnare le mappe: GIS → **Chi vede le mappe** (`/gis/amministrazione`) oppure la scheda
+- Assegnare le mappe: GIS → **Chi vede le mappe** (`/gis/amministrazione`), che elenca le
+  persone attive con il numero di mappe (`GET /gis/users/maps`, solo amministratori), oppure la scheda
   **Mappe** dell'utente. Ogni spunta si salva subito con `PUT /gis/users/{id}/maps` (permesso
   personale di sola consultazione). «Dai tutte le mappe di base» esclude quelle con dati
   personali, che chiedono conferma. Le mappe già aperte a tutto il ruolo non si possono
-  togliere alla singola persona: si cambiano dai permessi in «Strumenti tecnici».
+  togliere alla singola persona: si cambiano in «Strumenti tecnici → Mostra le impostazioni avanzate».
 - Ogni file creato è registrato in audit (`qgis.ready_project_created`), senza password.
 - Se PostgreSQL ha `ssl=off` i dati viaggiano in chiaro: usare solo in LAN o VPN.
 - I layer RAS/AdE non sono inclusi. `authcfg=gaia_oauth`, usato da

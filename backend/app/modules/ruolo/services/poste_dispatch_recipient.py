@@ -56,6 +56,18 @@ def shipment_name(notice_number: str, recipient: dict[str, str] | None = None) -
     return name
 
 
+def scarichi_shipment_name(number: str) -> str:
+    """The sender reads on Poste that the letter is a scarichi notice; a long copy id is cut."""
+    return shipment_name(number).replace("GAIA ", "GAIA SCARICHI ", 1)[:SHIPMENT_NAME_LIMIT].strip()
+
+
+def item_shipment_name(item) -> str:
+    """The name an outbox item must have on Poste, by its source."""
+    if item.scarichi_notice_id is not None:
+        return scarichi_shipment_name(item.notice_number)
+    return shipment_name(item.notice_number, item.recipient)
+
+
 def clean(value: Any) -> str:
     text = " ".join(str(value or "").split()).upper()
     return "" if text == "-" else text
