@@ -46,7 +46,7 @@ LETTER_LABELS = {
     "draft_priced": "Pronta per INVIA",
     "draft_uncertain": "Bozza da controllare su Poste",
     "draft_error": "Bozza non riuscita",
-    "draft_missing": "Bozza scaduta o eliminata",
+    "letter_missing": "Non trovata su Poste",
     "cancel_requested": "Bozza da eliminare su Poste",
     "sent": "Spedita",
 }

@@ -396,3 +396,34 @@ def test_a_sent_letter_never_becomes_registered_mail(office, archived):
         )
         assert event.detail["sent_at_source"] == ("archivio" if archived else "osservazione")
     assert "già preparata o spedita" in _create(office, 409, contact_ids=[person])["detail"]
+
+
+def test_a_letter_gone_from_poste_is_never_uploaded_again_by_itself(office):
+    _people(office)
+    _create(office)
+    with office.session() as db:
+        item = _draft(db)
+        item.status = "draft_priced"
+        job = dispatch.request_job(db, item.lot_id, "reconcile", actor_id=1)
+        # The second look finds nothing either: one event is enough.
+        for _ in range(2):
+            assert work.apply_drafts_snapshot(db, item.lot_id, job_id=job.id, rows=[]) == [item.id]
+            work.record_missing(db, item.id, job_id=job.id)
+        assert item.status == "letter_missing"
+        events = select(func.count()).where(PosteDispatchEvent.kind == "letter_missing")
+        assert db.scalar(events) == 1
+        job.status = "succeeded"
+        db.flush()
+        with pytest.raises(DispatchConflict, match="pronto"):
+            dispatch.request_job(db, item.lot_id, "drafts", actor_id=1)
+        with pytest.raises(DispatchConflict, match="modificabile"):
+            dispatch.update_recipient(db, item.lot_id, item.id, {}, actor_id=1)
+        # Seen again on Poste.
+        row = work.DraftRow("5", item.shipment_name, "PREZZATO", Decimal("1.20"))
+        work.record_draft_row(db, item.id, job_id=job.id, row=row)
+        assert item.status == "draft_priced"
+        item.status = "letter_missing"
+        db.flush()
+        # Only the operator, after looking on Poste, frees the person for a new letter.
+        dispatch.cancel_item(db, item.lot_id, item.id, actor_id=1)
+        assert item.status == "cancelled" and item.active_source_key is None

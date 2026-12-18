@@ -58,7 +58,7 @@ _EDITABLE_STATUSES = {
     "draft_error",
     "draft_missing",
 }
-_LOCAL_CANCEL_STATUSES = _EDITABLE_STATUSES
+_LOCAL_CANCEL_STATUSES = _EDITABLE_STATUSES | {"letter_missing"}
 _PORTAL_CANCEL_STATUSES = {"draft_created", "draft_priced", "draft_uncertain"}
 DocumentReader = Callable[[RuoloTributiReminderBatchItem], bytes]
 

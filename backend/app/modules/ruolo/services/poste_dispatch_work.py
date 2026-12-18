@@ -20,6 +20,7 @@ from app.modules.ruolo.services.poste_dispatch_address import suggestion_label
 from app.modules.ruolo.services.poste_dispatch_duplicates import allow_upload
 from app.modules.ruolo.services.poste_dispatch_state import (
     DRAFT_STATUSES,
+    LETTERA_ONLINE,
     RACCOMANDATA_AR,
     DispatchConflict,
     get_lot,
@@ -214,6 +215,15 @@ def apply_drafts_snapshot(
     return missing
 
 
+def _mark_missing(db: Session, item: PosteDispatchItem, job_id: int) -> None:
+    """A letter has no tracking number to prove it left, so it is never uploaded again by
+    itself: "letter_missing" waits for the operator, and for the archive to catch up."""
+    letter = lot_product(get_lot(db, item.lot_id)) == LETTERA_ONLINE
+    status = "letter_missing" if letter else "draft_missing"
+    if item.status != status:
+        transition(db, item, status, status, job_id=job_id)
+
+
 def record_missing(db: Session, item_id: UUID, *, job_id: int) -> None:
     """Neither among the drafts nor in the archive: expired after 7 days or deleted on Poste."""
     item = _item(db, item_id)
@@ -222,7 +232,7 @@ def record_missing(db: Session, item_id: UUID, *, job_id: int) -> None:
         release(item)
         transition(db, item, "cancelled", "draft_gone_cancelled", job_id=job_id)
         return
-    transition(db, item, "draft_missing", "draft_missing", job_id=job_id)
+    _mark_missing(db, item, job_id)
 
 
 def record_letter_sent(

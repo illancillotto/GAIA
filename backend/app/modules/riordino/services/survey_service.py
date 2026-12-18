@@ -149,25 +149,61 @@ def _holders_by_tax_code(loaded: list[LoadedParcel]) -> dict[str, list[tuple[tup
     return people
 
 
-def _add_contacts(db: Session, survey: RiordinoSurvey, people: dict) -> dict[str, UUID]:
-    """Store the people the survey does not have; return the new ids by tax code."""
-    known = set(db.scalars(select(Contact.tax_code).where(Contact.survey_id == survey.id)))
-    missing = sorted(people.keys() - known)
+def _contacts_by_code(db: Session, survey: RiordinoSurvey) -> dict[str, UUID]:
+    """Contact of each tax code, current or from the Catasto. The current one wins: a code
+    taken away from a person by mistake can belong to somebody else of the survey."""
+    contacts = db.execute(
+        select(Contact.id, Contact.tax_code, Contact.catasto_codes).where(
+            Contact.survey_id == survey.id
+        )
+    ).all()
+    by_code = {code: contact.id for contact in contacts for code in contact.catasto_codes}
+    return by_code | {contact.tax_code: contact.id for contact in contacts}
+
+
+def _join_known_subjects(
+    db: Session, survey: RiordinoSurvey, groups: dict[object, list[str]]
+) -> None:
+    """Give a second code of somebody already in the survey to that contact."""
+    known = db.scalars(
+        select(Contact).where(Contact.survey_id == survey.id, Contact.subject_id.is_not(None))
+    )
+    for contact in known:
+        if codes := groups.pop(contact.subject_id, None):
+            contact.catasto_codes = [*contact.catasto_codes, *codes]
+    db.flush()
+
+
+def _add_contacts(db: Session, survey: RiordinoSurvey, people: dict) -> list[UUID]:
+    """Store the people the survey does not have; return the new ids.
+
+    Codes of one registry subject, such as tax code and VAT number, are one person."""
+    missing = sorted(people.keys() - _contacts_by_code(db, survey).keys())
     registered = registered_holders(db, missing)
+    groups: dict[object, list[str]] = defaultdict(list)
+    for code in missing:
+        groups[registered[code].subject_id if code in registered else code].append(code)
+    _join_known_subjects(db, survey, groups)
     towns = Municipalities(db)
     rows = []
-    for tax_code in missing:
-        sources = [holder for _, holder in people[tax_code]]
-        values = merged_contact_values(tax_code, registered.get(tax_code), sources, towns)
-        rows.append({"id": uuid4(), "survey_id": survey.id, "source": "catasto", **values})
+    for codes in groups.values():
+        sources = [holder for code in codes for _, holder in people[code]]
+        values = merged_contact_values(codes[0], registered.get(codes[0]), sources, towns)
+        rows.append(
+            {
+                "id": uuid4(),
+                "survey_id": survey.id,
+                "source": "catasto",
+                "catasto_codes": codes,
+                **values,
+            }
+        )
     _insert(db, Contact, rows)
-    return {row["tax_code"]: row["id"] for row in rows}
+    return [row["id"] for row in rows]
 
 
 def _add_links(db: Session, survey: RiordinoSurvey, people: dict, parcel_ids: dict) -> None:
-    contact_ids = dict(
-        db.execute(select(Contact.tax_code, Contact.id).where(Contact.survey_id == survey.id)).all()
-    )
+    contact_ids = _contacts_by_code(db, survey)
     existing = set(
         db.execute(
             select(Link.contact_id, Link.parcel_id)
@@ -206,7 +242,7 @@ def _load(db: Session, survey: RiordinoSurvey) -> SurveyRefreshResult:
     parcel_ids, parcels_added = _add_parcels(db, survey, loaded)
     added = _add_contacts(db, survey, people)
     _add_links(db, survey, people, parcel_ids)
-    _preselect(db, survey.id, added.values())
+    _preselect(db, survey.id, added)
     return SurveyRefreshResult(added=len(added), parcels_added=parcels_added)
 
 

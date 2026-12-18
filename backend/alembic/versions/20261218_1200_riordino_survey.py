@@ -94,6 +94,7 @@ def _create_contacts():
         _survey_fk(),
         sa.Column("subject_id", sa.Uuid(), sa.ForeignKey("ana_subjects.id", ondelete="SET NULL")),
         sa.Column("tax_code", sa.String(32), nullable=False),
+        sa.Column("catasto_codes", JSON, nullable=False),
         sa.Column("kind", sa.String(2), nullable=False),
         sa.Column("display_name", sa.String(512), nullable=False),
         sa.Column("last_name", sa.String(255)),

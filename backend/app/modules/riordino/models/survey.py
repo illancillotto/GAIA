@@ -92,6 +92,9 @@ class RiordinoSurveyContact(Base):
         RIORDINO_UUID, ForeignKey("ana_subjects.id", ondelete="SET NULL"), index=True
     )
     tax_code: Mapped[str] = mapped_column(String(32))
+    # Codes the Catasto gives this person: they stay when the office corrects ``tax_code``,
+    # and a company can have two. Without them a refresh would add the person again.
+    catasto_codes: Mapped[list] = mapped_column(RIORDINO_JSON, default=list)
     kind: Mapped[str] = mapped_column(String(2))
     display_name: Mapped[str] = mapped_column(String(512))
     last_name: Mapped[str | None] = mapped_column(String(255))

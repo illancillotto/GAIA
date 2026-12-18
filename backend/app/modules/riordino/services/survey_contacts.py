@@ -78,6 +78,7 @@ STORED = (
     "notes",
 )
 ADDRESS = ("address", "cap", "city")
+MAILED = (*ADDRESS, "province")
 
 
 def contacts_query(survey_id: UUID, name: ContactFilter = "all", q: str = ""):
@@ -210,12 +211,18 @@ def select_contacts(db: Session, survey_id: UUID, data: SelectionInput) -> Selec
     return SelectionResult(changed=changed, selected_total=selected_total or 0)
 
 
-def _refuse_duplicate(db: Session, survey_id: UUID, tax_code: str) -> None:
-    found = db.scalar(
-        select(Contact.display_name).where(
-            Contact.survey_id == survey_id, Contact.tax_code == tax_code
-        )
-    )
+def _refuse_duplicate(
+    db: Session, survey_id: UUID, tax_code: str, *, own_id: UUID | None = None
+) -> None:
+    """The same person twice means two letters: also under the other code of a company."""
+    registered = registered_holders(db, [tax_code]).get(tax_code)
+    same = Contact.tax_code == tax_code
+    if registered is not None:
+        same = or_(same, Contact.subject_id == registered.subject_id)
+    query = select(Contact.display_name).where(Contact.survey_id == survey_id, same)
+    if own_id is not None:
+        query = query.where(Contact.id != own_id)
+    found = db.scalar(query.limit(1))
     if found is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"{found} ({tax_code}) è già presente nell'indagine."
@@ -308,10 +315,10 @@ def _change_tax_code(
     db: Session, contact: RiordinoSurveyContact, value: str | None, kind: str | None
 ) -> None:
     tax_code = require_valid_tax_code(value)
-    _refuse_duplicate(db, contact.survey_id, tax_code)
+    _refuse_duplicate(db, contact.survey_id, tax_code, own_id=contact.id)
     registered = registered_holders(db, [tax_code]).get(tax_code)
     contact.tax_code = tax_code
-    contact.kind = _kind(tax_code, kind)
+    contact.kind = _kind(tax_code, kind or contact.kind)
     contact.subject_id = registered.subject_id if registered else None
 
 
@@ -331,17 +338,41 @@ def _apply(contact: RiordinoSurveyContact, changes: dict) -> None:
         contact.display_name = company or contact.display_name
 
 
+def _letter_data(contact: RiordinoSurveyContact) -> tuple:
+    return (contact.display_name, contact.deceased, *(getattr(contact, name) for name in MAILED))
+
+
+def _refuse_stale_letter(db: Session, contact: RiordinoSurveyContact) -> None:
+    """The letter in preparation is a frozen PDF: it would leave with the old data."""
+    status_now = _letter_statuses(db, [contact.id]).get(contact.id)
+    if status_now in (None, "sent"):
+        return
+    db.rollback()
+    raise HTTPException(
+        status.HTTP_409_CONFLICT,
+        "Lettera già in preparazione con i dati precedenti: annullarla nella scheda Lettera, "
+        "poi correggere nome, indirizzo o decesso.",
+    )
+
+
 def update_contact(
     db: Session, survey_id: UUID, contact_id: UUID, data: ContactInput
 ) -> ContactDetail:
     """Correct the survey's copy only: the Utenze registry is not touched."""
     contact = get_contact(db, survey_id, contact_id)
+    # Whoever is preparing the letters holds the same lock: no letter is born meanwhile.
+    db.refresh(contact, with_for_update=True)
+    before = _letter_data(contact)
     changes = data.model_dump(exclude_unset=True)
     kind = changes.pop("kind", None)
     tax_code = changes.pop("tax_code", contact.tax_code)
     if (tax_code or "").upper() != contact.tax_code:
         _change_tax_code(db, contact, tax_code, kind)
+    elif kind is not None:
+        contact.kind = _kind(contact.tax_code, kind)
     _apply(contact, changes)
+    if _letter_data(contact) != before:
+        _refuse_stale_letter(db, contact)
     if contact.deceased or not address_complete(contact):
         contact.selected_for_letter = False
     db.flush()

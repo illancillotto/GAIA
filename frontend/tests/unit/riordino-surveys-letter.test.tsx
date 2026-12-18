@@ -237,8 +237,8 @@ describe("dispatch with Poste", () => {
   });
 
   test("names every state in plain words", async () => {
-    await openLot(lot({ items: ["sent", "cancelled", "draft_error", "draft_missing", "draft_uncertain", "draft_priced", "address_ok"].map((status) => letter({ id: status, status })) }));
-    for (const text of ["Spedita", "Annullata", "Bozza non riuscita", "Bozza scaduta o eliminata", "Bozza da controllare su Poste", "Pronta per INVIA", "Pronta per la bozza"]) expect(screen.getByText(text)).toBeInTheDocument();
+    await openLot(lot({ items: ["sent", "cancelled", "draft_error", "letter_missing", "draft_uncertain", "draft_priced", "address_ok"].map((status) => letter({ id: status, status })) }));
+    for (const text of ["Spedita", "Annullata", "Bozza non riuscita", "Non trovata su Poste", "Bozza da controllare su Poste", "Pronta per INVIA", "Pronta per la bozza", /solo se non lo è, annulla/]) expect(screen.getByText(text)).toBeInTheDocument();
     expect(letterStatus("altro")).toBe("altro");
     expect(jobLabel("altro")).toBe("altro");
     expect(letterCounts({})).toBe("Nessuna lettera");

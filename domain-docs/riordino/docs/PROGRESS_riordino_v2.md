@@ -4,7 +4,7 @@
 - Modulo: Riordino
 - Stato complessivo: **backend e frontend operativi, estensione blocchi avanzata; resta collaudo SISTER reale**
 - Owner: TBD
-- Ultimo aggiornamento: 2026-07-17
+- Ultimo aggiornamento: 2026-12-18
 
 > Nota audit 2026-07-10
 > Questo progress file era fermo al 2026-04-09. Il runtime attuale contiene gia
@@ -26,6 +26,7 @@
 | M4 Frontend | ✅ done | — | Dashboard, lista pratiche, workspace pratica operativo con workflow, pannelli dati, notification bell, configurazione admin, dashboard blocchi, creazione blocchi con preview, export e azioni Fase 2 |
 | M5 Hardening | ✅ done | — | Enablement modulo, section gating backend, export, seed demo e test integrazione end-to-end completati |
 | M6 Blocchi riordino + snapshot AdE | 🟡 advanced | — | Modelli/API blocchi, snapshot AdE, match Catasto consortile/Capacitas, creazione admin con preview, dashboard/lista/dettaglio frontend, wizard operatori, vista coordinatore, export CSV, generazione pratica Fase 2, accodamento runtime visure Sister e GIS per particelle risolte; resta collaudo worker browser in ambiente reale |
+| M7 Indagine | 🟡 in collaudo | — | Anagrafiche di distretto, lettera di convocazione con Lettera Online, dichiarazione firmata; vedi INDAGINE_RIORDINO_2026-12-18.md |
 
 ---
 

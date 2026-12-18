@@ -8,8 +8,8 @@ import type { PosteDispatchItem, PosteDispatchRecipient } from "@/types/ruolo-po
 import { euro, letterStatus } from "./poste-labels";
 import { CommandNote, Field, useCommand, type Access } from "./shared";
 
-const EDITABLE = ["address_pending", "address_review", "address_ok", "draft_error", "draft_missing"];
-const CANCELLABLE = [...EDITABLE, "draft_created", "draft_priced", "draft_uncertain"];
+const EDITABLE = ["address_pending", "address_review", "address_ok", "draft_error"];
+const CANCELLABLE = [...EDITABLE, "draft_created", "draft_priced", "draft_uncertain", "letter_missing"];
 const FIELDS: readonly (readonly [keyof PosteDispatchRecipient, string])[] = [
   ["name", "Nome"],
   ["name_extra", "Seconda riga del nome"],
@@ -21,7 +21,7 @@ const FIELDS: readonly (readonly [keyof PosteDispatchRecipient, string])[] = [
 
 function tone(status: string): "success" | "danger" | "warning" | "info" | "neutral" {
   if (status === "sent") return "success";
-  if (status === "draft_error" || status === "draft_missing") return "danger";
+  if (status === "draft_error" || status === "letter_missing") return "danger";
   if (status === "address_review" || status === "draft_uncertain") return "warning";
   return status === "draft_priced" ? "info" : "neutral";
 }
@@ -47,6 +47,7 @@ function LetterNotes({ item }: { item: PosteDispatchItem }) {
     <>
       {reason ? <p className="text-sm text-amber-800">{[reason, ...problems].join(" · ")}</p> : null}
       {suggestions.length > 0 ? <p className="text-sm text-gray-600">Indirizzi proposti da Poste: {suggestions.join(" | ")}</p> : null}
+      {item.status === "letter_missing" ? <p className="text-sm text-rose-800">Non è fra le bozze né nell&apos;archivio di Poste. Controlla sul sito se è partita: solo se non lo è, annulla questa lettera e preparala di nuovo.</p> : null}
       {item.error_detail ? <p className="text-sm text-rose-800">{item.error_detail}</p> : null}
     </>
   );

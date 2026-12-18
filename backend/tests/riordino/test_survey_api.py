@@ -464,3 +464,85 @@ def test_permissions(office, survey):
 def test_documents_and_poste_are_under_the_same_prefix():
     paths = {route.path for route in app.routes}
     assert {f"{URL}/{{survey_id}}/letter.pdf", f"{URL}/{{survey_id}}/poste/lots"} <= paths
+
+
+def test_a_corrected_tax_code_does_not_bring_the_person_back(office, survey):
+    path = f"/{survey['id']}"
+    clara = office.people(survey["id"])[CLARA]
+    office.call("PATCH", f"{path}/contacts/{clara['id']}", json={"tax_code": GIANNI})
+    assert office.call("POST", f"{path}/refresh").json() == {"added": 0, "parcels_added": 0}
+    people = office.people(survey["id"])
+    assert CLARA not in people and people[GIANNI]["id"] == clara["id"]
+
+
+def _second_code(office, foglio: str) -> None:
+    """Land held by the company of the district under its other code."""
+    with Session(office.engine) as db:
+        new = CatParticella(
+            nome_comune="Uras", cod_comune_capacitas=289, foglio=foglio, particella="77",
+            num_distretto="28",
+        )  # fmt: skip
+        db.add(new)
+        db.flush()
+        db.add(
+            CatUtenzaIrrigua(
+                import_batch_id=db.scalar(select(CatImportBatch.id)),
+                anno_campagna=2026,
+                particella_id=new.id,
+                codice_fiscale=OTHER_COMPANY,
+                denominazione="COOP PROVA",
+            )
+        )
+        db.commit()
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_a_company_with_two_codes_is_one_contact(office, later):
+    with Session(office.engine) as db:
+        for known in db.scalars(select(AnagraficaCompany)):
+            db.delete(known)
+        db.flush()
+        add_company(db, OTHER_COMPANY, "COOP PROVA", codice_fiscale=COMPANY)
+        db.commit()
+    if not later:
+        _second_code(office, "10")
+    survey = office.survey()
+    path = f"/{survey['id']}"
+    before = office.people(survey["id"])[COMPANY]["parcels_count"]
+    if later:
+        _second_code(office, "10")
+        assert office.call("POST", f"{path}/refresh").json() == {"added": 0, "parcels_added": 1}
+    people = office.people(survey["id"])
+    assert OTHER_COMPANY not in people
+    assert people[COMPANY]["parcels_count"] == before + later
+    # Nor by hand, under the other code.
+    refused = office.call("POST", f"{path}/contacts", 409, json={"tax_code": OTHER_COMPANY})
+    assert "già presente" in refused.json()["detail"]
+
+
+def test_a_company_can_turn_out_to_be_a_person(office, survey):
+    company = office.people(survey["id"])[COMPANY]
+    changed = office.call(
+        "PATCH",
+        f"/{survey['id']}/contacts/{company['id']}",
+        json={"kind": "PF", "last_name": "PROVA", "first_name": "UGO"},
+    ).json()
+    assert (changed["kind"], changed["display_name"]) == ("PF", "PROVA UGO")
+
+
+@pytest.mark.parametrize(
+    "status,expected", [("address_ok", 409), ("cancelled", 200), ("sent", 200)]
+)
+def test_a_letter_in_preparation_freezes_name_address_and_death(office, survey, status, expected):
+    letters = _letters_and_declarations(office, survey)
+    contact = letters[MARIO]
+    with Session(office.engine) as db:
+        for item in db.scalars(
+            select(PosteDispatchItem).filter_by(riordino_contact_id=UUID(contact["id"]))
+        ):
+            item.status = status
+        db.commit()
+    path = f"/{survey['id']}/contacts/{contact['id']}"
+    for change in ({"deceased": True}, {"address": "VIA CORRETTA 1"}):
+        office.call("PATCH", path, expected, json=change)
+    assert office.call("PATCH", path, json={"phone": "0783111111"}).json()["phone"]

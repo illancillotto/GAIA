@@ -23,6 +23,7 @@ DRAFT_STATUSES = {
     "draft_created",
     "draft_priced",
     "draft_uncertain",
+    "letter_missing",
     "cancel_requested",
 }
 
