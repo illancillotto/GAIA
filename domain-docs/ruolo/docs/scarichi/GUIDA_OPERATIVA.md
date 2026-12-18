@@ -230,6 +230,11 @@ Si invia un avviso alla volta: non esiste un invio di massa.
 scelgono **account Poste** (obbligatorio), indirizzo, mappe e titolo, poi **Prepara raccomandate (N)**
 crea il lotto. GAIA non spedisce: l'operatore controlla e preme INVIA su Posta Online.
 
+Dopo INVIA non serve fare altro: ogni 30 minuti in orario d'ufficio (lunedì-sabato, 7-19:30)
+GAIA controlla su Posta Online le bozze in attesa e, quando risultano spedite, registra numero di
+raccomandata e data. L'avviso passa tra le **Inviate** per tutti quelli che hanno accesso a
+Scarichi. Se Poste non risponde, GAIA riprova al giro successivo.
+
 Su Posta Online la spedizione si chiama **GAIA SCARICHI** seguito dal numero dell'avviso: si
 distingue così dai solleciti. Il nome lo vede solo chi spedisce, non è stampato sulla busta.
 

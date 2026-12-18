@@ -107,6 +107,19 @@ job, stato e data: anche in caso di nuovo tentativo si può ricostruire la stori
 Il dettaglio mostra account, creatore e operatore del caricamento di ogni avviso.
 La riconciliazione registra l'operatore che la richiede; questo non identifica
 chi ha premuto manualmente INVIA sul portale Poste.
+
+**Riconciliazione automatica (dal 2026-12-18).** GAIA non sa quando l'operatore
+preme INVIA, quindi la controlla da sola: il `platform-scheduler` ogni 30 minuti,
+dal lunedì al sabato tra le 7:00 e le 19:30 (ora italiana), accoda una
+riconciliazione per ogni lotto con avvisi in `draft_created`, `draft_priced` o
+`draft_uncertain` e bozza creata da non più di 14 giorni. Salta i lotti con un
+lavoro Poste già in corso e quelli il cui account Poste è disattivato o ha
+accessi falliti (`consecutive_failures` maggiore di zero): così i tentativi
+automatici non disattivano mai una credenziale. Il lavoro risulta richiesto dal
+creatore del lotto. Il pulsante «Riconcilia» resta per chi non vuole aspettare.
+`POSTE_AUTO_RECONCILE_ENABLED=0` sul `platform-scheduler` la spegne. Codice:
+`backend/app/modules/ruolo/services/poste_dispatch_auto_reconcile.py` e
+`backend/app/modules/ruolo/poste_auto_reconcile_scheduler.py`.
 Se l'operatore del caricamento non è più identificabile, il worker blocca
 CONTINUA prima di cambiare lo stato dell'avviso.
 
