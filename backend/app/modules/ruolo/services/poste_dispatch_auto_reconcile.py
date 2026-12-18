@@ -16,7 +16,8 @@ from app.modules.ruolo.poste_dispatch_models import PosteDispatchItem, PosteDisp
 from app.modules.ruolo.services import poste_dispatch as dispatch
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict
 
-WAITING_STATUSES = ("draft_created", "draft_priced", "draft_uncertain")
+# "letter_missing": a Lettera Online not yet visible in the archive.
+WAITING_STATUSES = ("draft_created", "draft_priced", "draft_uncertain", "letter_missing")
 # Poste deletes a draft after about seven days: older drafts are not chased forever.
 MAX_DRAFT_AGE = timedelta(days=14)
 

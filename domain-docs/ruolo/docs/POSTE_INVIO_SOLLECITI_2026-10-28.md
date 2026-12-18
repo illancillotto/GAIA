@@ -112,7 +112,8 @@ chi ha premuto manualmente INVIA sul portale Poste.
 preme INVIA, quindi la controlla da sola: il `platform-scheduler` ogni 30 minuti,
 dal lunedì al sabato tra le 7:00 e le 19:30 (ora italiana), accoda una
 riconciliazione per ogni lotto con avvisi in `draft_created`, `draft_priced` o
-`draft_uncertain` e bozza creata da non più di 14 giorni. Salta i lotti con un
+`draft_uncertain` (o lettere in `letter_missing`, non ancora visibili in
+archivio) e bozza creata da non più di 14 giorni. Salta i lotti con un
 lavoro Poste già in corso e quelli il cui account Poste è disattivato o ha
 accessi falliti (`consecutive_failures` maggiore di zero): così i tentativi
 automatici non disattivano mai una credenziale. Il lavoro risulta richiesto dal

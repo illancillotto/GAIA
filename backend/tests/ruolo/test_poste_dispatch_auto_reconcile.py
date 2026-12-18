@@ -53,8 +53,9 @@ def _reconciles(db):
     )
 
 
-def test_a_lot_waiting_for_invia_gets_one_reconciliation_by_its_creator(db, tmp_path):
-    lot = _lot(db, tmp_path)
+@pytest.mark.parametrize("status", ["draft_priced", "letter_missing"])
+def test_a_lot_waiting_for_invia_gets_one_reconciliation_by_its_creator(db, tmp_path, status):
+    lot = _lot(db, tmp_path, status=status)
     [job_id] = auto.queue_due_reconciles(db, now=NOW)
     [job] = _reconciles(db)
     assert job.id == job_id and job.requested_by_user_id == lot.created_by
