@@ -187,3 +187,29 @@ def test_is_reserved_to_administrators(db: Session) -> None:
     assert client.get(_url(db)).status_code == 403
     body = {"grant": [str(_id(db, "canali"))]}
     assert client.put(_url(db), json=body).status_code == 403
+
+
+def test_people_list_says_how_many_maps_each_person_sees(db: Session) -> None:
+    worker = db.scalar(select(ApplicationUser).where(ApplicationUser.username == "operaio"))
+    worker.full_name = "Rossi Maria"
+    db.add(_user("uscito", "operator", is_active=False))
+    _permission(db, "distretti", "user", str(worker.id), can_view=True)
+    _permission(db, "condotte", "user", str(worker.id), can_view=False)
+    _permission(db, "canali", "role", "reviewer", can_view=False)
+    db.commit()
+
+    body = client.get("/gis/users/maps").json()
+
+    assert body["map_count"] == 6
+    people = {item["name"]: item for item in body["items"]}
+    assert list(people) == ["capo", "Rossi Maria", "senza"]
+    assert people["capo"]["sees_all"] is True
+    assert people["capo"]["visible_count"] == 6
+    assert people["Rossi Maria"]["visible_count"] == 1
+    assert people["senza"]["visible_count"] == 1
+    assert people["senza"]["can_receive_maps"] is False
+
+
+def test_people_list_is_only_for_administrators(db: Session) -> None:
+    _login(db, "operaio")
+    assert client.get("/gis/users/maps").status_code == 403

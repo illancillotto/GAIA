@@ -9,9 +9,9 @@ import { GisToolsWorkspace } from "./tools-workspace";
 function GisToolsContent() {
   return (
     <ProtectedPage
-      title="Strumenti GIS"
-      description="Import guidati, attività persistenti e strumenti tecnici per amministratori."
-      breadcrumb="GIS Platform / Strumenti"
+      title="Strumenti tecnici"
+      description="Servono al CED per caricare e gestire le mappe. Per guardarle basta il Catalogo mappe."
+      breadcrumb="GIS Platform / Strumenti tecnici"
       requiredModule="gis"
       requiredRoles={ADMIN_ROLES}
     >

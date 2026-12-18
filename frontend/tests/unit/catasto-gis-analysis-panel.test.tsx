@@ -8,13 +8,13 @@ describe("AnalysisPanel", () => {
     const { container } = render(<AnalysisPanel isLoading onExport={vi.fn()} result={null} />);
 
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(4);
-    expect(screen.queryByText(/Disegna un'area/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Disegna area/i)).not.toBeInTheDocument();
   });
 
   test("renders the empty state when there is no result yet", () => {
     render(<AnalysisPanel isLoading={false} onExport={vi.fn()} result={null} />);
 
-    expect(screen.getByText("Disegna un'area nel GIS per avviare l'analisi spaziale.")).toBeInTheDocument();
+    expect(screen.getByText("Premi «Disegna area», fai un clic per ogni angolo e un doppio clic per finire.")).toBeInTheDocument();
   });
 
   test("offers CSV, Excel and GeoJSON export actions", () => {
@@ -37,14 +37,12 @@ describe("AnalysisPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Excel" }));
-    fireEvent.click(screen.getByRole("button", { name: "GeoJSON" }));
+    fireEvent.click(screen.getByRole("button", { name: "Per QGIS" }));
 
     expect(onExport).toHaveBeenNthCalledWith(1, "csv");
     expect(onExport).toHaveBeenNthCalledWith(2, "xlsx");
     expect(onExport).toHaveBeenNthCalledWith(3, "geojson");
-    expect(screen.getByText(/reimport GIS/i)).toHaveTextContent(
-      "`CSV` e `Excel` includono i campi utili al reimport GIS. `GeoJSON` e pensato per uso cartografico diretto.",
-    );
+    expect(screen.getByText(/Excel va bene quasi sempre/)).toBeInTheDocument();
   });
 
   test("keeps the export buttons in order with the same type and classes", () => {
@@ -64,7 +62,7 @@ describe("AnalysisPanel", () => {
     );
 
     const buttons = screen.getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toEqual(["CSV", "Excel", "GeoJSON"]);
+    expect(buttons.map((button) => button.textContent)).toEqual(["CSV", "Excel", "Per QGIS"]);
     for (const button of buttons) {
       expect(button).toHaveAttribute("type", "button");
       expect(button).toHaveAttribute(
@@ -107,7 +105,7 @@ describe("AnalysisPanel", () => {
 
     expect(screen.getByText("234")).toBeInTheDocument();
     expect(screen.getByText("12,3")).toBeInTheDocument();
-    expect(screen.getByText(/Preview limitata a 200 particelle/i)).toBeInTheDocument();
+    expect(screen.getByText(/prime 200 particelle/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Per foglio" })).toBeInTheDocument();
     expect(screen.getByText("Altri 1 fogli non mostrati.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Per distretto" })).toBeInTheDocument();
@@ -159,7 +157,7 @@ describe("AnalysisPanel", () => {
 
     expect(screen.getByText("15.000")).toBeInTheDocument();
     expect(screen.getByText("2,0")).toBeInTheDocument();
-    expect(screen.queryByText(/Preview limitata/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/prime 200/)).not.toBeInTheDocument();
 
     const rows = screen.getAllByRole("row");
     expect(rows.map((row) => Array.from(row.children, (cell) => cell.textContent))).toEqual([
@@ -179,10 +177,10 @@ describe("AnalysisPanel", () => {
     expect(distrettoRows[1].querySelector(".font-mono")).toHaveTextContent(/^08$/);
     expect(distrettoRows[1].querySelector(".ml-1")).toBeNull();
     expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
-      "Selezione attiva",
+      "Dentro l'area",
       "Per foglio",
       "Per distretto",
-      "Esporta selezione",
+      "Scarica l'elenco",
     ]);
   });
 });

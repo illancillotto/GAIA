@@ -20,7 +20,7 @@ function errorText(error: unknown): string {
 }
 
 /** Ogni spunta si salva subito: non c'è un secondo pulsante da ricordare. */
-function useUserMaps(user: MapsUser) {
+function useUserMaps(user: MapsUser, onSaved?: () => void) {
   const [maps, setMaps] = useState<GisUserMaps | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +50,7 @@ function useUserMaps(user: MapsUser) {
     try {
       setMaps(await updateGisUserMaps(getStoredAccessToken()!, user.id, change));
       setMessage(done);
+      onSaved?.();
     } catch (saveError) {
       setError(errorText(saveError));
     } finally {
@@ -60,8 +61,8 @@ function useUserMaps(user: MapsUser) {
   return { maps, message, error, busy, save };
 }
 
-export function UserMapsChecklist({ user }: { user: MapsUser }) {
-  const { maps, message, error, busy, save } = useUserMaps(user);
+export function UserMapsChecklist({ user, onSaved }: { user: MapsUser; onSaved?: () => void }) {
+  const { maps, message, error, busy, save } = useUserMaps(user, onSaved);
   const name = personName(user);
   return (
     <section aria-label={`Mappe di ${name}`}>

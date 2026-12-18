@@ -37,7 +37,7 @@ describe("resolvePresenceRouteMeta", () => {
     });
     expect(resolvePresenceRouteMeta("/gis/strumenti")).toEqual({
       moduleKey: "gis",
-      routeLabel: "GIS Platform / Strumenti",
+      routeLabel: "GIS Platform / Strumenti tecnici",
     });
     expect(resolvePresenceRouteMeta("/gis/amministrazione")).toEqual({
       moduleKey: "gis",

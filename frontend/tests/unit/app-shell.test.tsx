@@ -308,8 +308,8 @@ describe("AppShell", () => {
     const cases = [
       { key: "nas_control", expected: "Utenti" },
       { key: "me", expected: "Dotazioni" },
-      { key: "catasto", expected: "GIS" },
-      { key: "gis", expected: "GIS Catasto" },
+      { key: "catasto", expected: "Mappa del Catasto" },
+      { key: "gis", expected: "Mappa del Catasto" },
       { key: "elaborazioni", expected: "Poste Online" },
       { key: "network", expected: "VPN / Proxy Bypass" },
       { key: "gaia", expected: "Utenti GAIA" },

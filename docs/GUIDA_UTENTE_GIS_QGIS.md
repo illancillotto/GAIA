@@ -1,7 +1,7 @@
 # Guida utente GIS e QGIS
 
 **GAIA · Consorzio di Bonifica dell'Oristanese**<br>
-Versione 1.2 · 16 dicembre 2026
+Versione 1.3 · 17 dicembre 2026
 
 Questa guida accompagna l'operatore nella consultazione delle mappe GAIA e
 nell'apertura del progetto QGIS. Le funzioni di amministrazione, import e
@@ -21,11 +21,11 @@ Dal menu **GIS Platform → Catalogo mappe** si apre il catalogo centrale.
 
 ![Catalogo GIS](assets/gis-guida-utente/02-gaia-catalogo.png)
 
-La pagina mostra il numero di mappe disponibili e i gruppi. Cerca usando una parola comune, per esempio `distretti`, `particelle` o `condotte`, oppure filtra per **Catasto**, **Rete** o **Riordino**.
+Alcune immagini di questa guida mostrano l'aspetto precedente delle pagine. Cerca usando una parola comune, per esempio `distretti`, `particelle` o `condotte`, oppure filtra per **Catasto**, **Rete** o **Riordino**.
 
 ![Ricerca nel catalogo](assets/gis-guida-utente/06-gaia-ricerca.png)
 
-Ogni scheda indica la fonte e il permesso effettivo: **Puoi consultare** permette di vedere la mappa; **Puoi aggiungere note** permette una segnalazione; **Puoi proporre modifiche** apre una richiesta soggetta ad approvazione. La consultazione del catalogo non modifica i dati.
+Ogni scheda ha il pulsante **Apri mappa**. Se sei abilitato trovi anche **Note**, per lasciare una segnalazione, e **Correzioni**, per proporre una modifica che altri approvano. Guardare le mappe non modifica i dati. Fonte e permessi sono in **Dettagli tecnici**.
 
 ## 3. Aprire una mappa
 
@@ -43,25 +43,35 @@ Apri **Informazioni tecniche della mappa** per leggere sorgente, geometria, sist
 
 ![Informazioni tecniche del layer](assets/gis-guida-utente/08-gaia-dettagli-layer.png)
 
-## 4. GIS Catasto: ricerca e strumenti
+## 4. Mappa del Catasto: ricerca e strumenti
 
-Per cercare particelle, distretti e contesto territoriale apri **Catasto → GIS**. La pagina contiene la mappa operativa e i comandi **Cerca**, **Misure**, **Stampa**, **Sfondo**, **Vista estesa** e **Apri Console GIS**.
+Per cercare particelle, distretti e contesto territoriale apri **Catasto → Mappa del Catasto**. Sopra la mappa trovi **Cerca**, **Misure**, **Stampa**, **Mappa/Satellite**, **Schermo intero** e **Cosa vedere**.
 
 ![GIS Catasto](assets/gis-guida-utente/12-gaia-catasto.png)
 
-La ricerca consente di orientarsi nel comprensorio. La console mostra i risultati e consente di applicare i filtri. Seleziona una particella per aprire il dettaglio e, quando abilitato, la scheda territoriale.
+Premi **Cosa vedere** per aprire il pannello a destra. Ogni voce si apre con un clic:
+
+- **Cosa vedere sulla mappa**: metti la spunta a distretti, particelle e punti di consegna.
+- **Vai a un distretto**: scegli il distretto e la mappa si sposta.
+- **Disegna un'area**: conta le particelle dentro l'area e scarica l'elenco in Excel.
+- **Carica un elenco da Excel**: mostra sulla mappa le particelle del tuo file.
+- **Elenchi salvati**: riapri un elenco già salvato.
+- **Altre mappe ufficiali**: Regione Sardegna e Agenzia delle Entrate.
+- **Domande irrigue 2026** e **Segnalazioni sul campo**.
+
+Seleziona una particella per aprire il dettaglio e, quando abilitato, la scheda territoriale.
 
 **Da telefono.** Apri **Cerca**, scegli il risultato e tocca la particella evidenziata. La ricerca si richiude e la scheda mostra il riferimento catastale, lo stato del ruolo e l’intestazione disponibile. **Utenza** indica il soggetto associato all’utenza irrigua. Per consultare superficie, quote, anomalie e azioni disponibili tocca **Mostra tutti i dati**. Puoi scorrere la scheda, ridurla o chiuderla per tornare alla mappa.
 
-In orizzontale la scheda si apre sul lato destro. Per usare tutta l’area dello schermo seleziona **Vista estesa**. Il pulsante **Chiudi** riporta alla vista normale.
+In orizzontale la scheda si apre sul lato destro. Per usare tutta l’area dello schermo premi **Schermo intero**. Il pulsante **Chiudi** riporta alla vista normale.
 
-![Console GIS Catasto](assets/gis-guida-utente/16-gaia-console.png)
+![Pannello della mappa (aspetto precedente)](assets/gis-guida-utente/16-gaia-console.png)
 
 **Misure** calcola distanze e aree a scopo operativo. **Stampa** prepara una stampa della vista corrente. Le misure e la scheda territoriale sono strumenti di consultazione e non sostituiscono un rilievo o una certificazione.
 
 ## 5. Sorgenti territoriali esterne
 
-Nel pannello degli strati territoriali puoi attivare o disattivare i layer RAS, AdE e le ortofoto autorizzate. Leggi sempre l'attribuzione mostrata dal pannello. Un layer può risultare `disabled`, `unreachable`, `ok` o `empty`: `empty` significa che non è stato trovato un elemento nel punto interrogato, non che GAIA sia guasto.
+In **Cosa vedere → Altre mappe ufficiali** puoi attivare o disattivare i layer RAS, AdE e le ortofoto autorizzate. Leggi sempre l'attribuzione mostrata dal pannello. Un layer può risultare `disabled`, `unreachable`, `ok` o `empty`: `empty` significa che non è stato trovato un elemento nel punto interrogato, non che GAIA sia guasto.
 
 L'interrogazione puntuale parte con un'azione esplicita sulla mappa. GAIA separa i risultati del Catasto, delle fonti ufficiali esterne e delle sorgenti territoriali.
 
@@ -136,7 +146,7 @@ Riprova più tardi e segnala la sorgente indicata. Continua a usare i risultati 
 Chiedi all'ufficio IT di abilitarti alle mappe.
 
 **Devo dare le mappe a un collega (solo amministratori)**<br>
-Apri **GIS → Chi vede le mappe**, scrivi il nome e metti la spunta alle mappe. Si salva da solo. La stessa pagina è nella scheda **Mappe** in **Utenti GAIA**.
+Apri **GIS → Chi vede le mappe**, clicca la persona e metti la spunta alle mappe. Accanto a ogni nome vedi quante mappe ha già. Si salva da solo. La stessa pagina è nella scheda **Mappe** in **Utenti GAIA**.
 
 **Una condotta non appare**<br>
 Verifica che il dato sia stato approvato e pubblicato. I file NAS non sono automaticamente dati ufficiali GAIA.

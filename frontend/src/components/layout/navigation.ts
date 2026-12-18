@@ -203,8 +203,8 @@ function item(
 }
 
 const gisAdminItems: NavigationItem[] = [
-  item("/gis/strumenti", RefreshIcon, "Strumenti GIS", { match: "prefix" }),
-  item("/gis/amministrazione", LockIcon, "Chi vede le mappe", { match: "prefix" }),
+  item("/gis/amministrazione", UsersIcon, "Chi vede le mappe", { match: "prefix" }),
+  item("/gis/strumenti", RefreshIcon, "Strumenti tecnici", { match: "prefix" }),
 ];
 
 function isAdministrativeRole(role: string | undefined): boolean {
@@ -338,7 +338,7 @@ export function getModuleSections({
       return [
         {
           label: "Panoramica",
-          items: [item("/catasto/gis", GridIcon, "GIS", { match: "prefix" }), item("/catasto/statistiche", BookOpenIcon, "Statistiche", { match: "prefix" })],
+          items: [item("/catasto/gis", MapIcon, "Mappa del Catasto", { match: "prefix" }), item("/catasto/statistiche", BookOpenIcon, "Statistiche", { match: "prefix" })],
         },
         {
           label: "Catasto operativo",
@@ -362,16 +362,13 @@ export function getModuleSections({
     case "gis":
       return [
         {
-          label: "Piattaforma",
+          label: "Mappe",
           items: [
             item("/gis/catalogo", GridIcon, "Catalogo mappe", { match: "prefix" }),
-            ...(canManageGisAdmin ? gisAdminItems : []),
+            item("/catasto/gis", MapIcon, "Mappa del Catasto", { match: "prefix" }),
           ],
         },
-        {
-          label: "Workspace dominio",
-          items: [item("/catasto/gis", GridIcon, "GIS Catasto", { match: "prefix" })],
-        },
+        ...(canManageGisAdmin ? [{ label: "Solo amministratori", items: gisAdminItems }] : []),
       ];
     case "elaborazioni":
       return elaborazioniNavigationSections;

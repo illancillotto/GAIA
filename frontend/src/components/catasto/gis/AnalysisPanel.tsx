@@ -15,7 +15,7 @@ interface AnalysisPanelProps {
 const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
   { format: "csv", label: "CSV" },
   { format: "xlsx", label: "Excel" },
-  { format: "geojson", label: "GeoJSON" },
+  { format: "geojson", label: "Per QGIS" },
 ];
 
 export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisPanelProps) {
@@ -34,8 +34,8 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
 
   if (!result) {
     return (
-      <div className="p-6 text-center text-sm text-gray-400">
-        Disegna un&apos;area nel GIS per avviare l&apos;analisi spaziale.
+      <div className="text-sm leading-6 text-gray-600">
+        Premi «Disegna area», fai un clic per ogni angolo e un doppio clic per finire.
       </div>
     );
   }
@@ -43,7 +43,7 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
   return (
     <div className="space-y-4 overflow-y-auto p-4">
       <section>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Selezione attiva</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Dentro l&apos;area</h3>
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg bg-indigo-50 p-3">
             <div className="text-xl font-semibold text-indigo-700">{result.n_particelle.toLocaleString("it-IT")}</div>
@@ -56,7 +56,7 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
         </div>
         {result.truncated ? (
           <div className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-700">
-            Preview limitata a 200 particelle. I totali includono tutta l&apos;area.
+            L&apos;elenco mostra le prime 200 particelle. I totali comprendono tutta l&apos;area.
           </div>
         ) : null}
       </section>
@@ -66,7 +66,7 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
       {result.per_distretto.length > 0 ? <DistrettoBreakdownSection items={result.per_distretto} /> : null}
 
       <section className="border-t border-gray-100 pt-3">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Esporta selezione</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Scarica l&apos;elenco</h3>
         <div className="flex gap-2">
           {EXPORT_OPTIONS.map(({ format, label }) => (
             <button
@@ -80,7 +80,7 @@ export default function AnalysisPanel({ result, isLoading, onExport }: AnalysisP
           ))}
         </div>
         <p className="mt-2 text-[11px] leading-5 text-gray-500">
-          `CSV` e `Excel` includono i campi utili al reimport GIS. `GeoJSON` e pensato per uso cartografico diretto.
+          Excel va bene quasi sempre. «Per QGIS» serve a chi usa le mappe sul computer.
         </p>
       </section>
     </div>

@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import type { GisShapefileImportPreview } from "@/types/gis";
 
 import { ConfirmationDialog } from "../catalogo/catalog-dialog";
@@ -15,17 +13,6 @@ export function GisToolsSessionStatus() {
   return <p className="rounded-2xl border border-[#dce6dc] bg-white px-4 py-3 text-sm font-semibold text-[#1D4E35]" role="status">Verifica sessione GIS...</p>;
 }
 
-export function GisToolsHero() {
-  return (
-    <section className="rounded-[30px] border border-[#b9cdbd] bg-[linear-gradient(135deg,_#173020,_#6b5b32)] p-5 text-white shadow-xl sm:p-7">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d6e8bd]">Solo amministratori</p>
-      <h2 className="mt-2 text-3xl font-semibold">Import e strumenti GIS</h2>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-[#edf4e7]">Qui trovi soltanto attività tecniche. Per consultare una mappa torna al catalogo semplice.</p>
-      <Link className="mt-5 inline-flex font-semibold underline underline-offset-4" href="/gis/catalogo">Torna al catalogo</Link>
-    </section>
-  );
-}
-
 export function GisToolsFeedback({ notice, error }: { notice: string | null; error: string | null }) {
   return (
     <>
@@ -37,14 +24,12 @@ export function GisToolsFeedback({ notice, error }: { notice: string | null; err
 
 export function GisToolsUploadSection({ tools }: { tools: GisToolsWorkspaceView }) {
   return (
-    <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#526a59]">Percorso guidato</p>
-      <h3 className="mt-2 text-xl font-semibold text-gray-950">1. Carica una nuova fonte</h3>
-      <p className="mt-2 text-sm leading-6 text-gray-600">Il file ZIP deve contenere SHP, SHX, DBF e PRJ. Il controllo avviene prima di qualsiasi pubblicazione.</p>
-      <div className="mt-5 grid gap-4 md:grid-cols-2">
-        <label className="text-sm font-semibold text-gray-800">File shapefile ZIP<input className="form-control mt-2 text-base" type="file" accept=".zip,application/zip" onChange={(event) => tools.selectFile(event.target.files?.[0] ?? null)} /></label>
+    <section>
+      <p className="text-sm leading-6 text-gray-600">Il file ZIP deve contenere SHP, SHX, DBF e PRJ.</p>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <label className="text-sm font-semibold text-gray-800">File ZIP<input className="form-control mt-2 text-base" type="file" accept=".zip,application/zip" onChange={(event) => tools.selectFile(event.target.files?.[0] ?? null)} /></label>
         <label className="text-sm font-semibold text-gray-800">Area<select className="form-control mt-2 text-base" value={tools.workspace} onChange={(event) => tools.setWorkspace(event.target.value)}><option value="rete">Rete</option><option value="catasto">Catasto</option><option value="riordino">Riordino</option></select></label>
-        <label className="text-sm font-semibold text-gray-800 md:col-span-2">Titolo comprensibile<input className="form-control mt-2 text-base" value={tools.title} placeholder="Es. Condotte rilevate agosto 2026" onChange={(event) => tools.setTitle(event.target.value)} /></label>
+        <label className="text-sm font-semibold text-gray-800 md:col-span-2">Nome della mappa<input className="form-control mt-2 text-base" value={tools.title} placeholder="Es. Condotte rilevate agosto 2026" onChange={(event) => tools.setTitle(event.target.value)} /></label>
       </div>
       <details className="mt-4 rounded-2xl border border-gray-100 bg-gray-50 p-4">
         <summary className="cursor-pointer text-sm font-semibold text-gray-700">Impostazioni tecniche facoltative</summary>
@@ -82,7 +67,7 @@ function ImportDecisionActions({
     <div className="mt-4 flex flex-col gap-3 sm:flex-row">
       {canPreviewImport(selectedImport) ? <button className="btn-secondary" type="button" disabled={tools.busy === "preview"} onClick={() => tools.loadPreview(selectedImport)}>Mostra anteprima</button> : null}
       {canPublishImport(selectedImport) ? <button className="btn-primary" type="button" onClick={() => tools.setPendingAction("publish")}>Pubblica nel catalogo</button> : null}
-      {canRejectImport(selectedImport) ? <button className="btn-secondary" type="button" onClick={() => tools.setPendingAction("reject")}>Rigetta import</button> : null}
+      {canRejectImport(selectedImport) ? <button className="btn-secondary" type="button" onClick={() => tools.setPendingAction("reject")}>Scarta</button> : null}
     </div>
   );
 }
@@ -97,7 +82,7 @@ function ImportChangeRequests({
   if (!canProposeChanges(selectedImport, tools.editableLayers.length)) return null;
   return (
     <div className="mt-6 rounded-2xl border border-[#e2e9e3] bg-[#f8faf8] p-4">
-      <h4 className="font-semibold text-gray-950">3. Proponi correzioni a una mappa esistente</h4>
+      <h4 className="font-semibold text-gray-950">Proponi correzioni a una mappa esistente</h4>
       <p className="mt-1 text-sm leading-6 text-gray-600">Ogni elemento importato diventa una proposta revisionabile. La mappa ufficiale non viene cambiata subito.</p>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <label className="text-sm font-semibold text-gray-800">Mappa da correggere<select className="form-control mt-2 text-base" value={tools.targetLayerId} onChange={(event) => tools.setTargetLayerId(event.target.value)}>{tools.editableLayers.map((layer) => <option key={layer.id} value={layer.id}>{layer.title}</option>)}</select></label>
@@ -112,8 +97,7 @@ export function GisToolsImportSection({ tools }: { tools: GisToolsWorkspaceView 
   if (!tools.selectedImport) return null;
   return (
     <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#526a59]">Import selezionato</p>
-      <h3 className="mt-2 text-xl font-semibold text-gray-950">2. Controlla e decidi</h3>
+      <h3 className="text-xl font-semibold text-gray-950">Controlla e decidi</h3>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <ImportFact label="Mappa" value={tools.selectedImport.target_layer_title} />
         <ImportFact label="Stato" value={tools.selectedImport.status} />

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable
 from uuid import UUID
 
@@ -15,6 +16,8 @@ from app.modules.gis.models import GisLayer, GisLayerPermission
 from app.modules.gis.qgis_desktop_access import PERSONAL_DATA_TABLES
 from app.modules.gis.schemas import GisAccessLevel
 from app.modules.gis.user_maps_schemas import (
+    GisPeopleMapsResponse,
+    GisPersonMaps,
     GisUserMapItem,
     GisUserMapsResponse,
     GisUserMapsUpdate,
@@ -23,11 +26,16 @@ from app.modules.gis.user_maps_schemas import (
 TERRITORY_WORKSPACE = "territorio"
 # Registri collegati alle pratiche: nel catalogo ci sono, ma non sono mappe da guardare.
 REGISTRY_SOURCE_TYPE = "domain_registry"
+_MAP_FILTER = (GisLayer.is_active.is_(True), GisLayer.source_type != REGISTRY_SOURCE_TYPE)
+
+
+def _require_admin(current_user: ApplicationUser) -> None:
+    if not services.is_gis_admin(current_user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "GIS admin role required")
 
 
 def _target_user(db: Session, user_id: int, current_user: ApplicationUser) -> ApplicationUser:
-    if not services.is_gis_admin(current_user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "GIS admin role required")
+    _require_admin(current_user)
     user = db.get(ApplicationUser, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Utente non trovato.")
@@ -81,11 +89,7 @@ def get_user_maps(db: Session, user_id: int, current_user: ApplicationUser) -> G
     user = _target_user(db, user_id, current_user)
     personal, by_role = _permission_rows(db, user)
     is_admin = services.is_gis_admin(user)
-    layers = db.scalars(
-        select(GisLayer)
-        .where(GisLayer.is_active.is_(True), GisLayer.source_type != REGISTRY_SOURCE_TYPE)
-        .order_by(GisLayer.title.asc())
-    ).all()
+    layers = db.scalars(select(GisLayer).where(*_MAP_FILTER).order_by(GisLayer.title.asc())).all()
     return GisUserMapsResponse(
         user_id=user.id,
         can_receive_maps=bool(user.is_active and user.module_gis),
@@ -94,6 +98,37 @@ def get_user_maps(db: Session, user_id: int, current_user: ApplicationUser) -> G
             for layer in layers
         ],
     )
+
+
+def list_people_maps(db: Session, current_user: ApplicationUser) -> GisPeopleMapsResponse:
+    """Tutte le persone attive e quante mappe vede ciascuna."""
+    _require_admin(current_user)
+    map_ids = set(db.scalars(select(GisLayer.id).where(*_MAP_FILTER)).all())
+    by_role: dict[str, set[UUID]] = defaultdict(set)
+    personal: dict[str, dict[UUID, bool]] = defaultdict(dict)
+    for row in db.scalars(
+        select(GisLayerPermission).where(GisLayerPermission.layer_id.in_(map_ids))
+    ):
+        if row.principal_type == "user":
+            personal[row.principal_key][row.layer_id] = row.can_view
+        elif row.can_view:
+            by_role[row.principal_key].add(row.layer_id)
+
+    def person(user: ApplicationUser) -> GisPersonMaps:
+        sees_all = services.is_gis_admin(user)
+        own = personal[str(user.id)]
+        visible = (by_role[user.role] - own.keys()) | {key for key, value in own.items() if value}
+        return GisPersonMaps(
+            user_id=user.id,
+            name=(user.full_name or "").strip() or user.username,
+            can_receive_maps=bool(user.module_gis),
+            sees_all=sees_all,
+            visible_count=len(map_ids if sees_all else visible),
+        )
+
+    users = db.scalars(select(ApplicationUser).where(ApplicationUser.is_active.is_(True)))
+    items = sorted((person(user) for user in users), key=lambda item: item.name.casefold())
+    return GisPeopleMapsResponse(map_count=len(map_ids), items=items)
 
 
 def _audit(

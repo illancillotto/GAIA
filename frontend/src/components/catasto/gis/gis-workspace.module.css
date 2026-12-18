@@ -51,13 +51,20 @@
     padding: 2px;
   }
 
-  :global(.page-shell):has(.workspace) > main > header > :not(button),
-  :global(.page-shell):has(.workspace) > main > header + :global(.md\:block),
+  :global(.page-shell):has(.workspace) > main > header > div > :not(:first-child),
+  :global(.page-shell):has(.workspace) > main > header > div > :first-child > :not(button),
+  :global(.page-shell):has(.workspace) > main > header + div,
   :global(.page-shell):has(.workspace) > aside:global(.sticky) {
     display: none;
   }
 
-  :global(.page-shell):has(.workspace) > main > header > button,
+  :global(.page-shell):has(.workspace) > main > header > div,
+  :global(.page-shell):has(.workspace) > main > header > div > :first-child {
+    height: 48px;
+    padding: 0;
+  }
+
+  :global(.page-shell):has(.workspace) > main > header > div > :first-child > button,
   :global(.page-shell):has(.workspace) > aside:global(.fixed) {
     display: flex;
   }
@@ -69,14 +76,6 @@
   .workspace [data-gis-toolbar] {
     height: 52px;
     padding: 3px 4px 3px 48px;
-  }
-
-  .workspace [data-gis-toolbar] > h2 {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
   }
 
   .workspace [data-gis-toolbar] > div {

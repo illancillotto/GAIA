@@ -231,15 +231,6 @@ function changeRequestPayloadLabel(
   return `${labels[changeRequest.change_type]}\n${prettyJson(changeRequest.payload)}`;
 }
 
-function layerActionLabels(layer: GisCatalogLayer): string[] {
-  const labels: string[] = [];
-  if (layer.can_view) labels.push("consultazione");
-  if (layer.can_annotate) labels.push("note");
-  if (layer.can_edit) labels.push("richieste di modifica");
-  if (layer.can_approve) labels.push("approvazione");
-  return labels.length > 0 ? labels : ["nessuna azione disponibile"];
-}
-
 const healthStatusLabels: Record<GisCatalogHealthStatus, string> = {
   ok: "OK",
   warning: "Warning",
@@ -668,14 +659,6 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
     void loadChangeRequests(layer, changeRequestFilters);
   }
 
-  const fallbackWorkspaces = new Set<string>();
-  let fallbackInactiveCount = 0;
-  let fallbackOfficialPostgisCount = 0;
-  for (const layer of catalogLayers) {
-    fallbackWorkspaces.add(layer.workspace);
-    if (!layer.is_active) fallbackInactiveCount += 1;
-    if (layer.official_source === "postgis") fallbackOfficialPostgisCount += 1;
-  }
   const layers = catalogLayers.filter((layer) =>
     layerMatchesCatalogFilters(layer, filters),
   );
@@ -697,14 +680,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
     <div className="space-y-6">
       <QgisOpenCard token={token} />
 
-      <CatalogHeader
-        facts={[
-          [String(dashboard?.total_layers ?? catalogLayers.length), "mappe disponibili"],
-          [String(dashboard?.workspace_count ?? fallbackWorkspaces.size), "gruppi"],
-          [String(dashboard?.official_source_counts.postgis ?? fallbackOfficialPostgisCount), "fonti ufficiali"],
-          [String(dashboard?.inactive_layers ?? fallbackInactiveCount), "non attive"],
-        ]}
-      />
+      <CatalogHeader />
 
       {actionNotice ? (
         <section
@@ -724,32 +700,14 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       ) : null}
 
       <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
-        <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#526a59]">
-              Cerca una mappa
-            </p>
-            <h3 className="mt-2 text-xl font-semibold text-gray-950">
-              Che cosa stai cercando?
-            </h3>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500">
-              Scrivi un nome o un argomento, per esempio particelle, condotte o
-              pratiche. Puoi anche scegliere direttamente un&apos;area qui
-              sotto.
-            </p>
-          </div>
-          <span className="rounded-full bg-[#f4f0d0] px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#59642f]">
-            Solo consultazione
-          </span>
-        </div>
         <CatalogSearchControls
           filters={filters}
           visibleLayerCount={layers.length}
           onFilterChange={setFilter}
         />
         <details className="mt-4 rounded-2xl border border-gray-100 bg-gray-50 p-4">
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-            Filtri avanzati per operatori GIS
+          <summary className="cursor-pointer text-sm font-semibold text-gray-600">
+            Altri filtri (solo CED)
           </summary>
           <p className="mt-2 text-sm text-gray-500">
             Usali solo se conosci la provenienza tecnica dei dati.
@@ -811,28 +769,16 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
               />
             </label>
           </div>
-        </details>
-        <div className="mt-4 flex flex-wrap gap-3">
           <button
-            className="btn-primary"
+            className="btn-primary mt-4"
             type="button"
             disabled={isLoading}
             onClick={() => void loadCatalog(filters)}
           >
-            {isLoading ? "Caricamento..." : "Applica filtri avanzati"}
+            {isLoading ? "Caricamento..." : "Applica filtri"}
           </button>
-          <button
-            className="btn-secondary"
-            type="button"
-            disabled={isLoading}
-            onClick={resetFilters}
-          >
-            Azzera tutto
-          </button>
-        </div>
+        </details>
       </section>
-
-      <CatalogGuide />
 
       {loadError ? (
         <article
@@ -846,19 +792,20 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
       {layers.length === 0 && !isLoading ? (
         <article className="rounded-[28px] border border-dashed border-[#b8cabb] bg-[#f7faf7] p-8 text-center">
           <p className="text-lg font-semibold text-gray-900">
-            Nessuna mappa trovata con questi filtri
+            Nessuna mappa trovata
           </p>
           <p className="mt-2 text-sm text-gray-500">
-            Prova ad azzerare ricerca e filtri. Se ti aspettavi di vedere una
-            mappa, chiedi a chi amministra il GIS di verificare i permessi del
-            tuo account.
+            Prova con un&apos;altra parola. Se la mappa non c&apos;è, chiedi al CED
+            di abilitarla.
           </p>
+          <button className="btn-secondary mt-4" type="button" onClick={resetFilters}>
+            Mostra tutte le mappe
+          </button>
         </article>
       ) : (
         <div className="grid gap-4">
           {layers.map((layer) => {
             const destination = catalogLayerDestination(layer);
-            const actionLabels = layerActionLabels(layer);
             const editingAnnotation = annotations.find(
               (item) => item.id === editingAnnotationId,
             );
@@ -872,32 +819,13 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
               >
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-semibold text-[#1D4E35]">
-                        Workspace: {layer.workspace}
-                      </span>
-                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">
-                        Stato: {layer.is_active ? "in uso" : "non attiva"}
-                      </span>
-                      <span className="rounded-full bg-[#eef3f9] px-3 py-1 text-xs font-semibold text-[#315d80]">
-                        Permesso effettivo: puoi{" "}
-                        {accessLevelDescriptions[layer.effective_access_level]}
-                      </span>
-                    </div>
-                    <h3 className="mt-3 text-xl font-semibold text-gray-950">
+                    <h3 className="text-lg font-semibold text-gray-950">
                       {layer.title}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500">
                       {formatValue(layer.description)}
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-gray-500">
-                      Curata dal modulo {layer.domain_module}. Fonte dei dati:{" "}
-                      {layer.official_source}.
-                    </p>
-                    <CatalogLayerSummary
-                      layer={layer}
-                      actionLabels={actionLabels}
-                    />
+                    <CatalogLayerSummary layer={layer} />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {destination ? (
@@ -917,7 +845,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                       >
                         {annotationsLayerId === layer.id
                           ? "Chiudi note"
-                          : "Apri note"}
+                          : "Note"}
                       </button>
                     ) : null}
                     {layer.can_view ? (
@@ -927,17 +855,33 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
                         onClick={() => toggleChangeRequestPanel(layer)}
                       >
                         {changeRequestsLayerId === layer.id
-                          ? "Chiudi modifiche"
-                          : "Proponi/vedi modifiche"}
+                          ? "Chiudi correzioni"
+                          : "Correzioni"}
                       </button>
                     ) : null}
                   </div>
                 </div>
 
-                <details className="mt-5 rounded-2xl border border-gray-100 bg-gray-50 p-4">
-                  <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
-                    Dettagli tecnici (per operatori GIS)
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs text-gray-500">
+                    Dettagli tecnici
                   </summary>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#EAF3E8] px-3 py-1 text-xs font-semibold text-[#1D4E35]">
+                      Workspace: {layer.workspace}
+                    </span>
+                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">
+                      Stato: {layer.is_active ? "in uso" : "non attiva"}
+                    </span>
+                    <span className="rounded-full bg-[#eef3f9] px-3 py-1 text-xs font-semibold text-[#315d80]">
+                      Permesso effettivo: puoi{" "}
+                      {accessLevelDescriptions[layer.effective_access_level]}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-gray-500">
+                    Curata dal modulo {layer.domain_module}. Fonte dei dati:{" "}
+                    {layer.official_source}.
+                  </p>
                   <p className="mt-3 font-mono text-xs text-gray-600">
                     {layer.name}
                   </p>
@@ -1402,8 +1346,12 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
         </div>
       ) : null}
 
+      <CatalogGuide />
+
       {dashboard ? (
-        <section className="rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
+        <details className="rounded-2xl border border-gray-200 bg-white p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-600">Stato tecnico del catalogo (solo CED)</summary>
+          <section className="mt-4 rounded-[28px] border border-[#d9dfd6] bg-white p-5 shadow-sm">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#526a59]">
@@ -1534,6 +1482,7 @@ function GisCatalogWorkspace({ token }: { token: string | null }) {
             </div>
           </div>
         </section>
+        </details>
       ) : null}
       {pendingConfirmation ? (
         <ConfirmationDialog
@@ -1585,8 +1534,8 @@ export default function GisCatalogPage() {
 
   return (
     <ProtectedPage
-      title="GIS Platform"
-      description="Tutte le mappe disponibili in GAIA: cosa contengono, chi le cura e cosa puoi farci."
+      title="Catalogo mappe"
+      description="Tutte le mappe che puoi guardare in GAIA."
       breadcrumb="GIS Platform / Catalogo"
       requiredModule="gis"
       hideContentHeader

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 
@@ -20,9 +20,6 @@ vi.mock("@/components/app/protected-page", () => ({
   ),
 }));
 vi.mock("@/lib/auth", () => ({ getStoredAccessToken: () => "token" }));
-vi.mock("@/app/gis/amministrazione/administration-workspace", () => ({
-  GisAdministrationWorkspace: ({ token }: { token: string }) => <div>Admin workspace {token}</div>,
-}));
 vi.mock("@/app/gis/amministrazione/people-maps", () => ({
   PeopleMaps: ({ token }: { token: string }) => <div>People maps {token}</div>,
 }));
@@ -40,8 +37,8 @@ describe("GIS section pages", () => {
     session.currentUser = { role: "admin" };
     render(<GisToolsPage />);
     expect(replaceMock).not.toHaveBeenCalled();
-    expect(screen.getByTestId("Strumenti GIS")).toHaveAttribute("data-roles", "admin,super_admin");
-    expect(screen.getByTestId("Strumenti GIS")).toHaveAttribute("data-module", "gis");
+    expect(screen.getByTestId("Strumenti tecnici")).toHaveAttribute("data-roles", "admin,super_admin");
+    expect(screen.getByTestId("Strumenti tecnici")).toHaveAttribute("data-module", "gis");
     expect(screen.getByText("Tools workspace token").parentElement).toHaveClass("gis-touch-targets");
   });
 
@@ -56,7 +53,7 @@ describe("GIS section pages", () => {
     replaceMock.mockReset();
     session.currentUser = null;
     render(<GisToolsPage />);
-    expect(screen.getByTestId("Strumenti GIS")).toBeInTheDocument();
+    expect(screen.getByTestId("Strumenti tecnici")).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -67,12 +64,4 @@ describe("GIS section pages", () => {
     expect(screen.getByText("People maps token").parentElement).toHaveClass("gis-touch-targets");
   });
 
-  test("keeps the technical tools closed until requested", () => {
-    render(<GisAdministrationPage />);
-    expect(screen.queryByText("Admin workspace token")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Strumenti tecnici (solo CED)" }));
-    expect(screen.getByText("Admin workspace token")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Nascondi gli strumenti tecnici" }));
-    expect(screen.queryByText("Admin workspace token")).not.toBeInTheDocument();
-  });
 });

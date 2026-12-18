@@ -656,7 +656,7 @@ Runtime cartografico frontend:
 - i contorni delle particelle sono attivi per default, mentre il riempimento
   resta disattivato ma attivabile dal controllo layer; la mappa si apre a zoom
   `14`, sopra la soglia minima MVT `13`;
-- il catalogo Territorio viene montato nella Console GIS, non sopra la mappa;
+- il catalogo Territorio viene montato nel pannello «Cosa vedere», non sopra la mappa;
   ricerca nel comprensorio, misure geodetiche e stampa condividono la toolbar
   superiore e restano raggiungibili anche su viewport mobile. Il pannello di
   ricerca si apre sul lato sinistro della mappa; le geometrie delle particelle
