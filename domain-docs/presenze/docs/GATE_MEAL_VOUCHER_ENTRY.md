@@ -34,6 +34,42 @@ timbrati. Vale per il normale 07:00–14:00 e per i turni di mattina come TELEC_
 GAIA: `morning_shift_voucher.py`. GATE: `presenze-morning-shift-voucher.ts`.
 I due calcoli vanno rilasciati insieme.
 
+### Turni di notte e pomeriggi degli avventizi — decisioni utente del 18/12/2026
+
+**Turni di notte.** Un turno a cavallo della mezzanotte (TELEC_3 22:00–06:00,
+ADD_10 e ADD_3 fino alle 00:00 o alle 02:00) è un turno solo e dà il buono nel
+giorno in cui inizia, come in INAZ. INAZ lascia aperta l'entrata della sera e
+mette l'uscita del mattino, senza entrata, all'inizio del giorno dopo (SMONTO
+dopo l'ultima notte). Per il buono:
+
+- l'entrata aperta della sera si chiude con l'uscita iniziale del giorno dopo;
+- un'uscita iniziale che chiude l'entrata del giorno prima resta a quel giorno;
+- il giorno che ha solo quell'uscita (SMONTO) non ha turno né buono;
+- restano i 420 minuti, la trasferta e i buoni manuali.
+
+Prima, una giornata «U 06:00 E 22:00» valeva 06:00–22:00 (16 ore) e la prima
+notte, con la sola entrata, restava senza buono. GAIA manda a GATE con la
+giornata `shift_overnight_exit_time` (uscita del mattino dopo, `HH:MM` o
+`null`) e `shift_previous_night_exit` (il giorno apre con l'uscita della notte
+prima). Un'uscita registrata in INAZ come entrata non chiude il turno: la
+timbratura va corretta in INAZ.
+
+**Pomeriggi degli avventizi.** Un avventizio su un codice orario di turno
+INAZ (ADD, IRR, TELEC) che entra dalle 11:00 ha il buono con 420 minuti
+timbrati anche senza assegnazione da turnista, anche se la persona è stata
+tolta esplicitamente dai turnisti. Le 2 ore extra continuano a dare il buono
+ordinario.
+
+**Adduttori in fascia centrale.** Con entrata dalle 09:00 hanno il buono con
+420 minuti (regola già in vigore). Con orario centrale ed entrata prima delle
+09:00 vale la regola della mattina.
+
+GAIA: `overnight_shift.py`, `afternoon_shift_voucher.py`,
+`shift_voucher_payload.py`. GATE: `presenze-overnight-shift.ts`,
+`presenze-afternoon-shift-voucher.ts`, `presenze-afternoon-meal-voucher.ts`.
+I turni di notte in GATE dipendono dai due campi di GAIA: rilasciare prima
+GAIA e ripubblicare i mesi da agosto.
+
 ### Superfici allineate
 
 API dettaglio/matrice, XLSM e snapshot GATE usano la stessa funzione GAIA e
