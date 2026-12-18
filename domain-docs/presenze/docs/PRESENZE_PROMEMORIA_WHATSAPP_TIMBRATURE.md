@@ -5,6 +5,21 @@ Il motore vive in GAIA perché lavora sui dati Presenze live, sull'anagrafica di
 (collegamenti utente, profilo operatore, telefono) e sullo scheduler di piattaforma. GATE non
 ha logica WhatsApp.
 
+## Chi puo inviare (dal 2026-12-18)
+
+Il 17/12/2026 alle 13:55 tutti gli invii sono stati fermati svuotando il provider. Il
+18/12/2026 si e deciso che gli avvisi WhatsApp li manda **solo HR** (ruolo `hr_manager`),
+**solo dalla console GATE**:
+
+| Origine | Regola |
+|---|---|
+| Promemoria automatici (scheduler) | Spenti finche `PRESENZE_WHATSAPP_AUTOMATIC_ENABLED` non e `true` nell'ambiente del platform-scheduler (default `false`) |
+| Invio manuale da Giornaliere GAIA | Disattivato per tutti: la route risponde `403` "Invio WhatsApp da GAIA disattivato" |
+| Richiesta da GATE (`send_whatsapp_anomaly`) | Solo se l'autore ha ruolo `hr_manager`; capi operai, capisettore e amministratori ricevono `GAIA_WHATSAPP_HR_ONLY`, non ritentabile |
+| Prova avvisi da GATE (`send_notice_test`) | Invariata: HR e super admin, solo verso il numero scritto da chi prova |
+
+Le regole valgono a provider attivo (`waha`); con provider vuoto non parte nulla.
+
 ## Canale
 
 **Gateway non ufficiale self-hosted WAHA** (WhatsApp HTTP API), container `gaia-waha` collegato
@@ -255,8 +270,9 @@ configurazione super_admin, con sessione WAHA collegata.
 
 ### Invio richiesto dalla console GATE (dal 2026-12-10)
 
-Dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
-responsabili possono chiedere l'invio dello stesso avviso manuale. GATE accoda
+Dal 2026-12-18 la richiesta e accettata solo da HR (vedi "Chi puo inviare").
+In origine, dal dettaglio anomalia o giornaliera della console GATE, HR, capi operai e
+responsabili potevano chiedere l'invio dello stesso avviso manuale. GATE accoda
 la pending action `send_whatsapp_anomaly` (payload `record_id`, `reason`,
 `gaia_user_id` dell'autore); il poller degli avvisi di GAIA
 (`app/scripts/gate_notice_polling.py`, ogni 30 secondi, thread separato da

@@ -1,8 +1,9 @@
 """WhatsApp anomaly notice requested from the GATE console.
 
-Decided on 10/12/2026. HR, team supervisors and area managers can ask GAIA,
-from the GATE anomaly detail, to send the collaborator the manual WhatsApp
-notice already available in GAIA. GATE queues ``send_whatsapp_anomaly``; this
+Decided on 10/12/2026, restricted on 18/12/2026: only HR (role
+``hr_manager``) can ask GAIA, from the GATE anomaly detail, to send the
+collaborator the manual WhatsApp notice; requests from team supervisors, area
+managers and administrators fail with ``GAIA_WHATSAPP_HR_ONLY``. GATE queues ``send_whatsapp_anomaly``; this
 poller sends it through ``send_manual`` with the same checks as the GAIA UI:
 - the author must see the day in GAIA, as for the other GATE commands;
 - busy lock, pause between messages and time window keep the command queued;
@@ -37,6 +38,7 @@ from app.modules.presenze.services.whatsapp_manual_send import (
 ACTION_TYPE = "send_whatsapp_anomaly"
 CONTACT_CODES = {"operator_profile_missing", "phone_missing", "phone_invalid"}
 PHONE = re.compile(r"^\+?[1-9]\d{7,14}$")
+HR_ONLY = "Gli avvisi WhatsApp li invia solo HR: chiedi all'ufficio personale"
 UNCERTAIN = "Invio interrotto: verificare lo storico WhatsApp in GAIA prima di riprovare"
 
 
@@ -51,6 +53,8 @@ def run_whatsapp_command(db: Session, action: dict[str, Any]) -> tuple[str, dict
         if receipt.acknowledgement:
             return "ack", receipt.acknowledgement
         return "fail", _failure("GAIA_WHATSAPP_OUTCOME_UNCERTAIN", UNCERTAIN, False)
+    if not _requested_by_hr(db, action):
+        return "fail", _failure("GAIA_WHATSAPP_HR_ONLY", HR_ONLY, False)
     try:
         record_id, request, actor_id = _send_request(db, action)
         receipt = GateMobileActionReceipt(
@@ -92,6 +96,16 @@ def _send_request(db: Session, action: dict[str, Any]) -> tuple[uuid.UUID, Manua
     preview = manual_preview(db, record.id)
     request = ManualSendRequest(fingerprint=preview["fingerprint"], reason=reason)
     return record.id, request, actor.id
+
+
+def _requested_by_hr(db: Session, action: dict[str, Any]) -> bool:
+    from app.services.gate_mobile_sync import _pending_action_user
+
+    try:
+        actor = _pending_action_user(db, action.get("payload_json") or {})
+    except (ValueError, KeyError, TypeError):
+        return False
+    return actor.role == "hr_manager"
 
 
 def _save_phone(db: Session, collaborator_id: uuid.UUID, phone: str) -> None:

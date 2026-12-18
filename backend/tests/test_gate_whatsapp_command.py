@@ -27,6 +27,7 @@ REASON = "doppia timbratura alle 14:00: fai il cambio verso dell'uscita."
 @pytest.fixture
 def sample(db, monkeypatch):
     user = _user(db)
+    user.role = "hr_manager"
     collaborator = _collaborator(db, user.id)
     db.add(OperatorProfile(user_id=user.id, phone="+393331234567", is_active=True))
     record = PresenzeDailyRecord(
@@ -139,11 +140,27 @@ def test_phone_entered_in_gate_is_saved_before_sending(db, sample):
 
 def test_author_must_see_the_day(db, sample):
     record, _ = sample
-    outsider = _user(db, "capo")
-    outsider.role = "viewer"
+    outsider = _user(db, "hr2")
+    outsider.role = "hr_manager"
+    outsider.module_presenze = False
     db.commit()
     kind, body = command.run_whatsapp_command(db, action(record, outsider))
-    assert kind == "fail" and "not found" in body["message"]
+    assert kind == "fail" and "non abilitato" in body["message"]
+
+
+@pytest.mark.parametrize("role", ["admin", "super_admin", "operator", "viewer", None])
+def test_only_hr_can_send(db, sample, role):
+    record, user = sample
+    if role is None:
+        item = action(record, user, gaia_user_id="999999")
+    else:
+        item = action(record, _user(db, f"u-{role}"))
+        db.get(type(user), int(item["payload_json"]["gaia_user_id"])).role = role
+        db.commit()
+    kind, body = command.run_whatsapp_command(db, item)
+    assert (kind, body["error_code"], body["retryable"]) == ("fail", "GAIA_WHATSAPP_HR_ONLY", False)
+    assert db.scalar(select(PresenzeWhatsAppMessage)) is None
+    assert db.get(GateMobileActionReceipt, item["id"]) is None
 
 
 def test_interrupted_send_is_never_repeated(db, sample):

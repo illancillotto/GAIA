@@ -28,7 +28,7 @@ from app.modules.presenze.services.whatsapp_config import (
     update_whatsapp_config,
 )
 from app.modules.presenze.services.whatsapp_manual_preview import manual_preview
-from app.modules.presenze.services.whatsapp_manual_send import ManualSendRequest, send_manual
+from app.modules.presenze.services.whatsapp_manual_send import ManualSendRequest
 from app.modules.presenze.services.whatsapp_session import WahaSessionError, WahaSessionManager
 from app.modules.presenze.whatsapp_admin_schemas import (
     WhatsAppConfigResponse,
@@ -46,6 +46,7 @@ from app.modules.presenze.whatsapp_admin_schemas import (
 )
 
 router = APIRouter(prefix="/presenze/whatsapp")
+MANUAL_SEND_DISABLED = "Invio WhatsApp da GAIA disattivato: gli avvisi li invia HR da GATE"
 
 
 @router.get("/daily/{record_id}/preview")
@@ -66,7 +67,8 @@ def send_manual_whatsapp(
     current_user: Annotated[ApplicationUser, RequirePresenzeAdmin],
     _: Annotated[ApplicationUser, RequirePresenzeModule],
 ) -> dict[str, str]:
-    return send_manual(db, record_id, payload, current_user.id)
+    # Deciso il 18/12/2026: gli avvisi WhatsApp li manda solo HR, dalla console GATE.
+    raise HTTPException(403, MANUAL_SEND_DISABLED)
 
 
 def _session_manager(db: Session) -> WahaSessionManager:

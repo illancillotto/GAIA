@@ -186,8 +186,19 @@ def test_punch_reminder_wrapper_runs_job_only_with_a_sender(
         def close(self) -> None:
             events.append("closed")
 
-    config = SimpleNamespace(provider="", reminder_cron="30 9 * * 1-5")
+    config = SimpleNamespace(provider="dry_run", reminder_cron="30 9 * * 1-5")
     monkeypatch.setattr(presenze_scheduler, "load_whatsapp_config", lambda db: config)
+    monkeypatch.setattr(presenze_scheduler, "_reminder_is_due", lambda config: True)
+    monkeypatch.setattr(presenze_scheduler, "build_whatsapp_sender", lambda config: "sender")
+    monkeypatch.setattr(
+        presenze_scheduler,
+        "run_punch_reminder_job",
+        lambda *args: events.append("automatic sent while disabled"),
+    )
+    assert presenze_scheduler.settings.presenze_whatsapp_automatic_enabled is False
+    presenze_scheduler._run_punch_reminder_wrapper(FakeDb)
+    monkeypatch.setattr(presenze_scheduler.settings, "presenze_whatsapp_automatic_enabled", True)
+    config.provider = ""
     presenze_scheduler._run_punch_reminder_wrapper(FakeDb)
     config.provider = "dry_run"
     monkeypatch.setattr(presenze_scheduler, "_reminder_is_due", lambda config: True)
@@ -203,7 +214,7 @@ def test_punch_reminder_wrapper_runs_job_only_with_a_sender(
         lambda db, sender, options, config: events.append(f"{sender}:{options}"),
     )
     presenze_scheduler._run_punch_reminder_wrapper(FakeDb)
-    assert events == ["closed", "closed", "sender:options", "closed"]
+    assert events == ["closed", "closed", "closed", "sender:options", "closed"]
 
 
 def test_run_job_wrapper_tolerates_db_without_close(monkeypatch: pytest.MonkeyPatch) -> None:

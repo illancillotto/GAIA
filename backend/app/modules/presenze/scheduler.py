@@ -31,11 +31,17 @@ def _run_job_wrapper(get_db: Callable[[], Any]) -> None:
 
 
 def _run_punch_reminder_wrapper(get_db: Callable[[], Any]) -> None:
-    _run_with_db(get_db, _run_punch_reminder_job, "Presenze WhatsApp punch reminder job failed")
+    _run_with_db(get_db, _run_automatic_reminders, "Presenze WhatsApp punch reminder job failed")
 
 
 def _run_session_watch_wrapper(get_db: Callable[[], Any]) -> None:
     _run_with_db(get_db, check_whatsapp_session, "Presenze WhatsApp session watch failed")
+
+
+def _run_automatic_reminders(db: Any) -> None:
+    """Deciso il 18/12/2026: senza interruttore acceso i promemoria automatici non partono."""
+    if settings.presenze_whatsapp_automatic_enabled:
+        _run_punch_reminder_job(db)
 
 
 def _run_punch_reminder_job(db: Any) -> None:

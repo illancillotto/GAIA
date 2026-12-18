@@ -26,6 +26,12 @@ class PresenzeWhatsAppSettings(CapacitasAutoSyncSettings):
         default="",
         alias="PRESENZE_WHATSAPP_WAHA_HMAC_KEY",
     )
+    # Deciso il 18/12/2026: i promemoria automatici restano spenti finche non
+    # vengono riattivati esplicitamente; gli avvisi li manda HR da GATE.
+    presenze_whatsapp_automatic_enabled: bool = Field(
+        default=False,
+        alias="PRESENZE_WHATSAPP_AUTOMATIC_ENABLED",
+    )
     presenze_whatsapp_reminder_cron: str = Field(
         default="30 9 * * 1-5",
         alias="PRESENZE_WHATSAPP_REMINDER_CRON",
