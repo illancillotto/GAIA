@@ -68,8 +68,11 @@ senza collegamenti attivi.
 
 - Database: 7 tabelle `posta_*`, migration `20261217_1500`.
 - File: `POSTA_ARCHIVE_PATH` (`/data/posta`, volume `posta-data`), compressi.
-  **Non sono compresi nel dump PostgreSQL**: la cartella va aggiunta alla copia
-  serale sul NAS prima di considerare il modulo una copia di sicurezza.
+  Non sono compresi nel dump PostgreSQL: li copia ogni sera alle 19:00
+  `scripts/move-gaia-backups-to-nas.sh` in `backup/posta` sul NAS QTS, un tar
+  con i soli file nuovi. Ripristino: dump PostgreSQL, poi tutti i `posta-*.tar`
+  estratti in `/data/posta`. I messaggi eliminati per sempre da GAIA restano nei
+  tar gia scritti.
 - La copia si ferma se restano meno di `POSTA_MIN_FREE_GB` (20) liberi.
 - Password delle caselle cifrate con `CREDENTIAL_MASTER_KEY`, mai restituite.
 
