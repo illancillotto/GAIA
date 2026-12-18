@@ -15,18 +15,7 @@ def ensure_bootstrap_admin(db: Session) -> tuple[ApplicationUser, bool]:
     user.password_hash = hash_password(settings.bootstrap_admin_password)
     user.role = ApplicationUserRole.SUPER_ADMIN.value
     user.is_active = True
-    user.module_accessi = True
-    user.module_rete = True
-    user.module_inventario = True
-    user.module_dotazioni = True
-    user.module_gis = True
-    user.module_catasto = True
-    user.module_utenze = True
-    user.module_operazioni = True
-    user.module_riordino = True
-    user.module_ruolo = True
-    user.module_presenze = True
-    user.module_organigramma = True
+    user.enable_all_modules()
     db.add(user)
     db.commit()
     db.refresh(user)

@@ -7,6 +7,7 @@ import {
   CpuIcon,
   HardDriveIcon,
   LayersIcon,
+  MailIcon,
   MapIcon,
   NetworkIcon,
   PackageIcon,
@@ -25,7 +26,7 @@ import { getNasNavigationSections, networkNavigationSections } from "./informati
 import { getVisibleSections } from "./navigation-access";
 import { operazioniNavigationSections } from "./operazioni-navigation";
 import {
-  dotazioniNavigationSections, gaiaNavigationSections, inventoryNavigationSections, meNavigationSections,
+  dotazioniNavigationSections, gaiaNavigationSections, inventoryNavigationSections, meNavigationSections, postaNavigationSections,
   organigrammaNavigationSections, utenzeNavigationSections,
 } from "./persone-navigation";
 import { presenzeNavigationSections } from "./presenze-navigation";
@@ -50,6 +51,7 @@ export type CurrentModuleKey =
   | "operazioni"
   | "riordino"
   | "ruolo"
+  | "posta"
   | "presenze"
   | "organigramma"
   | "wiki";
@@ -110,6 +112,7 @@ const currentModuleLabels: Record<CurrentModuleKey, string> = {
   operazioni: "Operazioni",
   riordino: "Riordino",
   ruolo: "Ruolo",
+  posta: "Posta",
   presenze: "Presenze",
   organigramma: "Organigramma",
   wiki: "Wiki",
@@ -186,6 +189,12 @@ const platformModules: PlatformModule[] = [
     isVisible: (currentUser) => hasUserModuleAccess(currentUser, "ruolo"),
   },
   {
+    href: "/posta",
+    label: "Posta",
+    icon: MailIcon,
+    isVisible: (currentUser) => hasUserModuleAccess(currentUser, "posta"),
+  },
+  {
     href: "/presenze",
     label: "Presenze",
     icon: ClockIcon,
@@ -209,7 +218,7 @@ export function getCurrentModuleKey(pathname: string): CurrentModuleKey {
     ["/elaborazioni", "elaborazioni"], ["/gis", "gis"], ["/catasto", "catasto"],
     ["/utenze", "utenze"], ["/anagrafica", "utenze"], ["/network", "network"],
     ["/inventory", "inventory"], ["/dotazioni", "dotazioni"], ["/operazioni", "operazioni"],
-    ["/riordino", "riordino"], ["/ruolo", "ruolo"], ["/presenze", "presenze"],
+    ["/riordino", "riordino"], ["/ruolo", "ruolo"], ["/posta", "posta"], ["/presenze", "presenze"],
     ["/organigramma", "organigramma"], ["/wiki", "wiki"],
   ];
   return routes.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? "nas_control";
@@ -284,6 +293,7 @@ const moduleSections: Record<Exclude<CurrentModuleKey, "nas_control">, Navigatio
   riordino: riordinoNavigationSections,
   utenze: utenzeNavigationSections,
   ruolo: ruoloNavigationSections,
+  posta: postaNavigationSections,
   presenze: presenzeNavigationSections,
   operazioni: operazioniNavigationSections,
   dotazioni: dotazioniNavigationSections,

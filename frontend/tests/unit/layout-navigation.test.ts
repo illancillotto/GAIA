@@ -51,6 +51,14 @@ describe("layout navigation helpers", () => {
     expect(getModuleSections({ currentModuleKey: "dotazioni" })[0].items[0].href).toBe("/dotazioni");
     expect(getModuleSections({ currentModuleKey: "unknown" as "inventory" })[0].items[0].href).toBe("/inventory");
   });
+  test("shows Posta only when enabled, and its mailboxes only to super admins", () => {
+    expect(getVisiblePlatformModules(buildUser({ enabled_modules: ["posta"] })).map((module) => module.label)).toContain("Posta");
+    expect(getVisiblePlatformModules(buildUser()).map((module) => module.label)).not.toContain("Posta");
+    const links = (currentUserRole: string) => getModuleSections({ currentModuleKey: "posta", currentUserRole })[0].items.map((entry) => entry.href);
+    expect(links("viewer")).toEqual(["/posta"]);
+    expect(links("super_admin")).toEqual(["/posta", "/posta/caselle"]);
+  });
+
   test("maps every supported route to the expected current module key", () => {
     const cases = [
       ["/gaia/users", "gaia"],
@@ -69,6 +77,7 @@ describe("layout navigation helpers", () => {
       ["/operazioni", "operazioni"],
       ["/riordino", "riordino"],
       ["/ruolo", "ruolo"],
+      ["/posta/caselle", "posta"],
       ["/presenze", "presenze"],
       ["/organigramma", "organigramma"],
       ["/wiki", "wiki"],
@@ -95,6 +104,7 @@ describe("layout navigation helpers", () => {
       ["operazioni", "Operazioni"],
       ["riordino", "Riordino"],
       ["ruolo", "Ruolo"],
+      ["posta", "Posta"],
       ["presenze", "Presenze"],
       ["organigramma", "Organigramma"],
       ["wiki", "Wiki"],

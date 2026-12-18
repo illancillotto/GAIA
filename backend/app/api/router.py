@@ -19,6 +19,7 @@ from app.modules.operazioni.routes.operator_invitations import (
     public_router as operator_invitations_public_router,
 )
 from app.modules.organigramma.router import router as organigramma_router
+from app.modules.posta.router import router as posta_router
 from app.modules.presenze.gate_router import router as gate_presenze_router
 from app.modules.presenze.router import router as presenze_router
 from app.modules.presenze.team_organization_router import (
@@ -45,6 +46,7 @@ api_router.include_router(elaborazioni_router)
 api_router.include_router(gis_router)
 api_router.include_router(inventory_router)
 api_router.include_router(dotazioni_router)
+api_router.include_router(posta_router)
 api_router.include_router(presenze_router)
 api_router.include_router(presenze_team_organization_router)
 api_router.include_router(gate_presenze_router)

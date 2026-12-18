@@ -65,7 +65,7 @@ def create_user(username: str = "root", role: str = "super_admin") -> Applicatio
 
 
 def super_admin_modules() -> list[str]:
-    return ["accessi", "rete", "inventario", "gis", "catasto", "utenze", "operazioni", "riordino", "ruolo", "presenze", "organigramma", "dotazioni"]
+    return ["accessi", "rete", "inventario", "gis", "catasto", "utenze", "operazioni", "riordino", "ruolo", "presenze", "organigramma", "dotazioni", "posta"]
 
 
 def test_ced_user_management_api_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:

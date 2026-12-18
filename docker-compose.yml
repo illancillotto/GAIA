@@ -137,6 +137,7 @@ services:
       WIKI_AGENT_MODEL: ${WIKI_AGENT_MODEL:-}
     volumes:
       - catasto-data:/data/catasto
+      - posta-data:/data/posta
       - anagrafica-data:/data/anagrafica
       - ./runtime-data:/runtime-data
       - ./secrets/pdnd:/app/secrets/pdnd:ro
@@ -212,6 +213,34 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  posta-worker:
+    image: ${COMPOSE_PROJECT_NAME:-gaia}-backend:latest
+    container_name: gaia-posta-worker
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    cpus: ${POSTA_WORKER_CPU_LIMIT:-1.0}
+    mem_limit: ${POSTA_WORKER_MEMORY_LIMIT:-1500m}
+    pids_limit: ${POSTA_WORKER_PIDS_LIMIT:-64}
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    env_file:
+      - .env
+    entrypoint: []
+    command: python -m app.modules.posta.worker
+    volumes:
+      - posta-data:/data/posta
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker_health", "check", "--service", "posta-worker", "--max-age-seconds", "600"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   gate-mobile-sync:
     image: ${COMPOSE_PROJECT_NAME:-gaia}-backend:latest
@@ -924,5 +953,6 @@ volumes:
     name: ${POSTGRES_VOLUME_NAME:-gaia_postgres_data}
   catasto-data:
   anagrafica-data:
+  posta-data:
   qgis-project:
   waha-sessions:

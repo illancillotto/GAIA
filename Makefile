@@ -438,6 +438,18 @@ graphify-communications-trial-query:
 	@if [ -z "$(Q)" ]; then echo "Uso: make graphify-communications-trial-query Q='domanda'"; exit 1; fi
 	cd deploy/communications/trial && $(GRAPHIFY_ENV) graphify query "$(Q)"
 
+.PHONY: graphify-posta-code graphify-posta-docs graphify-posta-query
+
+graphify-posta-code:
+	cd backend/app/modules/posta && $(GRAPHIFY_ENV) graphify update . $(GRAPHIFY_CODE_FLAGS)
+
+graphify-posta-docs:
+	cd domain-docs/posta && $(GRAPHIFY_ENV) GRAPHIFY_OPENAI_MODEL=$(GRAPHIFY_DOC_MODEL) timeout --foreground 420s graphify extract . --max-concurrency 1 --api-timeout 180
+
+graphify-posta-query:
+	@if [ -z "$(Q)" ]; then echo "Uso: make graphify-posta-query Q=\"domanda\""; exit 1; fi
+	cd backend/app/modules/posta && $(GRAPHIFY_ENV) graphify query "$(Q)"
+
 .PHONY: graphify-dotazioni-code graphify-dotazioni-docs graphify-dotazioni-query
 
 graphify-dotazioni-code:

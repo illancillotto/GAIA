@@ -50,6 +50,11 @@ temporanea degli operatori, con storico e audit. Pagina `/dotazioni`, API
 `/api/dotazioni`; Inventory mantiene i flussi di magazzino esistenti.
 Contratto e limiti: `domain-docs/dotazioni/docs/README.md`.
 
+### GAIA Posta
+Copia in sola lettura delle caselle PEC ed email, con ricerca nel testo e negli
+allegati, ricevute, esportazione e cestino di 30 giorni. Pagina `/posta`.
+Contratto e limiti: `domain-docs/posta/docs/README.md`.
+
 ### GAIA Accessi — NAS Audit
 Audit completo degli accessi al NAS Synology: utenti, gruppi, cartelle condivise,
 permessi effettivi e workflow di review per i responsabili di settore.
@@ -353,6 +358,7 @@ La struttura logica canonica del codice backend e invece:
 - `backend/app/modules/utenze`
 - `backend/app/modules/inventory`
 - `backend/app/modules/dotazioni`
+- `backend/app/modules/posta`
 - `backend/app/modules/network`
 - `backend/app/modules/catasto`
 - `backend/app/modules/elaborazioni`

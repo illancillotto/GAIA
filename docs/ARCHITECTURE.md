@@ -70,6 +70,11 @@ questa slice non dichiara concluso il refactoring. 41 test NavItem/AppShell,
 full-file100% su quattro metriche e 10080 rendering differenziali identici;
 ratchet merge-base, ESLint e typecheck PASS, baseline/config/scope invariati.
 
+Il dominio Posta vive in `backend/app/modules/posta/` e sotto `/posta`: copia in
+sola lettura delle caselle PEC/email (worker `posta-worker`, originali nel volume
+`posta-data`, indice in PostgreSQL). E distinto da `communications`, che invia e
+riceve le PEC dei tributi. Contratto: `domain-docs/posta/docs/README.md`.
+
 Il dominio Dotazioni vive in `backend/app/modules/dotazioni/` e nel frontend
 unico sotto `/dotazioni`. Gestisce beni operativi, assegnazione a `OrgUnit`,
 custodia su `ApplicationUser` e audit transazionale. Inventory mantiene i

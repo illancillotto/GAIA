@@ -66,6 +66,16 @@ export const dotazioniNavigationSections: NavigationSection[] = [
   { label: "Dotazioni", items: [{ href: "/dotazioni", icon: PackageIcon, label: "Beni e custodie", match: "prefix" }] },
 ];
 
+export const postaNavigationSections: NavigationSection[] = [
+  {
+    label: "Posta",
+    items: [
+      { href: "/posta", icon: SearchIcon, label: "Cerca nella posta" },
+      { href: "/posta/caselle", icon: LockIcon, label: "Caselle e accessi", roles: ["super_admin"] },
+    ],
+  },
+];
+
 export const inventoryNavigationSections: NavigationSection[] = [
   { label: "Inventario", items: [{ href: "/inventory", icon: SearchIcon, label: "Dashboard" }] },
 ];

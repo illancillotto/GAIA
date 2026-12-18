@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.datetime_compat import UTC
 from app.core.security import hash_password
-from app.models.application_user import ApplicationUser
+from app.models.application_user import MODULE_FIELDS, ApplicationUser
 from app.schemas.users import ApplicationUserCreate, ApplicationUserUpdate
 
 
@@ -70,18 +70,7 @@ def create_application_user(db: Session, payload: ApplicationUserCreate) -> Appl
         password_hash=hash_password(password),
         role=payload.role,
         is_active=payload.is_active if payload.password else False,
-        module_accessi=payload.module_accessi,
-        module_rete=payload.module_rete,
-        module_inventario=payload.module_inventario,
-        module_dotazioni=payload.module_dotazioni,
-        module_gis=payload.module_gis,
-        module_catasto=payload.module_catasto,
-        module_utenze=payload.module_utenze,
-        module_operazioni=payload.module_operazioni,
-        module_riordino=payload.module_riordino,
-        module_ruolo=payload.module_ruolo,
-        module_presenze=payload.module_presenze,
-        module_organigramma=payload.module_organigramma,
+        **payload.model_dump(include=MODULE_FIELDS),
     )
     db.add(user)
     db.commit()

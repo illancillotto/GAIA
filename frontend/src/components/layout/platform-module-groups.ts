@@ -11,7 +11,7 @@ export type PlatformModuleGroup = {
 
 const GROUPS: { key: string; label: string; hrefs: string[] }[] = [
   { key: "territorio", label: "Territorio", hrefs: ["/gis/catalogo", "/catasto", "/riordino"] },
-  { key: "contribuenza", label: "Contribuenza", hrefs: ["/utenze", "/ruolo"] },
+  { key: "contribuenza", label: "Contribuenza", hrefs: ["/utenze", "/ruolo", "/posta"] },
   { key: "persone", label: "Persone e mezzi", hrefs: ["/presenze", "/operazioni", "/dotazioni"] },
   { key: "informatica", label: "Informatica", hrefs: ["/nas-control", "/network", "/inventory", "/elaborazioni"] },
   { key: "wiki", label: "Wiki", hrefs: ["/wiki"] },
@@ -23,6 +23,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/riordino": "Pratiche di riordino fondiario",
   "/utenze": "Soggetti, documenti e avvisi",
   "/ruolo": "Avvisi, tributi e solleciti",
+  "/posta": "Copia di PEC ed email, ricerca e allegati",
   "/presenze": "Timbrature, anomalie e straordinari",
   "/operazioni": "Mezzi, carburante e attività sul campo",
   "/dotazioni": "Beni e custodie",

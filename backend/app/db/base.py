@@ -66,6 +66,7 @@ from app.modules.organigramma.models import (
 )
 from app.modules.inventory.models import WarehouseRequest
 from app.modules.dotazioni.models import DotazioneAsset, DotazioneCustody, DotazioneEvent
+from app.modules.posta.models import PostaMailbox, PostaMessage
 from app.modules.elaborazioni.telemetry_models import SisterPortalEvent
 from app.modules.presenze.inaz_hr_models import InazHrCredential
 from app.modules.presenze.previous_employment_models import PresenzePreviousEmployment
