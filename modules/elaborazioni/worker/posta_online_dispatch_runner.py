@@ -23,7 +23,11 @@ from app.modules.ruolo.services.poste_dispatch_address import (
     search_term,
     suggestion_label,
 )
-from app.modules.ruolo.services.poste_dispatch_state import DRAFT_STATUSES, DispatchConflict
+from app.modules.ruolo.services.poste_dispatch_state import (
+    DRAFT_STATUSES,
+    LETTERA_ONLINE,
+    DispatchConflict,
+)
 from app.services.elaborazioni_posta_online import (
     mark_credential_error,
     mark_credential_used,
@@ -153,6 +157,22 @@ async def run_drafts(run: DispatchRun) -> None:
     run.write(work.apply_drafts_snapshot, run.lot_id, rows=await run.portal.list_drafts())
 
 
+async def _record_shipment(run: DispatchRun, item: work.WorkItem, shipment_id: str) -> None:
+    """Registered mail is imported from its detail page; a letter has only its archive row."""
+    if item.product == LETTERA_ONLINE:
+        row = run.portal.archived[shipment_id]
+        run.write(
+            work.record_letter_sent,
+            item.id,
+            id_invio=shipment_id,
+            archived_at=row.archived_at,
+            price=row.price,
+        )
+        return
+    detail_html = await run.portal.client.fetch_detail_html(shipment_id)
+    run.write(record_sent, item.id, id_invio=shipment_id, detail_html=detail_html)
+
+
 async def _settle_missing(run: DispatchRun, missing: list[UUID]) -> None:
     """Items gone from the drafts were sent by the operator, deleted or expired."""
     if not missing:
@@ -161,8 +181,7 @@ async def _settle_missing(run: DispatchRun, missing: list[UUID]) -> None:
     for item in [item for item in run.items(tuple(DRAFT_STATUSES)) if item.id in missing]:
         shipment_ids = index.get(item.shipment_name, [])
         if len(shipment_ids) == 1:
-            detail_html = await run.portal.client.fetch_detail_html(shipment_ids[0])
-            run.write(record_sent, item.id, id_invio=shipment_ids[0], detail_html=detail_html)
+            await _record_shipment(run, item, shipment_ids[0])
             run.count("sent")
         elif shipment_ids:
             run.write(

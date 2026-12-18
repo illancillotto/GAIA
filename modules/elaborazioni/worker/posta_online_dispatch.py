@@ -10,15 +10,24 @@ import hashlib
 import logging
 import re
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
 from app.modules.ruolo.services.poste_dispatch_address import search_term
+from app.modules.ruolo.services.poste_dispatch_state import LETTERA_ONLINE, RACCOMANDATA_AR
 from app.modules.ruolo.services.poste_dispatch_work import DraftRow, WorkItem
 from posta_online_client import POSTA_ONLINE_ARCHIVE_URL, PostaOnlineBrowserClient
-from posta_online_dispatch_portal import allows_request, parse_archive_rows, parse_draft_rows
+from posta_online_dispatch_portal import (
+    ArchiveRow,
+    allows_request,
+    parse_archive_rows,
+    parse_draft_rows,
+    shipments_by_id,
+    shipments_by_name,
+)
 from posta_online_listing_recovery import load_listing
 
 logger = logging.getLogger(__name__)
@@ -27,6 +36,11 @@ POSTA_ONLINE_SEND_HOME_URL = "https://corrispondenza.poste.it/col/home.do"
 POSTA_ONLINE_DRAFTS_URL = "https://corrispondenza.poste.it/col/incorso.do"
 POSTA_ONLINE_AUTOCOMPLETE_URL = "https://corrispondenza.poste.it/col/autocomplete.do"
 AR_PREFIX = "raccomandataar"
+# Lettera Online: panel, fields and the recipient counter (#posta4Summary) were checked on
+# the portal on 2026-12-18, stopping before CONTINUA. CONTINUA itself, the draft row and the
+# archive detail of this product have not been observed yet.
+LETTER_PREFIX = "posta4"
+PANEL_PREFIXES = {RACCOMANDATA_AR: AR_PREFIX, LETTERA_ONLINE: LETTER_PREFIX}
 MAX_LIST_PAGES = 100
 
 # Inspect the actual multipart inputs, not just the visible document name. Poste
@@ -55,7 +69,20 @@ class DraftSubmitUncertain(RuntimeError):
     """CONTINUA was pressed: only the drafts list or the archive can tell what happened."""
 
 
+def panel_prefix(item: WorkItem) -> str:
+    """Prefix of the form fields of the product; an unknown one never reaches the form."""
+    prefix = PANEL_PREFIXES.get(item.product)
+    if prefix is None:
+        raise RuntimeError(f"Prodotto Poste {item.product!r} sconosciuto: bozza non creata")
+    return prefix
+
+
 class PostaOnlineDispatchPortal:
+    # Form panel of the shipment being filled, chosen by its product.
+    prefix = AR_PREFIX
+    # Archive rows by id, as read by the last archive_index.
+    archived: Mapping[str, ArchiveRow] = MappingProxyType({})
+
     def __init__(self, client: PostaOnlineBrowserClient) -> None:
         self.client = client
         self.phase = "login"
@@ -160,10 +187,8 @@ class PostaOnlineDispatchPortal:
     async def archive_index(self) -> tuple[dict[str, list[str]], bool]:
         """Shipment ids by name; complete is False when the archive was not read to the end."""
         rows, complete = await self._all_pages(POSTA_ONLINE_ARCHIVE_URL, parse_archive_rows)
-        index: dict[str, list[str]] = {}
-        for shipment_id, name in rows:
-            index.setdefault(name, []).append(shipment_id)
-        return index, complete
+        self.archived = shipments_by_id(rows)
+        return shipments_by_name(rows), complete
 
     async def delete_draft(self, draft_id: str | None) -> None:
         """Delete one draft by id with the row's own action, never through the shared selection."""
@@ -183,7 +208,7 @@ class PostaOnlineDispatchPortal:
     async def create_draft(
         self, item: WorkItem, artifact: bytes, before_submit: Callable[[], Awaitable[None]]
     ) -> None:
-        """Fill "Crea spedizione" for one AR recipient and press CONTINUA once."""
+        """Fill "Crea spedizione" for one recipient and press CONTINUA once."""
         with tempfile.TemporaryDirectory(prefix="gaia_poste_") as directory:
             try:
                 path = Path(directory) / f"{item.shipment_name.replace(' ', '_')}.pdf"
@@ -201,17 +226,27 @@ class PostaOnlineDispatchPortal:
                 raise DraftSubmitUncertain(str(exc)) from exc
 
     async def _fill_form(self, item: WorkItem, path: Path) -> None:
+        self.prefix = panel_prefix(item)
         await self._open_clean_form()
         await self.page.locator("input[name=nomeInvio]").fill(item.shipment_name)
         await self.page.locator("#file").set_input_files(str(path))
-        await self._open_ar_form()
+        await self._open_panel()
         await self._fill_recipient(item)
-        await self.page.locator(f"#{AR_PREFIX}_add_dest_button").click()
+        await self._add_recipient()
+        await self._verify_document(path)
+
+    async def _add_recipient(self) -> None:
+        await self.page.locator(f"#{self.prefix}_add_dest_button").click()
         await self.page.wait_for_timeout(4000)
-        badge = (await self.page.locator(f"#{AR_PREFIX}Summary").inner_text()).strip()
+        badge = (await self.page.locator(f"#{self.prefix}Summary").inner_text()).strip()
         if badge != "1" or await self.page.locator(".has-error").count():
             raise RuntimeError(f"Destinatari nel modulo Poste: {badge!r}, attesi 1 senza errori")
-        await self._verify_document(path)
+
+    async def _open_panel(self) -> None:
+        if self.prefix == LETTER_PREFIX:
+            await self._open_letter_form()
+        else:
+            await self._open_ar_form()
 
     async def _open_clean_form(self) -> None:
         await self._open(POSTA_ONLINE_SEND_HOME_URL)
@@ -258,10 +293,17 @@ class PostaOnlineDispatchPortal:
         if not await self.page.locator(f"#{AR_PREFIX}nome").is_visible():
             raise RuntimeError("Modulo Raccomandata A/R non attivato")
 
+    async def _open_letter_form(self) -> None:
+        """Colour, duplex and "Salva in rubrica" stay as the portal shows them: off."""
+        await self.page.locator(f"a[onclick*=\"registraForm('{LETTER_PREFIX}')\"]").click()
+        await self.page.wait_for_timeout(2000)
+        if not await self.page.locator(f"#{LETTER_PREFIX}nome").is_visible():
+            raise RuntimeError("Modulo Lettera Online non attivato")
+
     async def _fill_recipient(self, item: WorkItem) -> None:
         recipient = item.recipient
-        await self.page.locator(f"#{AR_PREFIX}nome").fill(recipient["name"])
-        await self.page.locator(f"#{AR_PREFIX}descrizione").fill(recipient["name_extra"])
+        await self.page.locator(f"#{self.prefix}nome").fill(recipient["name"])
+        await self.page.locator(f"#{self.prefix}descrizione").fill(recipient["name_extra"])
         address = item.poste_address or {}
         label = (
             address.get("label")
@@ -273,7 +315,7 @@ class PostaOnlineDispatchPortal:
             await self._fill_manual_address(recipient)
 
     async def _choose_suggestion(self, term: str, label: str) -> None:
-        field = self.page.locator(f"#{AR_PREFIX}indirizzoautocomplete")
+        field = self.page.locator(f"#{self.prefix}indirizzoautocomplete")
         await field.click()
         await field.fill("")
         await field.press_sequentially(re.sub(r"[^\w\s]", "", term), delay=120)
@@ -286,7 +328,7 @@ class PostaOnlineDispatchPortal:
         await self.page.wait_for_timeout(2500)
 
     async def _fill_manual_address(self, recipient: dict[str, str]) -> None:
-        city = self.page.locator(f"#{AR_PREFIX}localita")
+        city = self.page.locator(f"#{self.prefix}localita")
         await city.click()
         await city.fill("")
         await city.press_sequentially(recipient["city"], delay=100)
@@ -298,14 +340,14 @@ class PostaOnlineDispatchPortal:
             raise RuntimeError(f"Comune {label!r} non proposto univocamente da Poste")
         await options.nth(texts.index(label)).click()
         await self.page.wait_for_timeout(2500)
-        for selector in (f"#{AR_PREFIX}indirizzo", f"#{AR_PREFIX}indirizzoautocomplete"):
+        for selector in (f"#{self.prefix}indirizzo", f"#{self.prefix}indirizzoautocomplete"):
             field = self.page.locator(selector)
             if await field.is_visible():
                 await field.fill(recipient["address"])
                 break
         else:
             raise RuntimeError("Campo indirizzo manuale non trovato nel modulo Poste")
-        await self.page.locator(f"#{AR_PREFIX}cap").select_option(recipient["cap"])
-        province = await self.page.locator(f"#{AR_PREFIX}provincia").input_value()
+        await self.page.locator(f"#{self.prefix}cap").select_option(recipient["cap"])
+        province = await self.page.locator(f"#{self.prefix}provincia").input_value()
         if province != recipient["province"]:
             raise RuntimeError(f"Provincia Poste {province!r} diversa da quella dell'avviso")

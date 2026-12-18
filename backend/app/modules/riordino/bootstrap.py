@@ -13,6 +13,9 @@ from app.modules.riordino.routes.links import router as links_router
 from app.modules.riordino.routes.notifications import router as notifications_router
 from app.modules.riordino.routes.practices import router as practices_router
 from app.modules.riordino.routes.registered_mails import router as registered_mails_router
+from app.modules.riordino.routes.survey_documents import router as survey_documents_router
+from app.modules.riordino.routes.survey_poste import router as survey_poste_router
+from app.modules.riordino.routes.surveys import router as surveys_router
 from app.modules.riordino.routes.workflow import router as workflow_router
 
 router = APIRouter()
@@ -29,3 +32,5 @@ router.include_router(dashboard_router, tags=["Dashboard"])
 router.include_router(notifications_router, prefix="/notifications", tags=["Notifiche"])
 router.include_router(config_router, prefix="/config", tags=["Configurazione"])
 router.include_router(registered_mails_router, prefix="/registered-mails", tags=["Raccomandate"])
+for survey_router in (surveys_router, survey_documents_router, survey_poste_router):
+    router.include_router(survey_router, prefix="/surveys", tags=["Indagini"])

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import html
 import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from app.modules.ruolo.services.poste_dispatch_work import DraftRow
 
@@ -44,6 +47,7 @@ _TABLE_RE = re.compile(
 )
 _ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
 _CELL_RE = re.compile(r"<td\b[^>]*>(.*?)</td>", re.IGNORECASE | re.DOTALL)
+ROME = ZoneInfo("Europe/Rome")
 _PRICE_RE = re.compile(r"(\d+(?:\.\d{3})*,\d{2})")
 
 
@@ -115,8 +119,40 @@ def parse_draft_rows(page_html: str) -> list[DraftRow]:
     ]
 
 
-def parse_archive_rows(page_html: str) -> list[tuple[str, str]]:
+@dataclass(frozen=True)
+class ArchiveRow:
+    shipment_id: str
+    name: str
+    archived_at: datetime | None
+    price: Decimal | None
+
+
+def parse_archive_date(text: str) -> datetime | None:
+    """Poste shows the Italian wall clock."""
+    try:
+        local = datetime.strptime(text, "%d/%m/%Y %H:%M")
+    except ValueError:
+        return None
+    return local.replace(tzinfo=ROME).astimezone(UTC)
+
+
+def _archive_row(cells: list[str]) -> ArchiveRow | None:
+    if len(cells) < 4 or not cells[0].isdigit():
+        return None
+    return ArchiveRow(cells[0], cells[1], parse_archive_date(cells[2]), parse_price(cells[3]))
+
+
+def parse_archive_rows(page_html: str) -> list[ArchiveRow]:
     """Rows of the archive: id, shipment name, date, price, delete."""
-    return [
-        (cells[0], cells[1]) for cells in _rows(page_html) if len(cells) >= 4 and cells[0].isdigit()
-    ]
+    return [row for cells in _rows(page_html) if (row := _archive_row(cells)) is not None]
+
+
+def shipments_by_name(rows: list[ArchiveRow]) -> dict[str, list[str]]:
+    index: dict[str, list[str]] = {}
+    for row in rows:
+        index.setdefault(row.name, []).append(row.shipment_id)
+    return index
+
+
+def shipments_by_id(rows: list[ArchiveRow]) -> dict[str, ArchiveRow]:
+    return {row.shipment_id: row for row in rows}

@@ -19,6 +19,13 @@ from app.modules.riordino.models.practice import RiordinoPractice
 from app.modules.riordino.models.registered_mail_link import RiordinoRegisteredMailLink
 from app.modules.riordino.models.step import RiordinoStep
 from app.modules.riordino.models.step_template import RiordinoStepTemplate
+from app.modules.riordino.models.survey import (
+    RiordinoSurvey,
+    RiordinoSurveyContact,
+    RiordinoSurveyContactParcel,
+    RiordinoSurveyDeclaration,
+    RiordinoSurveyParcel,
+)
 from app.modules.riordino.models.task import RiordinoTask
 
 __all__ = [
@@ -41,5 +48,10 @@ __all__ = [
     "RiordinoRegisteredMailLink",
     "RiordinoStep",
     "RiordinoStepTemplate",
+    "RiordinoSurvey",
+    "RiordinoSurveyContact",
+    "RiordinoSurveyContactParcel",
+    "RiordinoSurveyDeclaration",
+    "RiordinoSurveyParcel",
     "RiordinoTask",
 ]

@@ -59,6 +59,8 @@ DEFAULT_SECTIONS = [
     ("riordino.export", "Export Riordino", "riordino", "reviewer"),
     ("riordino.raccomandate", "Raccomandate Riordino", "riordino", "viewer"),
     ("riordino.raccomandate.manage", "Raccomandate Riordino — Collegamento anagrafiche", "riordino", "reviewer"),
+    ("riordino.indagini", "Indagini Riordino", "riordino", "viewer"),
+    ("riordino.indagini.manage", "Indagini Riordino — Gestione e lettere", "riordino", "reviewer"),
     ("riordino.config", "Configurazione Riordino", "riordino", "admin"),
     ("ruolo.dashboard", "Ruolo — Dashboard", "ruolo", "viewer"),
     ("ruolo.avvisi", "Ruolo — Avvisi", "ruolo", "viewer"),

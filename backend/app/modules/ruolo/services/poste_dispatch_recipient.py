@@ -62,7 +62,10 @@ def scarichi_shipment_name(number: str) -> str:
 
 
 def item_shipment_name(item) -> str:
-    """The name an outbox item must have on Poste, by its source."""
+    """The name an outbox item must have on Poste, by its source.
+
+    A survey letter carries its whole reference ("RIORDINO <ref>") in ``notice_number``.
+    """
     if item.scarichi_notice_id is not None:
         return scarichi_shipment_name(item.notice_number)
     return shipment_name(item.notice_number, item.recipient)

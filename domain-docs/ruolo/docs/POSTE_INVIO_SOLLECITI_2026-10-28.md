@@ -17,6 +17,10 @@ Il contratto `notice_dispatch_contract.py`, pensato per un invio automatico,
 resta scollegato. Anche `require_poste_submission_adapter()` continua a
 rifiutare ogni invio.
 
+La stessa coda prepara dal 2026-12-18 anche le Lettere Online dell'indagine Riordino
+(`postal_options.product`), con lotti separati:
+`domain-docs/riordino/docs/INDAGINE_RIORDINO_2026-12-18.md`.
+
 ## Procedura operativa
 
 Dal 6 novembre la produzione include una vista iniziale per **anno → account

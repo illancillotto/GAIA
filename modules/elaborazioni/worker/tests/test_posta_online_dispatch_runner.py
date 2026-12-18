@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -12,6 +14,7 @@ import posta_online_sync
 from app.modules.ruolo.services import poste_dispatch_work as real_work
 from app.modules.ruolo.services.poste_dispatch_state import DispatchConflict
 from posta_online_dispatch import DraftNotSubmitted, DraftSubmitUncertain
+from posta_online_dispatch_portal import ArchiveRow
 
 ORISTANO = {
     "street": "VIA CAGLIARI",
@@ -268,6 +271,23 @@ def test_reconcile_records_sent_missing_and_ambiguous_shipments(work):
     assert ("record_missing", gone.id, {}) in fake.log
     assert any(entry[0] == "record_anomaly" and entry[1] == twice.id for entry in fake.log)
     assert dispatch_run.counters == {"sent": 1, "missing": 1}
+
+
+def test_a_sent_letter_is_recorded_from_its_archive_row_alone(work):
+    item = replace(_item("GAIA RIORDINO 1", "draft_priced"), product="lettera_online")
+    fake = work([item], missing=[item.id])
+    portal = Portal(drafts=[[]], archive={item.shipment_name: ["77"]})
+    sent_at = datetime(2026, 12, 18, 11, tzinfo=UTC)
+    portal.archived = {"77": ArchiveRow("77", item.shipment_name, sent_at, Decimal("1.50"))}
+    portal.client = None  # The detail page of a letter is never opened.
+    dispatch_run = _run(portal)
+    run(runner.run_reconcile(dispatch_run))
+    assert fake.log[-1] == (
+        "record_letter_sent",
+        item.id,
+        {"id_invio": "77", "archived_at": sent_at, "price": Decimal("1.50")},
+    )
+    assert dispatch_run.counters == {"sent": 1}
 
 
 def test_an_incomplete_archive_never_marks_a_draft_missing(work):

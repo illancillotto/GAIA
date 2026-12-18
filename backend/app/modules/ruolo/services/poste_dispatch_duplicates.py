@@ -64,12 +64,21 @@ def _account_coverage(usernames, lots, snapshots, now: datetime) -> list[dict]:
     return result
 
 
+def _source_ids(item) -> dict[str, str | None]:
+    """The document an item comes from: exactly one of the three is set."""
+    sources = {
+        "batch_item_id": item.batch_item_id,
+        "scarichi_notice_id": item.scarichi_notice_id,
+        "riordino_contact_id": item.riordino_contact_id,
+    }
+    return {name: str(value) if value else None for name, value in sources.items()}
+
+
 def _item_evidence(item, lot) -> dict:
     return {
         "item_id": str(item.id),
         "lot_id": str(item.lot_id),
-        "batch_item_id": str(item.batch_item_id) if item.batch_item_id else None,
-        "scarichi_notice_id": str(item.scarichi_notice_id) if item.scarichi_notice_id else None,
+        **_source_ids(item),
         "notice_number": item.notice_number,
         "poste_username": _account(lot.poste_username) or None,
         "credential_id": lot.credential_id,

@@ -20,8 +20,11 @@ from app.modules.ruolo.services.poste_dispatch_address import suggestion_label
 from app.modules.ruolo.services.poste_dispatch_duplicates import allow_upload
 from app.modules.ruolo.services.poste_dispatch_state import (
     DRAFT_STATUSES,
+    LETTERA_ONLINE,
+    RACCOMANDATA_AR,
     DispatchConflict,
     get_lot,
+    lot_product,
     record_event,
     release,
     transition,
@@ -40,6 +43,7 @@ class WorkItem:
     recipient: dict[str, str]
     poste_address: dict[str, Any] | None
     poste_draft_id: str | None
+    product: str = RACCOMANDATA_AR
 
 
 @dataclass(frozen=True)
@@ -53,24 +57,26 @@ class DraftRow:
     price: Decimal | None
 
 
+def _work_item(row: PosteDispatchItem, product: str) -> WorkItem:
+    return WorkItem(
+        row.id,
+        row.shipment_name,
+        row.status,
+        dict(row.recipient),
+        row.poste_address,
+        row.poste_draft_id,
+        product,
+    )
+
+
 def lot_items(db: Session, lot_id: UUID, statuses: tuple[str, ...]) -> list[WorkItem]:
-    get_lot(db, lot_id)
+    product = lot_product(get_lot(db, lot_id))
     rows = db.scalars(
         select(PosteDispatchItem)
         .where(PosteDispatchItem.lot_id == lot_id, PosteDispatchItem.status.in_(statuses))
         .order_by(PosteDispatchItem.created_at, PosteDispatchItem.shipment_name)
     )
-    return [
-        WorkItem(
-            row.id,
-            row.shipment_name,
-            row.status,
-            dict(row.recipient),
-            row.poste_address,
-            row.poste_draft_id,
-        )
-        for row in rows
-    ]
+    return [_work_item(row, product) for row in rows]
 
 
 def _item(db: Session, item_id: UUID) -> PosteDispatchItem:
@@ -209,6 +215,15 @@ def apply_drafts_snapshot(
     return missing
 
 
+def _mark_missing(db: Session, item: PosteDispatchItem, job_id: int) -> None:
+    """A letter has no tracking number to prove it left, so it is never uploaded again by
+    itself: "letter_missing" waits for the operator, and for the archive to catch up."""
+    letter = lot_product(get_lot(db, item.lot_id)) == LETTERA_ONLINE
+    status = "letter_missing" if letter else "draft_missing"
+    if item.status != status:
+        transition(db, item, status, status, job_id=job_id)
+
+
 def record_missing(db: Session, item_id: UUID, *, job_id: int) -> None:
     """Neither among the drafts nor in the archive: expired after 7 days or deleted on Poste."""
     item = _item(db, item_id)
@@ -217,7 +232,39 @@ def record_missing(db: Session, item_id: UUID, *, job_id: int) -> None:
         release(item)
         transition(db, item, "cancelled", "draft_gone_cancelled", job_id=job_id)
         return
-    transition(db, item, "draft_missing", "draft_missing", job_id=job_id)
+    _mark_missing(db, item, job_id)
+
+
+def record_letter_sent(
+    db: Session,
+    item_id: UUID,
+    *,
+    job_id: int,
+    id_invio: str,
+    archived_at: datetime | None,
+    price: Decimal | None,
+) -> None:
+    """A Lettera Online found in the archive by name: not registered mail, so no tracking,
+    no import among the raccomandate and no entry in the notice register."""
+    item = _item(db, item_id)
+    checked_job(db, item.lot_id, job_id)
+    item.sent_at = archived_at or datetime.now(UTC)
+    item.price_amount = item.price_amount if price is None else price
+    item.poste_draft_id, item.error_detail = id_invio, None
+    release(item, sent=True)
+    transition(
+        db,
+        item,
+        "sent",
+        "sent_by_operator",
+        job_id=job_id,
+        detail={
+            "poste_shipment_id": id_invio,
+            "sent_at": item.sent_at.isoformat(),
+            # Without a readable archive date, the time is only when GAIA saw the shipment.
+            "sent_at_source": "archivio" if archived_at else "osservazione",
+        },
+    )
 
 
 def record_deleted(db: Session, item_id: UUID, *, job_id: int) -> None:

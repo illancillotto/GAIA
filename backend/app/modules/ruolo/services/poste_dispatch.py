@@ -23,6 +23,7 @@ from app.modules.ruolo.services import poste_dispatch_accounts as accounts
 from app.modules.ruolo.services import poste_dispatch_recipient as recipients
 from app.modules.ruolo.services.notice_recipient_pending import source_poste_pending
 from app.modules.ruolo.services.poste_dispatch_state import (
+    RACCOMANDATA_AR,
     DispatchConflict,
     DispatchNotFound,
     attach_artifact,
@@ -44,7 +45,7 @@ JOB_MODES = {
     "delete": "poste_dispatch_delete",
 }
 # GAIA does not touch the colour, duplex or tax-code fields: the portal defaults apply.
-POSTAL_OPTIONS = {"product": "raccomandata_ar_online", "tax_code": False, "portal_defaults": True}
+POSTAL_OPTIONS = {"product": RACCOMANDATA_AR, "tax_code": False, "portal_defaults": True}
 _JOB_READY_STATUSES = {
     "addresses": {"address_pending"},
     "drafts": {"address_ok", "draft_error", "draft_missing"},
@@ -57,7 +58,7 @@ _EDITABLE_STATUSES = {
     "draft_error",
     "draft_missing",
 }
-_LOCAL_CANCEL_STATUSES = _EDITABLE_STATUSES
+_LOCAL_CANCEL_STATUSES = _EDITABLE_STATUSES | {"letter_missing"}
 _PORTAL_CANCEL_STATUSES = {"draft_created", "draft_priced", "draft_uncertain"}
 DocumentReader = Callable[[RuoloTributiReminderBatchItem], bytes]
 
