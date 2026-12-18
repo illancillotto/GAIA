@@ -77,20 +77,12 @@ export default function GaiaUsersPage() {
   return (
     <ProtectedPage
       title="Utenti GAIA"
-      description="Account, ruoli e moduli abilitati."
-      breadcrumb="Amministrazione"
-      hideContentHeader
+      description="Cerca un utente e aprilo per cambiare ruolo, moduli e accesso."
+      topbarActions={<button className="btn-primary" type="button" disabled={loading} onClick={openCreate}>Nuovo utente</button>}
       requiredModule={userManagementAccess(currentUser).requiredModule}
       requiredRoles={["admin", "super_admin", "ced"]}
     >
       {notice ? <NoticeToast notice={notice} onDismiss={dismiss} /> : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="page-heading">Utenti GAIA</h2>
-          <p className="mt-1 text-sm text-gray-500">Cerca un utente e aprilo per cambiare ruolo, moduli e accesso.</p>
-        </div>
-        <button className="btn-primary" type="button" disabled={loading} onClick={openCreate}>Nuovo utente</button>
-      </div>
       <UsersDirectory
         rows={rows}
         matches={matches}

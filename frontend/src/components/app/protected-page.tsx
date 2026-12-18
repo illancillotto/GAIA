@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PropsWithChildren, type ReactNode, useEffect, useState } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { PageHeader } from "@/components/layout/page-header";
 import { Topbar, type BreadcrumbItem } from "@/components/layout/topbar";
 import {
   getDashboardSummary,
@@ -133,12 +134,7 @@ export function ProtectedPage({
     : true;
   const isRoleAllowed = requiredRoles ? requiredRoles.includes(currentUser.role) : true;
   /* v8 ignore next -- visual-only header toggle in embedded mode */
-  const embeddedHeader = hideContentHeader ? null : (
-    <div className="mb-6">
-      <h2 className="page-heading">{title}</h2>
-      <p className="mt-1 text-sm text-gray-500">{description}</p>
-    </div>
-  );
+  const embeddedHeader = hideContentHeader ? null : <PageHeader title={title} description={description} actions={topbarActions} />;
   const embeddedMainClassName = embeddedCompact
     ? "min-h-screen bg-[#f7faf7] px-2 py-2 sm:px-5 sm:py-5"
     : "min-h-screen bg-[#f7faf7] px-5 py-5";
@@ -151,10 +147,7 @@ export function ProtectedPage({
       return (
         <main className={embeddedMainClassName}>
           <section className={embeddedSectionClassName}>
-            <div className="mb-6">
-              <h2 className="page-heading">{title}</h2>
-              <p className="mt-1 text-sm text-gray-500">{description}</p>
-            </div>
+            <PageHeader title={title} description={description} />
             <article className="rounded-xl border border-gray-100 bg-gray-50 p-4">
               <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
               <p className="mt-2 text-sm text-gray-600">
@@ -178,12 +171,9 @@ export function ProtectedPage({
         userBadge={summary.nas_users}
         grantedSectionKeys={grantedSectionKeys}
       >
-        <Topbar pageTitle={title} breadcrumb={breadcrumb} breadcrumbItems={breadcrumbItems} actions={topbarActions} />
+        <Topbar pageTitle={title} breadcrumbItems={breadcrumbItems} titleInPage />
         <section className="page-body">
-          <div className="mb-6">
-            <h2 className="page-heading">{title}</h2>
-            <p className="mt-1 text-sm text-gray-500">{description}</p>
-          </div>
+          <PageHeader title={title} description={description} />
           <article className="panel-card">
             <p className="text-sm font-medium text-red-700">Accesso non autorizzato</p>
             <p className="mt-2 text-sm text-gray-600">
@@ -218,14 +208,15 @@ export function ProtectedPage({
       userBadge={summary.nas_users}
       grantedSectionKeys={grantedSectionKeys}
     >
-      <Topbar pageTitle={title} breadcrumb={breadcrumb} breadcrumbItems={breadcrumbItems} actions={topbarActions} />
+      <Topbar
+        pageTitle={title}
+        breadcrumb={breadcrumb}
+        breadcrumbItems={breadcrumbItems}
+        actions={topbarActions}
+        titleInPage={!hideContentHeader}
+      />
       <section className="page-body">
-        {!hideContentHeader ? (
-          <div className="mb-6">
-            <h2 className="page-heading">{title}</h2>
-            <p className="mt-1 text-sm text-gray-500">{description}</p>
-          </div>
-        ) : null}
+        {!hideContentHeader ? <PageHeader title={title} description={description} actions={topbarActions} /> : null}
         <div className="page-stack">{children}</div>
       </section>
     </AppShell>

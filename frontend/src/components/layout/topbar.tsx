@@ -10,6 +10,8 @@ type TopbarProps = {
   breadcrumb?: string;
   breadcrumbItems?: BreadcrumbItem[];
   actions?: ReactNode;
+  /** La pagina mostra già titolo e azioni nella sua intestazione: qui resta solo il percorso, se c'è. */
+  titleInPage?: boolean;
 };
 
 export type BreadcrumbItem = { label: string; href?: string };
@@ -25,7 +27,23 @@ function TopbarPagePath({ pageTitle, breadcrumb, items = [] }: {
   return <><h1 className="min-w-0 shrink truncate text-sm font-medium text-gray-900">{pageTitle}</h1>{breadcrumb ? <span className="text-xs text-gray-600">/ {breadcrumb}</span> : null}</>;
 }
 
-export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions }: TopbarProps) {
+function TopbarPageRow({ pageTitle, breadcrumb, items, actions, titleInPage }: {
+  pageTitle: string;
+  breadcrumb?: string;
+  items?: BreadcrumbItem[];
+  actions?: ReactNode;
+  titleInPage: boolean;
+}) {
+  if (titleInPage && !items?.length) return null;
+  return (
+    <div className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 pt-3 md:px-7">
+      <TopbarPagePath breadcrumb={breadcrumb} items={items} pageTitle={pageTitle} />
+      {actions && !titleInPage ? <div className="ml-auto flex min-w-0 items-center justify-end gap-3">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions, titleInPage = false }: TopbarProps) {
   const { currentUser, grantedSectionKeys } = useAppShellContext();
   const search = currentUser ? (
     <OperationalSearchBox
@@ -42,10 +60,7 @@ export function Topbar({ pageTitle, breadcrumb, breadcrumbItems, actions }: Topb
       <header className="sticky top-0 z-20 border-b border-gray-100 bg-white">
         <ShellTopBar search={search} />
       </header>
-      <div className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 pt-3 md:px-7">
-        <TopbarPagePath breadcrumb={breadcrumb} items={breadcrumbItems} pageTitle={pageTitle} />
-        {actions ? <div className="ml-auto flex min-w-0 items-center justify-end gap-3">{actions}</div> : null}
-      </div>
+      <TopbarPageRow pageTitle={pageTitle} breadcrumb={breadcrumb} items={breadcrumbItems} actions={actions} titleInPage={titleInPage} />
     </>
   );
 }

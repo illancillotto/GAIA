@@ -359,3 +359,27 @@ Restituisci:
 - Se la pagina richiede un ruolo o un permesso di sezione, la voce dichiara gli stessi `roles` o
   `section`. `getVisibleSections` toglie le voci che l'utente non può aprire. È una scelta di
   presentazione: il controllo degli accessi resta nella pagina e nelle API.
+
+## Pagina tipo
+
+Ogni pagina segue lo stesso schema, dall'alto verso il basso:
+
+1. **Intestazione unica** (`PageHeader`, già usata da `ProtectedPage` e dalle pagine modulo di Rete,
+   Utenze e Operazioni): un titolo (`h1`), una frase che dice a cosa serve la pagina e al massimo
+   un'azione principale (`btn-primary`) più poche azioni secondarie. Le azioni passate in
+   `topbarActions`/`actions` compaiono qui. La barra in alto non ripete il titolo: mostra solo il
+   percorso quando la pagina passa `breadcrumbItems`. Con `hideContentHeader` la pagina disegna la
+   propria intestazione e la barra in alto continua a mostrare titolo e azioni.
+2. **Avvisi solo se servono**, per esempio «Sola consultazione» per chi non può salvare.
+3. **Ricerca e filtri insieme all'elenco**: un solo controllo per ciascun filtro (lo stato di
+   pagamento si sceglie in un posto solo).
+4. **L'elenco**, visibile senza scorrere su uno schermo da ufficio (1366×768).
+5. Riepiloghi lunghi, regole e configurazione **dopo** l'elenco.
+
+Da evitare: riquadri introduttivi (`ModuleWorkspaceHero`) che ripetono titolo e descrizione, file di
+indicatori prima dell'elenco (meglio una riga di riepilogo come `TributiSummaryLine`), pulsanti che
+duplicano una voce del menu.
+
+Pagine già allineate: Utenti GAIA; in Contribuenza Avvisi, Tributi, Rateizzazioni e Crea avviso. Le
+altre pagine con `ModuleWorkspaceHero` vanno riviste una alla volta: in alcune il riquadro contiene
+dati veri (per esempio il nome del contribuente nella scheda tributo) e non si può togliere in blocco.

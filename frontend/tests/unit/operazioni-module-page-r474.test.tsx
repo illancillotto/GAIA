@@ -159,12 +159,12 @@ describe("OperazioniModulePage", () => {
       grantedSectionKeys: ["operazioni.dashboard"],
     });
     expect(appShellSpy).toHaveBeenLastCalledWith({ currentUser: user, grantedSectionKeys: ["operazioni.dashboard"] });
-    expect(topbarSpy).toHaveBeenLastCalledWith({ pageTitle: "Operazioni", breadcrumb: "GAIA / Operazioni" });
+    expect(topbarSpy).toHaveBeenLastCalledWith({ pageTitle: "Operazioni", breadcrumb: undefined });
     expect(screen.getByRole("button", { name: "Azione" })).toBeInTheDocument();
     const body = container.querySelector("section.page-body");
     expect(body?.children).toHaveLength(2);
     expect(body?.children[0]).toHaveClass("mb-6");
-    expect(screen.getByRole("heading", { level: 2, name: "Operazioni" })).toHaveClass("page-heading");
+    expect(screen.getByRole("heading", { level: 1, name: "Operazioni" })).toHaveClass("page-heading");
     expect(screen.getByText("Descrizione modulo")).toHaveClass("mt-1", "text-sm", "text-gray-500");
     expect(body?.children[1]).toHaveClass("page-stack");
     expect(screen.getByText("contenuto operazioni").parentElement).toBe(body?.children[1]);
@@ -205,11 +205,11 @@ describe("OperazioniModulePage", () => {
 
     expect(childrenSpy).not.toHaveBeenCalled();
     expect(appShellSpy).toHaveBeenLastCalledWith({ currentUser: user, grantedSectionKeys: ["operazioni.dashboard"] });
-    expect(topbarSpy).toHaveBeenLastCalledWith({ pageTitle: "Operazioni", breadcrumb: "GAIA / Operazioni" });
+    expect(topbarSpy).toHaveBeenLastCalledWith({ pageTitle: "Operazioni", breadcrumb: undefined });
     const body = container.querySelector("section.page-body");
     expect(body?.children).toHaveLength(2);
     expect(body?.children[0]).toHaveClass("mb-6");
-    expect(screen.getByRole("heading", { level: 2, name: "Operazioni" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Operazioni" })).toBeInTheDocument();
     const article = body?.children[1];
     expect(article?.tagName).toBe("ARTICLE");
     expect(article).toHaveClass("panel-card");

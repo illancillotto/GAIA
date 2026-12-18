@@ -1,19 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-import {
-  ModuleWorkspaceHero,
-  ModuleWorkspaceKpiRow,
-  ModuleWorkspaceKpiTile,
-  ModuleWorkspaceNoticeCard,
-} from "@/components/layout/module-workspace-hero";
 import { AvvisoTotalCell } from "@/components/ruolo/avviso-payment-badge";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { EmptyState } from "@/components/ui/empty-state";
-import { DocumentIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
+import { DocumentIcon, SearchIcon } from "@/components/ui/icons";
 import { getStoredAccessToken } from "@/lib/auth";
 import { buildExportCsvUrl, listAvvisi } from "@/lib/ruolo-api";
 import {
@@ -21,10 +15,6 @@ import {
   buildRuoloAvvisoRegisteredMailLabel,
 } from "@/lib/ruolo-avvisi-notifications";
 import type { RuoloAvvisoListItemResponse } from "@/types/ruolo";
-
-function formatEuro(value: number): string {
-  return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(value);
-}
 
 const PAGE_SIZE = 25;
 
@@ -166,13 +156,6 @@ function RuoloAvvisiPageContent() {
     unlinked,
   });
 
-  const linkedCount = useMemo(() => avvisi.filter((item) => item.is_linked).length, [avvisi]);
-  const orphanCount = avvisi.length - linkedCount;
-  const pageTotal = useMemo(
-    () => avvisi.reduce((sum, item) => sum + (item.importo_totale_euro ?? 0), 0),
-    [avvisi],
-  );
-
   return (
     <RuoloModulePage
       title="Avvisi Ruolo"
@@ -223,65 +206,7 @@ function RuoloAvvisiPageContent() {
           </div>
         ) : null}
 
-        {!isFocusedMismatchView ? (
-        <ModuleWorkspaceHero
-          badge={
-            <>
-              <LockIcon className="h-3.5 w-3.5" />
-              Consultazione avvisi
-            </>
-          }
-          title="Ricerca, filtra e apri gli avvisi del ruolo consortile."
-          description="Ricerca rapida, indicatori di collegamento anagrafico e accesso al dettaglio avviso senza uscire dal cruscotto."
-          actions={
-            <>
-              <ModuleWorkspaceNoticeCard
-                title={loading ? "Caricamento dataset" : `${total} avvisi nel risultato`}
-                description={[
-                  query ? `Ricerca attiva su "${query}".` : null,
-                  anno ? `Anno ${anno}.` : null,
-                  comune ? `Comune ${comune}.` : null,
-                ].filter(Boolean).join(" ") || "Nessun filtro testuale attivo: stai consultando l'intero storico disponibile."}
-                tone={loading ? "warning" : "info"}
-              />
-              <ModuleWorkspaceNoticeCard
-                title={orphanCount > 0 ? "Orfani presenti nella pagina" : "Pagina allineata"}
-                description={
-                  orphanCount > 0
-                    ? `${orphanCount} avvisi della pagina corrente non risultano collegati a un soggetto GAIA.`
-                    : "Gli avvisi caricati nella pagina corrente risultano già collegati oppure non ci sono risultati."
-                }
-                tone={orphanCount > 0 ? "warning" : "success"}
-              />
-            </>
-          }
-        >
-          <ModuleWorkspaceKpiRow>
-            <ModuleWorkspaceKpiTile
-              label="Risultati totali"
-              value={total}
-              hint={`Pagina ${page}${totalPages > 0 ? ` di ${totalPages}` : ""}`}
-            />
-            <ModuleWorkspaceKpiTile
-              label="Collegati pagina"
-              value={linkedCount}
-              hint="Soggetti già mappati"
-              variant="emerald"
-            />
-            <ModuleWorkspaceKpiTile
-              label="Orfani pagina"
-              value={orphanCount}
-              hint="Da verificare in anagrafica"
-              variant={orphanCount > 0 ? "amber" : "default"}
-            />
-            <ModuleWorkspaceKpiTile
-              label="Totale pagina"
-              value={formatEuro(pageTotal)}
-              hint="Somma degli importi visibili"
-            />
-          </ModuleWorkspaceKpiRow>
-        </ModuleWorkspaceHero>
-        ) : (
+        {!isFocusedMismatchView ? null : (
           <section className="rounded-[28px] border border-[#d8dfd3] bg-white p-6 shadow-panel">
             <p className="section-title">Avvisi collegati allo scostamento</p>
             <p className="section-copy">

@@ -4,19 +4,14 @@ import { FormEvent, Suspense, useEffect, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import {
-  ModuleWorkspaceHero,
-  ModuleWorkspaceKpiRow,
-  ModuleWorkspaceKpiTile,
-  ModuleWorkspaceMiniStat,
-  ModuleWorkspaceNoticeCard,
-} from "@/components/layout/module-workspace-hero";
+import { ModuleWorkspaceMiniStat } from "@/components/layout/module-workspace-hero";
 import { RuoloModulePage } from "@/components/ruolo/module-page";
 import { EmptyState } from "@/components/ui/empty-state";
-import { DocumentIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
+import { DocumentIcon, SearchIcon } from "@/components/ui/icons";
 import { getStoredAccessToken } from "@/lib/auth";
 import { createCapacitasInCassSyncJob, getCurrentUser } from "@/lib/api";
 import { RuoloTributiFallback } from "./fallback";
+import { TributiSummaryLine } from "./summary-line";
 import { TributiListFilters, formatYearRange, managerYearStart } from "./list-filters";
 import {
   EMPTY_CALCULATION_POLICY_FORM,
@@ -1094,9 +1089,6 @@ function RuoloTributiPageContent() {
           <Link className="btn-secondary" href="/ruolo/tributi/import-pagamenti">
             Import pagamenti
           </Link>
-          <Link className="btn-secondary" href="/ruolo/tributi/solleciti">
-            Solleciti
-          </Link>
           <button type="button" className="btn-primary" onClick={openReminderWizard} title="Genera batch solleciti">
             Wizard solleciti
           </button>
@@ -1105,49 +1097,7 @@ function RuoloTributiPageContent() {
     >
       <>
         <div className="space-y-6">
-          <ModuleWorkspaceHero
-            badge={
-              <>
-                <LockIcon className="h-3.5 w-3.5" />
-                Sezione tributi
-              </>
-            }
-            title="Pagamenti, scoperti e solleciti partono dagli avvisi CNC."
-            description="La lista include anche posizioni di anni precedenti e avvisi non collegati all'anagrafica GAIA. Usa i filtri per isolare morosi, parziali, contestati e casi da verificare."
-            actions={
-              <>
-                <ModuleWorkspaceNoticeCard
-                  title={openOnly ? "Vista scoperti attiva" : "Storico completo"}
-                  description={openOnly ? "Mostra solo posizioni non completamente saldate." : "Include anche avvisi già pagati."}
-                  tone={openOnly ? "warning" : "info"}
-                />
-                <ModuleWorkspaceNoticeCard
-                  title="Wizard solleciti"
-                  description="Genera un batch per codice fiscale con PDF e partitario nella cartella NAS dell'utenza."
-                  tone="neutral"
-                />
-              </>
-            }
-          >
-            <ModuleWorkspaceKpiRow>
-              <ModuleWorkspaceKpiTile label="Da inviare" value={summary.to_send_count} hint="Avvisi aperti non ancora tracciati come inviati" variant={summary.to_send_count > 0 ? "amber" : "default"} />
-              <ModuleWorkspaceKpiTile label="Avvisi inviati" value={summary.sent_count} hint="Inviati rilevati da inCASS o da fonti archivio" variant="emerald" />
-              <ModuleWorkspaceKpiTile label="Via PEC" value={summary.pec_count} hint="Avvisi con spedizione PEC rilevata in inCASS" variant="emerald" />
-              <ModuleWorkspaceKpiTile label="Via raccomandata" value={summary.raccomandata_count} hint={summary.raccomandata_source_available ? "Avvisi tracciati da archivio raccomandate" : "In attesa del file Excel raccomandate"} />
-              <ModuleWorkspaceKpiTile
-                label="Totale avvisi"
-                value={formatEuro(summary.total_amount)}
-                hint={
-                  summary.summary_partial
-                    ? `${summary.total_count} avvisi su ${summary.summary_scanned_count} righe analizzate: KPI parziale per limite ${summary.summary_scan_limit}`
-                    : `${summary.total_count} avvisi nel perimetro corrente`
-                }
-                variant={summary.summary_partial ? "amber" : "default"}
-              />
-              <ModuleWorkspaceKpiTile label="Totale via PEC" value={formatEuro(summary.pec_amount)} hint={`${summary.pec_count} avvisi inviati via PEC`} variant="emerald" />
-              <ModuleWorkspaceKpiTile label="Totale via raccomandata" value={formatEuro(summary.raccomandata_amount)} hint={summary.raccomandata_source_available ? `${summary.raccomandata_count} avvisi inviati via raccomandata` : "Importi non disponibili finche manca l'Excel"} />
-            </ModuleWorkspaceKpiRow>
-          </ModuleWorkspaceHero>
+          <TributiSummaryLine summary={summary} />
 
           {!selectedId && operationError ? (
             <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{operationError}</div>
@@ -1156,12 +1106,14 @@ function RuoloTributiPageContent() {
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{operationMessage}</div>
           ) : null}
 
-          <section className="panel-card">
-            <div className="mb-4">
-              <p className="section-title">Filtri tributi</p>
-              <p className="section-copy">Cerca per nominativo, CF/P.IVA, codice CNC, codice utenza, comune o anno tributario.</p>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr),160px,160px]">
+
+          <section id="tributi-elenco" className="scroll-mt-6 rounded-[28px] border border-[#d8dfd3] bg-white shadow-panel">
+            <div className="border-b border-[#edf1eb] px-6 py-5">
+              <p className="inline-flex items-center gap-2 rounded-full bg-[#e8f2ec] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#1D4E35]">
+                <DocumentIcon className="h-3.5 w-3.5" />
+                Elenco tributi
+              </p>
+            <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.4fr),180px]">
               <label className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
                 <SearchIcon className="h-5 w-5 text-gray-400" />
                 <input
@@ -1179,18 +1131,6 @@ function RuoloTributiPageContent() {
                 onChange={(event) => setFilterComune(event.target.value)}
                 className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none"
               />
-              <select
-                value={filterPaymentStatus}
-                onChange={(event) => setFilterPaymentStatus(event.target.value)}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none"
-              >
-                <option value="">Tutti gli stati</option>
-                {Object.entries(PAYMENT_STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <select
@@ -1214,54 +1154,6 @@ function RuoloTributiPageContent() {
               </button>
               <span className="text-xs text-gray-500">Ricerca automatica da 3 caratteri; anno solo a 4 cifre.</span>
             </div>
-          </section>
-
-          <div className="grid gap-4 xl:grid-cols-2 xl:items-stretch">
-            <YearManagersPanel
-              managers={yearManagers}
-              loading={yearManagersLoading}
-              error={yearManagerError}
-              message={yearManagerMessage}
-              editingId={editingYearManagerId}
-              form={yearManagerForm}
-              modalOpen={yearManagersModalOpen}
-              canManage={canManageRules}
-              onFormChange={setYearManagerForm}
-              onSubmit={submitYearManager}
-              onEdit={editYearManager}
-              onDelete={removeYearManager}
-              onCancel={resetYearManagerForm}
-              onOpen={() => setYearManagersModalOpen(true)}
-              onClose={() => setYearManagersModalOpen(false)}
-            />
-
-            <CalculationPoliciesPanel
-              policies={calculationPolicies}
-              loading={calculationPoliciesLoading}
-              error={calculationPolicyError}
-              message={calculationPolicyMessage}
-              editingId={editingCalculationPolicyId}
-              form={calculationPolicyForm}
-              modalOpen={calculationPoliciesModalOpen}
-              canManage={canManageRules}
-              onFormChange={setCalculationPolicyForm}
-              onSubmit={submitCalculationPolicy}
-              onEdit={editCalculationPolicy}
-              onDelete={removeCalculationPolicy}
-              onCancel={resetCalculationPolicyForm}
-              onFetchEuribor={fetchEuriborForCalculationPolicy}
-              onOpen={() => setCalculationPoliciesModalOpen(true)}
-              onClose={() => setCalculationPoliciesModalOpen(false)}
-            />
-          </div>
-
-          <section id="tributi-elenco" className="scroll-mt-6 rounded-[28px] border border-[#d8dfd3] bg-white shadow-panel">
-            <div className="border-b border-[#edf1eb] px-6 py-5">
-              <p className="inline-flex items-center gap-2 rounded-full bg-[#e8f2ec] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#1D4E35]">
-                <DocumentIcon className="h-3.5 w-3.5" />
-                Elenco tributi
-              </p>
-              <p className="mt-3 text-lg font-semibold text-gray-900">Avvisi e saldo pagamento.</p>
               <TributiListFilters
                 anno={filterAnno}
                 openOnly={filterOpenOnly}
@@ -1379,6 +1271,44 @@ function RuoloTributiPageContent() {
             </div>
           </section>
 
+          <div className="grid gap-4 xl:grid-cols-2 xl:items-stretch">
+            <YearManagersPanel
+              managers={yearManagers}
+              loading={yearManagersLoading}
+              error={yearManagerError}
+              message={yearManagerMessage}
+              editingId={editingYearManagerId}
+              form={yearManagerForm}
+              modalOpen={yearManagersModalOpen}
+              canManage={canManageRules}
+              onFormChange={setYearManagerForm}
+              onSubmit={submitYearManager}
+              onEdit={editYearManager}
+              onDelete={removeYearManager}
+              onCancel={resetYearManagerForm}
+              onOpen={() => setYearManagersModalOpen(true)}
+              onClose={() => setYearManagersModalOpen(false)}
+            />
+
+            <CalculationPoliciesPanel
+              policies={calculationPolicies}
+              loading={calculationPoliciesLoading}
+              error={calculationPolicyError}
+              message={calculationPolicyMessage}
+              editingId={editingCalculationPolicyId}
+              form={calculationPolicyForm}
+              modalOpen={calculationPoliciesModalOpen}
+              canManage={canManageRules}
+              onFormChange={setCalculationPolicyForm}
+              onSubmit={submitCalculationPolicy}
+              onEdit={editCalculationPolicy}
+              onDelete={removeCalculationPolicy}
+              onCancel={resetCalculationPolicyForm}
+              onFetchEuribor={fetchEuriborForCalculationPolicy}
+              onOpen={() => setCalculationPoliciesModalOpen(true)}
+              onClose={() => setCalculationPoliciesModalOpen(false)}
+            />
+          </div>
         </div>
 
         {selectedId ? (

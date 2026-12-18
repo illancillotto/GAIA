@@ -142,10 +142,11 @@ describe("AnagraficaModulePage characterization (R476)", () => {
     expect(mockGetMyPermissions).toHaveBeenCalledWith("tok", { timeoutMs: 8_000 });
     const shell = screen.getByTestId("app-shell");
     expect(shell).toHaveAttribute("data-granted", "a,b");
-    expect(screen.getByTestId("topbar")).toHaveTextContent("AnagraficaUtenze / AnagraficaAzione");
-    expect(screen.getByRole("heading", { level: 2, name: "Anagrafica" })).toHaveClass("page-heading");
+    expect(screen.getByTestId("topbar")).toHaveTextContent(/^Anagrafica$/);
+    expect(screen.getByRole("heading", { level: 1, name: "Anagrafica" })).toHaveClass("page-heading");
+    expect(screen.getByRole("button", { name: "Azione" }).closest("header")).not.toBeNull();
     expect(screen.getByText("contenuto tok a|b").parentElement).toHaveClass("page-stack");
-    expect(shell.querySelector("section.page-body > div.mb-6 + div.page-stack")).not.toBeNull();
+    expect(shell.querySelector("section.page-body > header.mb-6 + div.page-stack")).not.toBeNull();
     expect(screen.queryByText("Accesso non autorizzato")).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -170,8 +171,8 @@ describe("AnagraficaModulePage characterization (R476)", () => {
     expect(await screen.findByText("Accesso non autorizzato")).toBeInTheDocument();
     expect(screen.getByText("Il tuo account non ha il modulo GAIA Utenze abilitato.")).toBeInTheDocument();
     const shell = screen.getByTestId("app-shell");
-    expect(shell.querySelector("section.page-body > div.mb-6 + article.panel-card")).not.toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: "Anagrafica" })).toBeInTheDocument();
+    expect(shell.querySelector("section.page-body > header.mb-6 + article.panel-card")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Anagrafica" })).toBeInTheDocument();
     expect(screen.getByTestId("topbar")).toHaveTextContent("Anagrafica");
     expect(childrenSpy).not.toHaveBeenCalled();
   });

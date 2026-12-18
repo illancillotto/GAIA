@@ -873,8 +873,7 @@ describe("Ruolo pages", () => {
       });
     });
 
-    expect(screen.getByText(/Anno 2025\./)).toBeInTheDocument();
-    expect(screen.getByText(/Comune Oristano\./)).toBeInTheDocument();
+    expect(screen.queryByText(/avvisi nel risultato/)).not.toBeInTheDocument();
   });
 
   test("ruolo avvisi renders notification badges without codice utenza in rows", async () => {
@@ -1062,7 +1061,6 @@ describe("Ruolo pages", () => {
     const listRender = render(<RuoloAvvisiPage />);
 
     expect(await screen.findByText("ROSSI MARIO")).toBeInTheDocument();
-    expect(screen.getByText(/Ricerca attiva su "Rossi"/)).toBeInTheDocument();
     expect(screen.getByText(/Digitale\/PEC · Consegna · accettata/)).toBeInTheDocument();
     expect(screen.getByText(/consegnata data manuale/)).toBeInTheDocument();
     expect(screen.getByText(/rossi@example.pec.it/)).toBeInTheDocument();
