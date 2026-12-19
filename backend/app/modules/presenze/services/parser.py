@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any
@@ -79,7 +82,49 @@ def _detail_dict_items(daily_row: dict[str, Any], key: str) -> list[dict[str, An
     return [item for item in (daily_row.get(key) or []) if isinstance(item, dict)]
 
 
+# Per-batch memo of extract_detail_payload, keyed by the identity of the raw payload.
+# Each entry keeps the raw dict alive, so an id cannot be reused while the batch runs.
+_DETAIL_PAYLOAD_CACHE: ContextVar[dict[int, tuple[dict[str, Any], dict[str, Any]]] | None] = ContextVar(
+    "presenze_detail_payload_cache", default=None
+)
+
+
+@contextmanager
+def detail_payload_cache() -> Iterator[None]:
+    """Parse each raw payload once inside a read-only batch; raw dicts must not change meanwhile."""
+    if _DETAIL_PAYLOAD_CACHE.get() is not None:
+        yield
+        return
+    token = _DETAIL_PAYLOAD_CACHE.set({})
+    try:
+        yield
+    finally:
+        _DETAIL_PAYLOAD_CACHE.reset(token)
+
+
 def extract_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
+    cache = _DETAIL_PAYLOAD_CACHE.get()
+    return _build_detail_payload(daily_row) if cache is None else _cached_detail_payload(cache, daily_row)
+
+
+def _cached_detail_payload(
+    cache: dict[int, tuple[dict[str, Any], dict[str, Any]]], daily_row: dict[str, Any]
+) -> dict[str, Any]:
+    key = id(daily_row)
+    _, detail = cache.get(key) or cache.setdefault(key, (daily_row, _build_detail_payload(daily_row)))
+    # Callers may edit the result (e.g. filter "anomalies"): hand out a fresh container each time.
+    return {name: _copy_detail_value(value) for name, value in detail.items()}
+
+
+def _copy_detail_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, list):
+        return [dict(item) for item in value]
+    return value
+
+
+def _build_detail_payload(daily_row: dict[str, Any]) -> dict[str, Any]:
     return {
         "title": normalize_portal_text(daily_row.get("detail_title")),
         "status": normalize_portal_text(daily_row.get("detail_status")),
