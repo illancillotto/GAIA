@@ -30,6 +30,8 @@ export interface VerificaFiltri {
   anno: number;
   stato: VerificaStatoKey | "";
   assegnataria_id: string;
+  /** Solo particelle che ne hanno assorbite altre e iscritte a ruolo solo in parte. */
+  accorpamenti: boolean;
 }
 
 export interface VerificaRiferimento {
@@ -52,6 +54,8 @@ export interface VerificaRiga {
   assegnataria: string | null;
   aggiornata_il: string | null;
   version: number;
+  /** Presente solo con il filtro degli accorpamenti. */
+  accorpamento: { assorbite: number; superficie_mancante_mq: number } | null;
 }
 
 export interface VerificaElenco {
@@ -139,6 +143,30 @@ export interface VerificaRigaRuolo {
   saldo_avviso: number | null;
 }
 
+/** «visura»: soppressione provata; «probabile»: la mostrano solo le mappe. */
+export type VerificaCertezza = "visura" | "probabile";
+
+export interface VerificaParticellaCollegata {
+  particella_id: string;
+  riferimento: VerificaRiferimento;
+  certezza: VerificaCertezza;
+  soppressa_dal: string | null;
+  documento_id: string | null;
+  /** Parte della vecchia particella finita nell'altra: 1 quando è intera. */
+  quota: number;
+  superficie_mq: number;
+  superficie_ruolo_mq: number | null;
+}
+
+export interface VerificaAccorpamentoData {
+  superficie_attuale_mq: number;
+  superficie_ruolo_mq: number | null;
+  totale_ruolo_mq: number;
+  superficie_mancante_mq: number;
+  da_controllare: boolean;
+  assorbite: VerificaParticellaCollegata[];
+}
+
 export interface VerificaDettaglio {
   particella_id: string;
   riferimento: VerificaRiferimento;
@@ -158,6 +186,8 @@ export interface VerificaDettaglio {
   pratiche: Array<{ id: string; stato: string; version: number; collegata: boolean }>;
   pratiche_apribili: Array<{ indice_id: string; etichetta: string }>;
   geometria: GeoJSON.Geometry | null;
+  accorpamento: VerificaAccorpamentoData | null;
+  confluita_in: VerificaParticellaCollegata | null;
   verifica: VerificaStato | null;
   eventi: VerificaEvento[];
 }

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 
 import type { VerificaElenco, VerificaFiltri, VerificaOperatore, VerificaRiepilogo, VerificaStatoKey } from "@/types/verifiche";
 
-import { STATI, STATO_STYLES, formatRiferimento, type StatoColors } from "./verifica-config";
+import { STATI, STATO_STYLES, formatMq, formatRiferimento, type StatoColors } from "./verifica-config";
 
 const ANNI = Array.from({ length: 15 }, (_, index) => 2025 - index);
 const fieldClass = "mt-0.5 w-full rounded-md border border-slate-300 px-2 py-1 text-sm";
@@ -43,6 +43,10 @@ export function VerificaFiltriForm({ filtri, operatori, onApply }: FiltriProps) 
           <option value="">Tutti</option>
           {operatori.map((item) => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}
         </select>
+      </label>
+      <label className="col-span-2 flex items-center gap-2">
+        <input type="checkbox" checked={bozza.accorpamenti} onChange={(event) => set({ accorpamenti: event.target.checked })} />
+        Accorpamenti da controllare
       </label>
       <button type="submit" className="btn-primary col-span-2 mt-1 text-sm">Cerca</button>
     </form>
@@ -130,6 +134,7 @@ export function VerificaElencoParticelle({ elenco, page, onPage, onOpen }: Elenc
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-slate-900">{formatRiferimento(riga.riferimento)}</span>
                   <span className="block truncate text-[11px] text-slate-500">{`${style.label}${riga.assegnataria ? ` · ${riga.assegnataria}` : ""}`}</span>
+                  {riga.accorpamento ? <span className="block truncate text-[11px] font-semibold text-amber-800">{`Assorbite: ${riga.accorpamento.assorbite} · a ruolo mancano ${formatMq(riga.accorpamento.superficie_mancante_mq)}`}</span> : null}
                 </span>
               </button>
             </li>

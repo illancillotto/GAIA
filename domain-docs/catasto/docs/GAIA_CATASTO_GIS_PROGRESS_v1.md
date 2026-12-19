@@ -5,6 +5,12 @@
 
 ## Stato generale
 
+### 15 dicembre 2026 · Accorpamenti nella verifica territoriale
+
+- **Cosa mostra.** La scheda di una particella indica quelle che ha assorbito, con superfici a ruolo e attuale a confronto, oppure la particella in cui è confluita, con data e visura. Un filtro elenca gli accorpamenti da controllare, dalla superficie mancante maggiore. Ogni legame è «confermato da visura» o «probabile, visura da richiedere».
+- **Prova locale** su una copia dei dati con le visure di produzione: 4.411 particelle con visura e 2.427 probabili, confluite in 1.158; 80 accorpamenti da controllare sul ruolo 2025. Calcolo in circa un minuto, elenco sotto il secondo.
+- **Dettagli** in `VERIFICA_TERRITORIALE.md`. Tabella nuova `cat_accorpamenti`, riempita da `app.scripts.aggiorna_accorpamenti`; ruolo, avvisi e geometrie non cambiano.
+
 ### 15 dicembre 2026 · Particelle e distretti spostati di 76 metri: corretti in produzione
 
 - **Difetto.** L'import shapefile del 28 aprile 2026 ha convertito le coordinate Gauss-Boaga (EPSG:3003) senza il cambio di datum: le geometrie sono finite circa 31 m a est e 69 m a sud. L'allineamento AdE di giugno ha corretto solo le particelle presenti nei dati AdE. Le altre, e i distretti, sono rimaste spostate e si sovrappongono alle vicine. Erano 59.126 particelle e 49 distretti.
@@ -12,7 +18,7 @@
 - **Ripristino.** Le geometrie precedenti restano in `cat_particelle_history` (`correzione_datum_3003`) e in `cat_distretti_geometry_versions` (`prima_correzione_datum_3003`). `--rollback` le rimette al loro posto e non tocca quelle cambiate nel frattempo.
 - **Versioni dei distretti.** Quasi tutte le versioni correnti erano collassate vicino alle coordinate 0,0 per una doppia conversione. Dopo la correzione la versione corrente coincide con la geometria del distretto.
 - **Applicazione sul CED.** Eseguita il 15 dicembre 2026 in 2 minuti sul backend in funzione, poi riavvio di Martin. A Tramatza le sovrapposizioni sono 3,1 ettari (115 nella copia locale prima della correzione). Copia delle tabelle, script ed esito sono in `/mnt/gaia-archive/gaia/geometrie-datum-20261215`. Le aree a ruolo da lontano le ricalcola lo script; una pagina già aperta va ricaricata.
-- **Resta da fare.** Circa 9.800 particelle corrette cadono quasi per intero su particelle AdE già presenti (soprattutto Marrubiu, San Vero Milis e Arborea): vanno esaminate a parte come possibili doppioni.
+- **Resta da fare.** 9.443 particelle corrette cadono quasi per intero su particelle AdE già presenti (soprattutto Marrubiu, San Vero Milis e Arborea). Le visure mostrano che in maggioranza sono accorpamenti catastali veri, non doppioni: vedi la voce sopra.
 
 ### 12 dicembre 2026 · Tile più leggeri e cache di Martin più grande
 

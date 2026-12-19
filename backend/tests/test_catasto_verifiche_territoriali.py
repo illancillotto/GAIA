@@ -69,6 +69,7 @@ def engine_factory():
 
 
 TABLES = (
+    "cat_accorpamenti",
     "cat_verifiche_territoriali_eventi",
     "cat_utenze_irrigue",
     "cat_anomalie",

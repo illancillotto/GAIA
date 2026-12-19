@@ -9,14 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.models.application_user import ApplicationUser
 from app.models.catasto_phase1 import CatParticella
-from app.modules.catasto.verifiche import collegamenti
+from app.modules.catasto.verifiche import accorpamenti, collegamenti
 from app.modules.catasto.verifiche.models import (
     CatVerificaTerritoriale,
     CatVerificaTerritorialeEvento,
 )
 from app.modules.catasto.verifiche.perimetro import user_names
+from app.modules.catasto.verifiche.riferimenti import riferimento
 from app.modules.catasto.verifiche.schemas import (
-    Riferimento,
     VerificaDettaglio,
     VerificaEvento,
     VerificaStato,
@@ -115,14 +115,7 @@ def dettaglio(
     )
     return VerificaDettaglio(
         particella_id=particella.id,
-        riferimento=Riferimento(
-            comune=particella.nome_comune,
-            codice_catastale=particella.codice_catastale,
-            sezione=particella.sezione_catastale,
-            foglio=particella.foglio,
-            particella=particella.particella,
-            subalterno=particella.subalterno,
-        ),
+        riferimento=riferimento(particella),
         distretto=particella.num_distretto,
         nome_distretto=particella.nome_distretto,
         superficie_mq=float(particella.superficie_mq)
@@ -141,6 +134,8 @@ def dettaglio(
         pratiche=pratiche,
         pratiche_apribili=apribili,
         geometria=collegamenti.geometria(db, particella),
+        accorpamento=accorpamenti.accorpamento(db, particella.id, anno, user),
+        confluita_in=accorpamenti.confluita_in(db, particella.id, anno, user),
         verifica=stato_view(db, verifica),
         eventi=eventi(db, verifica),
     )

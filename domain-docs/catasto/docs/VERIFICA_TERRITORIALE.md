@@ -42,6 +42,49 @@ distretto o un comune. Sono le particelle correnti, non soppresse, senza righe d
 ruolo collegate (`ruolo_particelle.cat_particella_id`) per l'annualità scelta. Le
 particelle con una verifica registrata compaiono sempre, con il loro stato.
 
+### Accorpamenti
+
+Una particella può assorbirne altre mantenendo il proprio numero: l'Agenzia delle Entrate
+mostra già la geometria unica, il ruolo può riportare ancora le superfici precedenti.
+`cat_accorpamenti` (migration `20261215_1900_catasto_accorpamenti`, padre `20261214_1700`)
+ha una riga per particella soppressa.
+
+| Campo | Significato |
+| --- | --- |
+| `particella_id` (univoco), `assorbente_id` | vecchia particella e particella AdE in cui è confluita |
+| `certezza` | `visura` (soppressione provata) o `probabile` (lo mostrano solo le mappe: visura da richiedere) |
+| `soppressa_dal`, `documento_id` | data e visura che la prova, quando ci sono |
+| `quota` | parte della vecchia particella finita nell'assorbente; 1 oltre il 95% |
+| `superficie_mq`, `superficie_assorbente_mq` | aree misurate sulla mappa |
+
+La tabella è un calcolo, non un dato inserito dagli operatori, e si riscrive per intero:
+
+```bash
+python -m app.scripts.aggiorna_accorpamenti                 # esame, non scrive
+python -m app.scripts.aggiorna_accorpamenti --apply \
+  --expected-visura N --expected-probabile M                # conteggi dell'esame
+python -m app.scripts.aggiorna_accorpamenti --svuota        # toglie le informazioni
+```
+
+Va rilanciato dopo un allineamento AdE o dopo nuove visure: non è pianificato. Regole:
+
+- la vecchia particella (import shapefile) deve essere coperta oltre il 95% dalle AdE;
+  l'assorbente è quella che ne contiene la parte maggiore;
+- `visura`: la visura storica della particella dichiara la soppressione, oppure la visura
+  di un'altra particella la elenca fra gli immobili soppressi. Se la particella è divisa
+  fra più AdE, la visura deve nominare proprio l'assorbente;
+- `probabile`: nessuna visura, particella per almeno il 95% dentro una sola AdE che si è
+  ingrandita dall'import (oltre il 25% e 50 m²) o che ne ha già assorbite altre con prova;
+- stesso numero, strade e acque non sono accorpamenti.
+
+Il confronto usa il ruolo dell'annualità scelta: superficie della particella più quella
+delle assorbite (per la loro `quota`). `ruolo_particelle.sup_catastale_are` contiene metri
+quadrati nonostante il nome; le righe ripetute dei cointestatari contano una volta, le quote
+diverse si sommano. Se il totale è sotto il 90% della superficie attuale l'accorpamento è
+«da controllare». Se il totale è zero no: la particella è già fra le «non a ruolo».
+
+È solo informazione: non marca `suppressed`, non cambia ruolo, avvisi o superfici.
+
 ## API
 
 Prefisso `/catasto/verifiche`, modulo `catasto`.
@@ -57,7 +100,11 @@ Prefisso `/catasto/verifiche`, modulo `catasto`.
 
 Filtri comuni: `distretto` (con le varianti `8`/`08` e `291`→`29a`), `comune` (nome o
 codice), `foglio` e `particella` (zeri iniziali ignorati), `anno` (predefinito 2025),
-`stato`, `assegnataria_id`. Le risposte hanno `Cache-Control: private, no-store`.
+`stato`, `assegnataria_id`, `accorpamenti`. Con `accorpamenti=true` coda, contatori e layer
+contengono solo gli accorpamenti da controllare, anche senza distretto o comune; la coda
+parte dalla superficie mancante maggiore e ogni riga ha `accorpamento` (numero di assorbite
+e superficie mancante). La scheda ha `accorpamento` (particelle assorbite e confronto) e
+`confluita_in` (destinazione di una particella soppressa). Le risposte hanno `Cache-Control: private, no-store`.
 
 Sezioni (create da `bootstrap_sections`):
 
@@ -152,6 +199,10 @@ e il bordo `particelle-outline` resta solo su quelle del filtro.
   `catasto-verifiche-config-api.test.ts` e il caso dedicato in
   `catasto-gis-page.test.tsx`.
 
+- `backend/tests/test_catasto_accorpamenti.py` (SQLite): filtro, confronto delle
+  superfici, scheda e testo delle visure. `test_catasto_accorpamenti_postgres.py`: calcolo
+  e script su PostGIS, richiede `GAIA_TEST_POSTGRES_URL`.
+
 ## Decisioni aperte
 
 Queste scelte non sono state prese dal codice e restano all'ufficio:
@@ -165,4 +216,4 @@ Queste scelte non sono state prese dal codice e restano all'ufficio:
 
 Limiti noti: il riempimento a tratteggio non è disponibile senza modificare
 `MapContainer`, quindi l'accessibilità usa simboli, bordi e legenda. Le particelle
-"da verificare" richiedono la scelta di un distretto o di un comune.
+"da verificare" richiedono la scelta di un distretto o di un comune; gli accorpamenti no.

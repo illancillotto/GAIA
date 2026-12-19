@@ -12,7 +12,7 @@ import {
 } from "@/components/catasto/gis/verifica/use-verifica-territoriale";
 import { bozzaDa, buildSalvataggio, readBozza } from "@/components/catasto/gis/verifica/use-verifica-wizard";
 import type { CurrentUser } from "@/types/api";
-import type { VerificaDettaglio, VerificaElenco, VerificaRiepilogo, VerificaStato } from "@/types/verifiche";
+import type { VerificaDettaglio, VerificaElenco, VerificaParticellaCollegata, VerificaRiepilogo, VerificaStato } from "@/types/verifiche";
 
 const api = vi.hoisted(() => ({
   getVerificheRiepilogo: vi.fn(),
@@ -71,6 +71,7 @@ function riga(id: string, particella: string, extra: Partial<VerificaElenco["ite
     assegnataria: null,
     aggiornata_il: null,
     version: 0,
+    accorpamento: null,
     ...extra,
   };
 }
@@ -168,6 +169,8 @@ function dettaglio(extra: Partial<VerificaDettaglio> = {}): VerificaDettaglio {
     pratiche: [{ id: "c1", stato: "open", version: 1, collegata: false }],
     pratiche_apribili: [{ indice_id: "i2", etichetta: "Ruolo 2024 · P2" }],
     geometria: { type: "Point", coordinates: [8.6, 39.8] },
+    accorpamento: null,
+    confluita_in: null,
     verifica: null,
     eventi: [
       { version: 1, azione: "apertura", autore: "Anna", creato_il: "2026-12-12T10:00:00", modifiche: {} },
@@ -222,6 +225,103 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+function collegata(id: string, particella: string, extra: Partial<VerificaParticellaCollegata> = {}): VerificaParticellaCollegata {
+  return {
+    particella_id: id,
+    riferimento: { ...RIF, particella },
+    certezza: "visura",
+    soppressa_dal: "2025-11-03",
+    documento_id: "doc-1",
+    quota: 1,
+    superficie_mq: 900,
+    superficie_ruolo_mq: 880,
+    ...extra,
+  };
+}
+
+describe("accorpamenti nella verifica territoriale", () => {
+  test("il filtro elenca gli accorpamenti con la superficie mancante", async () => {
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openPanel();
+    api.getVerificheElenco.mockResolvedValue({ ...ELENCO, items: [riga("p1", "100", { accorpamento: { assorbite: 8, superficie_mancante_mq: 456.4 } })] });
+    fireEvent.click(screen.getByLabelText("Accorpamenti da controllare"));
+    fireEvent.click(screen.getByRole("button", { name: "Cerca" }));
+    expect(await screen.findByText("Assorbite: 8 · a ruolo mancano 456 m²")).toBeInTheDocument();
+    expect(api.getVerificheElenco).toHaveBeenLastCalledWith("tok", expect.objectContaining({ accorpamenti: true }), 1);
+  });
+
+  test("la particella grande mostra le assorbite, il confronto e apre le altre schede", async () => {
+    api.getVerificaDettaglio.mockResolvedValue(
+      dettaglio({
+        accorpamento: {
+          superficie_attuale_mq: 950,
+          superficie_ruolo_mq: null,
+          totale_ruolo_mq: 440,
+          superficie_mancante_mq: 510,
+          da_controllare: true,
+          assorbite: [
+            collegata("v1", "7", { quota: 0.5 }),
+            collegata("v2", "8", { certezza: "probabile", soppressa_dal: null, documento_id: null, superficie_ruolo_mq: null }),
+          ],
+        },
+      }),
+    );
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    const box = screen.getByRole("region", { name: "Particelle assorbite" });
+    expect(within(box).getByRole("heading", { name: "Ha assorbito 2 particelle" })).toBeInTheDocument();
+    expect(within(box).getByText("950 m²")).toBeInTheDocument();
+    expect(within(box).getByText("Totale a ruolo 2025 con le assorbite")).toBeInTheDocument();
+    expect(within(box).getByText("nessuna superficie")).toBeInTheDocument();
+    expect(within(box).getByText(/A ruolo mancano 510 m².*non una prova di omissione/)).toBeInTheDocument();
+    expect(within(box).getByText("a ruolo: 880 m² per il 50%")).toBeInTheDocument();
+    expect(within(box).getByText("a ruolo: nessuna superficie")).toBeInTheDocument();
+    expect(within(box).getByText("Soppressa dal 03/11/2025")).toBeInTheDocument();
+    expect(within(box).getByText("Confermato da visura")).toBeInTheDocument();
+    expect(within(box).getByText("Probabile, visura da richiedere")).toBeInTheDocument();
+    expect(within(box).getAllByRole("button", { name: /Vedi la visura/ })).toHaveLength(1);
+
+    fireEvent.click(within(box).getByRole("button", { name: "Apri la particella 12/8" }));
+    await waitFor(() => expect(api.getVerificaDettaglio).toHaveBeenLastCalledWith("tok", "v2", 2025));
+  });
+
+  test("la particella soppressa indica data e destinazione e apre la visura", async () => {
+    api.downloadCatastoDocumentBlob.mockRejectedValue(new Error("manca"));
+    api.getVerificaDettaglio.mockResolvedValue(dettaglio({ confluita_in: collegata("g1", "1274") }));
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    const box = screen.getByRole("region", { name: "Particella soppressa" });
+    expect(box).toHaveTextContent("Soppressa dal 03/11/2025, confluita nella 12/1274");
+    fireEvent.click(within(box).getByRole("button", { name: "Vedi la visura della 12/100" }));
+    expect(await screen.findByRole("dialog", { name: "Visura della soppressione 12/100" })).toBeInTheDocument();
+    expect(api.downloadCatastoDocumentBlob).toHaveBeenCalledWith("tok", "doc-1");
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi il documento" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    [{ soppressa_dal: null, quota: 0.78 }, "Soppressa, confluita per il 78% nella 12/1274"],
+    [{ certezza: "probabile" as const, soppressa_dal: null, documento_id: null }, "Probabilmente soppressa e confluita nella 12/1274"],
+  ])("testo della soppressione %#", async (extra, atteso) => {
+    api.getVerificaDettaglio.mockResolvedValue(dettaglio({ confluita_in: collegata("g1", "1274", extra) }));
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    expect(screen.getByRole("region", { name: "Particella soppressa" })).toHaveTextContent(atteso);
+  });
+
+  test("una sola assorbita e superficie coperta: nessun avviso", async () => {
+    api.getVerificaDettaglio.mockResolvedValue(
+      dettaglio({
+        accorpamento: { superficie_attuale_mq: 900, superficie_ruolo_mq: 20, totale_ruolo_mq: 900, superficie_mancante_mq: 0, da_controllare: false, assorbite: [collegata("v1", "7")] },
+      }),
+    );
+    render(<Harness user={READER} keys={["catasto.verifiche"]} />);
+    await openWizard();
+    expect(screen.getByRole("heading", { name: "Ha assorbito 1 particella" })).toBeInTheDocument();
+    expect(screen.queryByText(/A ruolo mancano/)).not.toBeInTheDocument();
+  });
+});
+
 describe("pannello della verifica territoriale", () => {
   test("senza permesso di lettura il pannello non compare", () => {
     render(<Harness user={READER} keys={[]} />);
@@ -248,7 +348,7 @@ describe("pannello della verifica territoriale", () => {
     await waitFor(() =>
       expect(api.getVerificheElenco).toHaveBeenLastCalledWith(
         "tok",
-        { distretto: "8", comune: "Arborea", foglio: "12", particella: "100", anno: 2024, stato: "verificata", assegnataria_id: "3" },
+        { distretto: "8", comune: "Arborea", foglio: "12", particella: "100", anno: 2024, stato: "verificata", assegnataria_id: "3", accorpamenti: false },
         1,
       ),
     );

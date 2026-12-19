@@ -32,6 +32,7 @@ const FILTRI: VerificaFiltri = {
   anno: 2025,
   stato: "",
   assegnataria_id: "",
+  accorpamenti: false,
 };
 
 function jsonResponse(body: unknown, status = 200) {
@@ -49,6 +50,7 @@ describe("client della verifica territoriale", () => {
     expect(verificaQuery({ ...FILTRI, stato: "verificata", assegnataria_id: "3" }, { bbox: "1,2,3,4" })).toBe(
       "?distretto=8&foglio=12&anno=2025&stato=verificata&assegnataria_id=3&bbox=1%2C2%2C3%2C4",
     );
+    expect(verificaQuery({ ...FILTRI, accorpamenti: true })).toBe("?distretto=8&foglio=12&anno=2025&accorpamenti=true");
   });
 
   test("chiama gli endpoint con il token", async () => {

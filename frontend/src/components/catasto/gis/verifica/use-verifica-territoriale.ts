@@ -21,6 +21,7 @@ export const FILTRI_INIZIALI: VerificaFiltri = {
   anno: 2025,
   stato: "",
   assegnataria_id: "",
+  accorpamenti: false,
 };
 
 type Vista = { bbox: string; zoom: number } | null;

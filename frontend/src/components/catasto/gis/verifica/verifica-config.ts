@@ -7,6 +7,7 @@
  */
 import type { GisMapOverlayLayer } from "@/types/gis";
 import type {
+  VerificaCertezza,
   VerificaEsitoAnno,
   VerificaLayerData,
   VerificaMotivazione,
@@ -104,6 +105,11 @@ export const ESITO_ANNO: Record<VerificaEsitoAnno, { label: string; icon: string
   ambiguo: { label: "Abbinamento incerto", icon: "warning", tone: "bg-amber-50 text-amber-800 border-amber-200" },
 };
 
+export const CERTEZZA_ACCORPAMENTO: Record<VerificaCertezza, { label: string; icon: string }> = {
+  visura: { label: "Confermato da visura", icon: "verified" },
+  probabile: { label: "Probabile, visura da richiedere", icon: "help" },
+};
+
 export const COLORI_STORAGE_KEY = "gaia.catasto.verifica.colori";
 export const VERIFICA_LAYER_PREFIX = "verifica-territoriale-";
 
@@ -171,6 +177,10 @@ export function formatRiferimento(ref: {
   const sezione = ref.sezione ? ` Sez.${ref.sezione}` : "";
   const sub = ref.subalterno ? ` Sub.${ref.subalterno}` : "";
   return `${ref.comune ?? "Comune n.d."}${sezione} · Fg.${ref.foglio} Part.${ref.particella}${sub}`;
+}
+
+export function formatMq(value: number): string {
+  return `${Math.round(value).toLocaleString("it-IT")} m²`;
 }
 
 export function formatEuro(value: number | null): string {

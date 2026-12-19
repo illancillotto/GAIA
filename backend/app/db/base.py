@@ -9,6 +9,7 @@ from app.modules.ruolo.parcel_control_models import (
 )
 from app.modules.ruolo.registered_mail_document_models import RegisteredMailDocument
 from app.modules.catasto.verifiche.models import (
+    CatAccorpamento,
     CatVerificaTerritoriale,
     CatVerificaTerritorialeEvento,
 )
