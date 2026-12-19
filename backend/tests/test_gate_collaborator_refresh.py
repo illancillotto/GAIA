@@ -247,18 +247,18 @@ def test_empty_snapshot_and_network_retry(db, action, monkeypatch):
 
 
 def test_scoped_snapshot_no_anomalies_or_records(db, action, monkeypatch):
-    from app.modules.presenze.services import gate_mobile_record_items
+    from app.modules.presenze.services import gate_employment_records
 
     collaborator = db.get(PresenzeCollaborator, uuid.UUID(action["target_id"]))
     item = {"record_id": "r1"}
     monkeypatch.setattr(
-        gate_mobile_record_items,
-        "build_presenze_record_items",
+        gate_employment_records,
+        "build_employment_record_items",
         lambda *_a, **_kw: ([item], {"r1": SimpleNamespace(severity="none")}),
     )
     assert service._scoped_snapshots(db, collaborator, "2026-07")[1]["anomalie"] == []
     monkeypatch.setattr(
-        gate_mobile_record_items, "build_presenze_record_items", lambda *_a, **_kw: ([], {})
+        gate_employment_records, "build_employment_record_items", lambda *_a, **_kw: ([], {})
     )
     assert service._scoped_snapshots(db, collaborator, "2026-06")[0]["giornaliere"] == []
 

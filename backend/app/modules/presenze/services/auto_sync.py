@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from math import ceil
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from math import ceil
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -13,9 +13,18 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.datetime_compat import UTC
 from app.models.application_user import ApplicationUser
-from app.modules.presenze.models import PresenzeAutoSyncConfig, PresenzeCollaborator, PresenzeCredential, PresenzeSyncJob
-from app.modules.presenze.schemas import PresenzeAutoSyncConfigResponse, PresenzeAutoSyncConfigUpdate
+from app.modules.presenze.models import (
+    PresenzeAutoSyncConfig,
+    PresenzeCollaborator,
+    PresenzeCredential,
+    PresenzeSyncJob,
+)
+from app.modules.presenze.schemas import (
+    PresenzeAutoSyncConfigResponse,
+    PresenzeAutoSyncConfigUpdate,
+)
 from app.modules.presenze.services.anomaly_reread import split_closing_month
+from app.modules.presenze.services.ended_employments import still_employed_codes
 from app.modules.presenze.services.inaz_sync_status import build_auto_retry_history_entry
 from app.modules.presenze.services.sync_runtime import (
     _as_utc,
@@ -419,7 +428,7 @@ def trigger_auto_sync_job(db: Session) -> PresenzeSyncJob | None:
             period_end=period_end,
         )
         if open_codes is not None:
-            active_codes = _active_employee_codes(db, limit=config.collaborator_limit)
+            active_codes = still_employed_codes(db, _active_employee_codes(db, limit=config.collaborator_limit), on=period_start)
             pending_codes = [code for code in active_codes if code not in open_codes]
             chunks = _chunk_employee_codes(pending_codes)
             if chunks:

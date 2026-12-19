@@ -11,7 +11,7 @@ import json
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
 
@@ -24,6 +24,7 @@ from .inaz_hr_balance_match import balance_lines, compare_balances, load_gaia_ba
 from .inaz_hr_causal_fit import fit_field, formula
 from .inaz_hr_month import CATALOGS, month_bounds, read_dataset
 from .inaz_hr_punch_match import compare_punches, load_gaia_punches
+from .inaz_hr_values import parse_day, text
 
 DATASETS = ("rapporti", "giornate", "movimenti")
 FIELDS = (
@@ -36,22 +37,7 @@ FIELDS = (
     "straordinario_minutes",
     "trasferta_minutes",
 )
-DAY_FORMATS = ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%d/%m/%Y %H:%M:%S", "%Y%m%d")
 SAMPLE = 20
-
-
-def text(value):
-    return " ".join(str(value or "").split())
-
-
-def parse_day(value):
-    raw = text(value).split(".")[0]
-    for fmt in DAY_FORMATS:
-        try:
-            return datetime.strptime(raw, fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
 
 
 def parse_number(value):

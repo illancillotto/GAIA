@@ -111,3 +111,31 @@ nominativi di prova di INAZ (9999 e 101010) sono esclusi. Ogni persona con un
 rapporto precedente collegato riporta `precedente` (azienda e matricola): GATE
 deve essere aggiornato prima, perche il suo schema rifiuta i campi sconosciuti.
 Vedi `INAZ_GAIA_IDENTITY_MAPPING_RUNBOOK.md`, "Rapporti cessati e ripresi".
+
+## Rapporti cessati senza nuova matricola
+
+INAZ continua a produrre giornate vuote con "Ore mancanti" anche dopo la fine
+del rapporto. Con `--recent`, dopo le matricole nuove, il worker legge da
+`rapp_lavoro_ris` la data di fine dei rapporti aperti o chiusi nell'ultimo anno
+(`inaz_hr_sql/fine_rapporto.sql`) e aggiorna `presenze_ended_employments`
+(migration `20261218_0900`). La policy SELECT non cambia.
+
+Regole, in `services/ended_employments.py`:
+
+- una persona e cessata dal giorno dopo l'ultimo giorno di rapporto. Con piu
+  rapporti sulla stessa azienda e matricola vale quello che finisce piu tardi;
+- un contratto a termine con fine futura resta in forze; un rinnovo toglie la
+  fine gia registrata alla lettura successiva;
+- la lettura automatica INAZ salta chi e cessato prima dell'inizio del periodo.
+  Il mese di uscita resta quindi leggibile e correggibile fino alla chiusura;
+- promemoria WhatsApp ed export dei soli attivi ignorano i giorni e i periodi
+  successivi alla fine;
+- verso GATE partono solo le giornate fino alla fine, con
+  `employment_ended_on`, sia nell'invio del mese sia nella rilettura singola;
+- per le persone con due matricole vale la fine confermata da HR
+  (`presenze_previous_employments`);
+- una data di fine non leggibile interrompe il comando dopo la pubblicazione.
+
+`presenze_collaborators.is_active` non viene modificato: ogni importazione INAZ
+lo riporta a vero. Le giornate gia importate restano in GAIA. Disattivare
+l'utente GAIA non registra una cessazione: la fonte e INAZ.

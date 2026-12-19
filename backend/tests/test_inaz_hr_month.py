@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -158,7 +159,16 @@ def test_recent_uses_two_months_in_order_in_one_session(monkeypatch):
     monkeypatch.setattr(hr, "collector", collector)
     registered = []
     monkeypatch.setattr(hr, "register_new_workers", lambda summary: registered.append(summary))
+    read = AsyncMock(return_value=["ended"])
+    stored = []
+    monkeypatch.setattr(hr, "read_dataset", read)
+    monkeypatch.setattr(hr, "rome_today", lambda: date(2027, 1, 1))
+    monkeypatch.setattr(hr, "store_ended_employments", lambda *args: stored.append(args))
     asyncio.run(hr.recent_collector(True)("session"))
+    read.assert_awaited_once_with(
+        "session", "fine_rapporto", {"inizio": "20251231", "fine": "20270102"}
+    )
+    assert stored == [(["ended"], date(2027, 1, 1))]
     assert called == [("2026-12", True, "session"), ("2027-01", True, "session")]
     assert registered == ["2027-01"]
 

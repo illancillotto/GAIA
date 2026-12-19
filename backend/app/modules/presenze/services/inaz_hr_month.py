@@ -12,6 +12,7 @@ import httpx
 
 from app.core.config import settings
 
+from .ended_employments import employment_bounds, rome_today, store_ended_employments
 from .inaz_roster_registration import register_new_workers, with_previous_codes
 
 SQL = Path(__file__).with_name("inaz_hr_sql")
@@ -32,6 +33,8 @@ CATALOGS = {
     "contatori": "id_riga rapporto contatore tipo causale giorno quantita unita",
     "conti": "id_contatore codice descrizione",
 }
+# Read once per day, whatever the month, to know who no longer works here.
+ROSTER = {"fine_rapporto": "rapporto azienda matricola fine_rapporto"}
 GROUPS = {
     "I": "impiegati",
     "Q": "impiegati",
@@ -56,7 +59,7 @@ def month_bounds(month):
 
 
 async def read_dataset(service, dataset, bounds):
-    columns = (COLUMNS | CATALOGS)[dataset].split()
+    columns = (COLUMNS | CATALOGS | ROSTER)[dataset].split()
     template = (SQL / f"{dataset}.sql").read_text()
     last = 0
     values = []
@@ -174,6 +177,14 @@ def collector(month, publish):
     return collect
 
 
+async def align_roster(service, summary):
+    """Add the new workers and record who no longer works here."""
+    register_new_workers(summary)
+    today = rome_today()
+    rows = await read_dataset(service, "fine_rapporto", employment_bounds(today))
+    store_ended_employments(rows, today)
+
+
 def recent_collector(publish):
     today = datetime.now(ZoneInfo("Europe/Rome")).date()
     previous = today.replace(day=1) - timedelta(days=1)
@@ -181,6 +192,6 @@ def recent_collector(publish):
 
     async def collect(service):
         summaries = [await job(service) for job in jobs]
-        register_new_workers(summaries[-1])
+        await align_roster(service, summaries[-1])
 
     return collect

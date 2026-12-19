@@ -27,6 +27,7 @@ from app.modules.presenze.models import (
     PresenzeDailyRecord,
 )
 from app.modules.presenze.services.absence_coverage import full_justified_absence
+from app.modules.presenze.services.ended_employments import employed_on
 from app.modules.presenze.services.gate_mobile_payloads import canonical_record_gaia_user_id
 from app.modules.presenze.services.punch_reminder_dispatch import (
     OUTCOME_FAILED,
@@ -176,7 +177,7 @@ def load_reminder_inputs(db: Session, first_day: date, today: date) -> list[Remi
                 ),
             ),
             PresenzeDailyRecord.work_date < today,
-            PresenzeCollaborator.is_active.is_(True),
+            employed_on(PresenzeDailyRecord.work_date),
         )
     ).all()
     punches = _punches_by_record(db, [record.id for record, _ in rows])
